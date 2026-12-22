@@ -4,15 +4,12 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": {
-    "node": ">=22.12"
-  },
-  "workspaces": [
-    "packages/*",
-    "tests/finder"
-  ],
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/*", "tests/finder"],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "gate-1": "node gate-1/serve.mjs"
-  }
+    "gate-1": "node gate-1/serve.mjs",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "devDependencies": { "@stellar/stellar-sdk": "^17.5.0" }
 }

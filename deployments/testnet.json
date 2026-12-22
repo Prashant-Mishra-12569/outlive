@@ -1,0 +1,90 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "deployedAt": "2026-12-22T19:06:14.576Z",
+  "deployer": "GCZWR3K42H77N2HOT5ISQZHHV7DZW7UA5LXG24LV2GH3YV5IEZ4XGFHD",
+  "contracts": {
+    "exit": {
+      "id": "CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA",
+      "wasmHash": "2b4809a9d1f68e89528c2c051b1c34bd479e8b9e3c7872cb06dbd55b8a13aa83",
+      "wasmBytes": 6462,
+      "aliveUntilLedger": 9326129,
+      "uploadTx": null,
+      "createTx": "f50276ce0c456e91df601b6c586188f87de99c97023434b0a20af6c9ba15392d"
+    },
+    "guides": {
+      "id": "CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ",
+      "wasmHash": "c5fe93a7d80f1a1ddccc0fc8a6b581376582ef00d89751ab1199fe191b01b220",
+      "wasmBytes": 4472,
+      "aliveUntilLedger": 9326135,
+      "uploadTx": null,
+      "createTx": "afa036c34c062ac2c8562c3181e019c636bbeb69b1a722f00cb2aab3b22f7e7b"
+    }
+  },
+  "guide": {
+    "file": "guides/phoenix-xlm-usdc.json",
+    "author": "GCZWR3K42H77N2HOT5ISQZHHV7DZW7UA5LXG24LV2GH3YV5IEZ4XGFHD",
+    "code": "167ab414a226427de34c19947ef9c5cf38c6c0ed91ecf9392f7cef3278ff506c",
+    "version": 1,
+    "bytes": 694,
+    "tx": "cc431f23e69eaee6cc902a2d0437f110a43b4f1a2eb0ccb944fb5b8f8c7d2d9d"
+  },
+  "firstExit": {
+    "tx": "db0b56a3a2aeed034b8d7d76f08c3b707aa6926be6f3ba51ecf27dc9686ec143",
+    "from": "GBGD3DPYPNEK4OL6BD3GFJU6FA2ESLCXLAQHM5FIAR4FYRYKOMUEICJR",
+    "to": "GDNYFYZAMTLQOWXVSU3C733WAJKUJGREOV4QY3DMNM2EWUXPNADCAYMU",
+    "movedStroops": "1000000000",
+    "signedWith": "ordinary keys, not a passkey"
+  },
+  "transactions": [
+    {
+      "what": "create exit contract",
+      "hash": "f50276ce0c456e91df601b6c586188f87de99c97023434b0a20af6c9ba15392d",
+      "ledger": 6388527,
+      "feeStroops": 52490
+    },
+    {
+      "what": "keep exit address alive",
+      "hash": "a9606320f37250531da5e13d95c34003ef897b6d51d8638bc95d8c07474ec58a",
+      "ledger": 6388529,
+      "feeStroops": 1114730
+    },
+    {
+      "what": "keep exit code alive",
+      "hash": "88a6890b5f784daa0124e21a6efa788605aa64a5d2568e94f6f1b75c9b7dd090",
+      "ledger": 6388531,
+      "feeStroops": 575114663
+    },
+    {
+      "what": "create guides contract",
+      "hash": "afa036c34c062ac2c8562c3181e019c636bbeb69b1a722f00cb2aab3b22f7e7b",
+      "ledger": 6388533,
+      "feeStroops": 52500
+    },
+    {
+      "what": "keep guides address alive",
+      "hash": "be82b346c79576b475a8286a69e91cbb44e5ea931702f02de377721656571683",
+      "ledger": 6388535,
+      "feeStroops": 1114730
+    },
+    {
+      "what": "keep guides code alive",
+      "hash": "9565a2e6b3d732984e69a45be61f56b372d3cfd36961854aa0897fc5203cab5b",
+      "ledger": 6388536,
+      "feeStroops": 6239
+    },
+    {
+      "what": "publish the Phoenix guide",
+      "hash": "cc431f23e69eaee6cc902a2d0437f110a43b4f1a2eb0ccb944fb5b8f8c7d2d9d",
+      "ledger": 6388538,
+      "feeStroops": 10582846
+    },
+    {
+      "what": "one real exit of 100 XLM",
+      "hash": "db0b56a3a2aeed034b8d7d76f08c3b707aa6926be6f3ba51ecf27dc9686ec143",
+      "ledger": 6388542,
+      "feeStroops": 15099
+    }
+  ]
+}
