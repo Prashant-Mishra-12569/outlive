@@ -1,6 +1,10 @@
-//! Full rescue, with nothing mocked: a real OpenZeppelin passkey account, the
+//! Full rescue in a local test: OpenZeppelin's real passkey account code, its
 //! real WebAuthn verifier, a real P-256 signature made for a dead domain, and
 //! the Outlive exit contract moving the money.
+//!
+//! Two things are not real here. The new wallet is a stand-in that always says
+//! yes, because the old wallet is the thing under test. And the passkey is a
+//! key in memory, not a fingerprint reader.
 #![cfg(test)]
 extern crate std;
 
