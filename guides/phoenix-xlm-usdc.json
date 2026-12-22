@@ -1,0 +1,23 @@
+{
+  "code": "167ab414a226427de34c19947ef9c5cf38c6c0ed91ecf9392f7cef3278ff506c",
+  "body": {
+    "format": 1,
+    "app": "Phoenix, XLM and USDC pool",
+    "network": "mainnet",
+    "contract": "CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX",
+    "steps": [
+      {
+        "call": "withdraw_liquidity",
+        "args": [
+          { "name": "sender", "type": "address", "value": "your wallet" },
+          { "name": "share_amount", "type": "i128", "value": "your pool shares" },
+          { "name": "min_a", "type": "i128", "value": "trial result minus 0.5 percent" },
+          { "name": "min_b", "type": "i128", "value": "trial result minus 0.5 percent" },
+          { "name": "deadline", "type": "option<u64>", "value": "now plus 5 minutes" },
+          { "name": "auto_unstake", "type": "option<{stake_amount:i128,stake_timestamp:u64}>", "value": "empty, or your stake" }
+        ]
+      }
+    ],
+    "note": "Run it as a trial first. If the trial fails, stop."
+  }
+}
