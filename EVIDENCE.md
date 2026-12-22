@@ -1,0 +1,76 @@
+# Evidence
+
+Every contract and transaction here is ours. All of it is on Stellar **testnet**.
+Each transaction was checked on Horizon, a second source next to the connection
+that sent it. The same facts for programs: [deployments/testnet.json](deployments/testnet.json).
+
+## Contracts
+
+| Contract | Address | File size | Code fingerprint |
+|---|---|---|---|
+| Exit | [`CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA`](https://stellar.expert/explorer/testnet/contract/CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA) | 6,462 bytes | `2b4809a9d1f68e89…` |
+| Guides | [`CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ`](https://stellar.expert/explorer/testnet/contract/CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ) | 4,472 bytes | `c5fe93a7d80f1a1d…` |
+
+The deploy script downloads both contracts again and checks that they are byte
+for byte the files we built. Both are paid for until about ledger
+9,326,129, 169 days after 23 December 2026.
+
+## Transactions
+
+| What | Network cost | Transaction |
+|---|---|---|
+| Create exit contract | 0.0052490 XLM | [f50276ce…](https://stellar.expert/explorer/testnet/tx/f50276ce0c456e91df601b6c586188f87de99c97023434b0a20af6c9ba15392d) |
+| Keep exit address alive | 0.1114730 XLM | [a9606320…](https://stellar.expert/explorer/testnet/tx/a9606320f37250531da5e13d95c34003ef897b6d51d8638bc95d8c07474ec58a) |
+| Keep exit code alive | 57.5114663 XLM | [88a6890b…](https://stellar.expert/explorer/testnet/tx/88a6890b5f784daa0124e21a6efa788605aa64a5d2568e94f6f1b75c9b7dd090) |
+| Create guides contract | 0.0052500 XLM | [afa036c3…](https://stellar.expert/explorer/testnet/tx/afa036c34c062ac2c8562c3181e019c636bbeb69b1a722f00cb2aab3b22f7e7b) |
+| Keep guides address alive | 0.1114730 XLM | [be82b346…](https://stellar.expert/explorer/testnet/tx/be82b346c79576b475a8286a69e91cbb44e5ea931702f02de377721656571683) |
+| Keep guides code alive | 0.0006239 XLM | [9565a2e6…](https://stellar.expert/explorer/testnet/tx/9565a2e6b3d732984e69a45be61f56b372d3cfd36961854aa0897fc5203cab5b) |
+| Publish the Phoenix guide | 1.0582846 XLM | [cc431f23…](https://stellar.expert/explorer/testnet/tx/cc431f23e69eaee6cc902a2d0437f110a43b4f1a2eb0ccb944fb5b8f8c7d2d9d) |
+| One real exit of 100 XLM | 0.0015099 XLM | [db0b56a3…](https://stellar.expert/explorer/testnet/tx/db0b56a3a2aeed034b8d7d76f08c3b707aa6926be6f3ba51ecf27dc9686ec143) |
+
+The exit moved 100 XLM. The old account went from 10,000 to 9,900 XLM. The new
+account went from 10,000 to 10,099.9984901 XLM: 100 XLM more, minus the cost.
+
+**What this exit does not show:** it was signed with ordinary keys, not with a
+passkey. A passkey rescue on testnet is the next step.
+
+A trial of the same exit that asked for one unit more than would arrive was
+refused with error 6 (`BelowFloor`). Trials are not sent, so there is no link.
+
+## The very first deployment
+
+We deployed twice. The first time, the code was new to testnet, so these are the
+real first-time costs. Its contracts are not used.
+
+| What | Network cost | Transaction |
+|---|---|---|
+| Upload exit code | 2.4720490 XLM | [c9191f59…](https://stellar.expert/explorer/testnet/tx/c9191f59d7ad9ffff8602eb9ea215abf4ad024554f40804ce3ec7dac9868289b) |
+| Create exit contract | 0.0052490 XLM | [bf11146b…](https://stellar.expert/explorer/testnet/tx/bf11146b7658f2e0871babd903dc6185319288e1966bab9f3e5b5b31270b3243) |
+| Upload guides code | 1.7575476 XLM | [4397b436…](https://stellar.expert/explorer/testnet/tx/4397b436624ed1925f8bb130612c4b41c18f6ef87950e0fb60fe67cad81a0800) |
+| Create guides contract | 0.0052500 XLM | [f5dbcf43…](https://stellar.expert/explorer/testnet/tx/f5dbcf433d485a4b26864ecf10a9a9ce6f468f484908c38ebddce69ef26f3e26) |
+| Publish the Phoenix guide | 42.0560468 XLM | [853fe6c1…](https://stellar.expert/explorer/testnet/tx/853fe6c11fe11f15d0fb5af97a60946723882e248bfad027558349531d462c0b) |
+| One real exit of 100 XLM | 0.0015099 XLM | [5b212cc7…](https://stellar.expert/explorer/testnet/tx/5b212cc7a9b597493055869392ce927f1168319a98a092d496b374b15634b511) |
+
+**Keeping code alive is the expensive part.** Testnet keeps new contract code
+for only 7 days. Making it last 170 days cost 57.5 XLM for Exit. For Guides,
+the first guide paid for that, which is why it cost 42.1 XLM. The next one
+cost 1.06 XLM. Mainnet has its own prices. We have not measured them.
+
+## The guide
+
+[guides/phoenix-xlm-usdc.json](guides/phoenix-xlm-usdc.json) describes how to
+leave Phoenix's XLM and USDC pool. Before publishing, the script read the pool's
+code from mainnet and checked that its fingerprint is still the one in the guide.
+Then it read the guide back from testnet: all 694 bytes were the same.
+
+## A real finger, 23 December 2026
+
+A passkey was made on `localhost` with an Android phone. Then the site was
+switched off. The test extension in `gate-1/` asked for the passkey, a real
+finger touched the phone, and the same passkey signed for the dead site.
+
+![Result of the test: PASS](docs/images/gate-1-pass.png)
+
+This test checks who the answer is for and that the person was verified. It does
+not check the signature itself, and no money moved. `localhost` is also not a
+real web address. Both are still to be done.

@@ -3,23 +3,32 @@
 **The website died. Your money didn't.**
 
 Outlive gets your money out of a Stellar wallet or app after its website is
-gone. Your fingerprint is enough. Nothing has to be prepared before.
+gone. Your passkey is enough. Nothing has to be prepared before.
 
-This is day one. What exists so far:
+## What works and what does not
 
-| Part | State |
+| Part | State on 23 December 2026 |
 |---|---|
-| Exit contract (`contracts/exit`) | Written and tested, not deployed yet |
-| Guides contract (`contracts/registry`) | Written and tested, not deployed yet |
-| Full rescue test (`tests/rescue`) | Passes locally with a real passkey account |
-| Wallet finder (`packages/core`) | Works, tested |
-| Real fingerprint test (`gate-1`) | Ready to run |
+| Exit contract (`contracts/exit`) | On testnet, tested. It moved 100 XLM between two ordinary accounts |
+| Guides contract (`contracts/registry`) | On testnet, tested. Holds one guide |
+| A passkey signs after its site is gone (`gate-1`) | Works on `localhost` with a real finger on a phone |
+| Full rescue with a passkey (`tests/rescue`) | Works in a local test only, not on testnet yet |
+| Wallet finder (`packages/core`) | Same address as the official passkey-kit package. Smart Account Kit not compared yet |
 | Website, extension, one-command demo | Not built yet |
+| Security audit | Not done. The contracts are on testnet only |
+
+Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
 
 ## Run the tests
 
     cargo test        needs Rust, the right version installs itself
     npm install
     npm test          needs Node 22.12 or newer
+
+## Put the contracts on testnet yourself
+
+    npm run deploy    needs Rust and Stellar CLI 30.1 or newer
+
+It makes its own free testnet account. It replaces `deployments/testnet.json`.
 
 MIT licence
