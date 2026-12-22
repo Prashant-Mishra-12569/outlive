@@ -4,8 +4,13 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["packages/*"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "tests/finder"
+  ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "gate-1": "node gate-1/serve.mjs"
