@@ -19,6 +19,9 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 
 Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
 
+We broke the contracts on purpose in 45 small ways, and the tests noticed all 45:
+[docs/mutation-test.md](docs/mutation-test.md)
+
 ## Run the tests
 
     cargo test        needs Rust, the right version installs itself
