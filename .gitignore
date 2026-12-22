@@ -1,0 +1,12 @@
+target/
+node_modules/
+dist/
+.output/
+.wxt/
+mutants.out*/
+test_snapshots/
+.env
+.env.*
+!.env.example
+.demo/
+.DS_Store

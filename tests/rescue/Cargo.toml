@@ -1,0 +1,15 @@
+[package]
+name = "outlive-rescue-test"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+outlive-exit = { path = "../../contracts/exit" }
+stellar-accounts = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "fccc8857c02a8a6255e2ee9525c772da6565fedd" }
+p256 = { version = "0.13.2", features = ["ecdsa"] }
+sha2 = "0.10"
+base64 = "0.22"

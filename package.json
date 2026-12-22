@@ -1,0 +1,13 @@
+{
+  "name": "outlive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "gate-1": "node gate-1/serve.mjs"
+  }
+}

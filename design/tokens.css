@@ -1,0 +1,24 @@
+/* Outlive design tokens. Light theme only: there is no dark block on purpose. */
+:root {
+  color-scheme: only light;
+  --mist: #f3f6f4;        /* page */
+  --paper: #ffffff;       /* sheets */
+  --ink: #0e1f18;         /* text */
+  --soft: #51625a;        /* second text, 5.9:1 on mist */
+  --gone: #7a8881;        /* dead things, large text only */
+  --line: #dae2dd;
+  --exit: #00784a;        /* the one accent: money that is alive, main button */
+  --exit-press: #00623c;
+  --exit-soft: #dff1e7;
+  --warn: #8a5200;
+  --warn-soft: #fff1d6;
+  --bad: #b3261e;
+  --bad-soft: #fce9e7;
+  --display: 'Funnel Display Variable', system-ui, sans-serif;
+  --body: 'Funnel Sans Variable', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --r-control: 14px;
+  --r-sheet: 24px;
+  --sheet-shadow: 0 1px 0 #0e1f1810, 0 22px 50px -24px #0e1f1838;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
