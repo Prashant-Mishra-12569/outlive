@@ -1,23 +1,33 @@
 // Opens our pages in a real Chromium: three sizes, a weak device, and a person who asked for less movement.
+// Stellar does not answer in these checks, so they never depend on the internet. With "live" it asks Stellar for real.
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { Keypair } from '@stellar/stellar-sdk';
+import { chromium, devices } from 'playwright';
 import { serveFolder } from './browser.mjs';
 
 const site = await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), 4181, { onePage: true });
 const browser = await chromium.launch();
 
-/** Opens the style page and collects everything that goes wrong on it. */
-async function open(options, before) {
+const STELLAR = /^https:\/\/(mainnet\.sorobanrpc\.com|rpc\.lightsail\.network|soroban-rpc\.mainnet\.stellar\.gateway\.fm|soroban-testnet\.stellar\.org)\//;
+/** Every public connection says that it is too busy. */
+const silent = (page) => page.route(STELLAR, (route) => route.fulfill({
+  headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+  json: { jsonrpc: '2.0', id: 1, error: { code: -32004, message: 'preflight queue full; retry later' } },
+}));
+
+/** Opens a page and collects everything that goes wrong on it. Only the home page may ask Stellar, and no page may ask anyone else. */
+async function open(options, { path = '/styleguide', before } = {}) {
   const context = await browser.newContext(options);
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', (e) => wrong.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
-  page.on('requestfailed', (r) => wrong.push(`${r.url()} did not load`));
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  // Leaving a page cancels its open questions to Stellar. That is no fault.
+  page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && r.failure()?.errorText === 'net::ERR_ABORTED')) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(path === '/' && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   if (before) await before(page);
-  await page.goto(`${site.url}/styleguide`);
-  await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
+  await page.goto(site.url + path);
+  if (path !== '/rescue') await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
   return { page, done: async () => { assert.deepEqual(wrong, []); await context.close(); } };
 }
 /** A test computer has no graphics chip, and the page would keep its picture. This lets it draw anyway. */
@@ -26,13 +36,17 @@ const allow3D = (page) => page.route('**/worker*.js', async (route) => {
   await route.fulfill({ response: answer, body: (await answer.text()).replace('swiftshader', 'not this one') });
 });
 
+const field = (page) => page.getByRole('textbox', { name: 'Stellar address', exact: true });
+const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).click();
+
 const checks = {
-  ...Object.fromEntries([375, 768, 1440].map((width) => [`${width} pixels wide: nothing is cut off, every button is easy to press`, async () => {
-    const { page, done } = await open({ viewport: { width, height: 850 } });
+  ...Object.fromEntries(['/', '/styleguide'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
+    const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
+    if (path === '/') await page.getByText('Phoenix’s website is paused').scrollIntoViewIfNeeded();
     // Parts below the screen are not laid out until you scroll to them. Show them all, to measure them all.
     await page.addStyleTag({ content: '.part { content-visibility: visible !important; }' });
     const { side, small, unnamed } = await page.evaluate(() => {
-      const all = [...document.querySelectorAll('button, a, input, summary')];
+      const all = [...document.querySelectorAll('button, a, input, summary')].filter((e) => e.checkVisibility());
       return {
         side: document.documentElement.scrollWidth - innerWidth,
         small: all.filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.outerHTML),
@@ -42,9 +56,9 @@ const checks = {
     assert.equal(side, 0, 'the page scrolls to the side');
     assert.deepEqual(small, []); assert.deepEqual(unnamed, []);
     await done();
-  }])),
+  }]))),
   'the 3D object starts and the ball rolls out': async () => {
-    const { page, done } = await open({ viewport: { width: 500, height: 800 } }, allow3D);
+    const { page, done } = await open({ viewport: { width: 500, height: 800 } }, { before: allow3D });
     await page.locator('canvas.live').waitFor({ timeout: 1000 });
     assert.equal(await page.locator('.scene img').isVisible(), false, 'the still picture lies under the moving one');
     await done();
@@ -67,10 +81,9 @@ const checks = {
   },
   'the parts answer: address, steps, amounts': async () => {
     const { page, done } = await open({});
-    const field = page.getByRole('textbox', { name: 'Stellar address', exact: true }), ask = page.getByRole('button', { name: 'See what is stuck' });
-    await field.fill('hello'); await ask.click();
+    await field(page).fill('hello'); await look(page);
     await page.getByText('starts with G or C and has 56').waitFor();
-    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.equal(await field(page).getAttribute('aria-invalid'), 'true');
     await page.getByRole('button', { name: 'Finish this step' }).click();
     await page.getByRole('img', { name: 'Step 2 of 3' }).waitFor();
     await page.getByRole('button', { name: 'Finish this step' }).click();
@@ -83,11 +96,73 @@ const checks = {
     assert.equal(await page.locator('.amount [aria-hidden]').textContent(), '100.20');
     await done();
   },
+  'when Stellar does not answer, the home page says so and shows no number': async () => {
+    const { page, done } = await open({}, { path: '/', before: silent });
+    const phoenix = page.locator('.phoenix');
+    await phoenix.scrollIntoViewIfNeeded();
+    await phoenix.getByText('Stellar does not answer right now').waitFor({ timeout: 25_000 });
+    assert.doesNotMatch(await phoenix.textContent(), /\$\d|\d of \d|\d XLM/);
+    await field(page).fill(Keypair.random().publicKey()); await look(page);
+    await page.locator('.found').getByText('we cannot say what is inside').waitFor({ timeout: 25_000 });
+    assert.equal(await page.getByText('We found nothing').count(), 0, 'no answer is shown as "nothing"');
+    await done();
+  },
+  'the address box helps with the usual mistakes, and throws a secret key away': async () => {
+    const { page, done } = await open({}, { path: '/', before: silent });
+    const asked = [];
+    page.on('request', (r) => asked.push(r.postData() ?? ''));
+    for (const [text, answer] of [['', 'Paste an address first'], ['my-wallet.app', 'name of a website'], ['GABC', 'has 56 letters and numbers']]) {
+      await field(page).fill(text); await look(page);
+      await page.getByText(answer).waitFor();
+    }
+    const secret = Keypair.random().secret();
+    await field(page).fill(secret); await look(page);
+    await page.getByText('This is a secret key').waitFor();
+    assert.equal(await field(page).inputValue(), '');
+    assert.equal(asked.some((body) => body.includes(secret)), false);
+    const address = Keypair.random().publicKey(), typo = address.slice(0, -1) + (address.endsWith('A') ? 'B' : 'A');
+    await field(page).fill(typo); await look(page);
+    await page.getByText('There is a typing mistake').waitFor();
+    await done();
+  },
+  'on a phone: the menu opens, and the rescue says that it needs a computer': async () => {
+    const { page, done } = await open(devices['Pixel 7'], { path: '/', before: silent });
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('link', { name: 'Rescue a wallet' }).click();
+    await page.getByText('The rescue needs a computer').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await page.getByRole('button', { name: 'I am on a computer' }).click();
+    await page.getByText('Where should your tokens go?').waitFor();
+    await done();
+  },
+};
+
+/** These ask Stellar mainnet for real. */
+const live = {
+  'Phoenix: live numbers, and an answer from every pool': async () => {
+    const { page, done } = await open({}, { path: '/' });
+    const phoenix = page.locator('.phoenix');
+    await phoenix.scrollIntoViewIfNeeded();
+    await phoenix.getByText('trial exits worked just now').waitFor({ timeout: 40_000 });
+    const [dollars, trials, cost] = await phoenix.locator('.figure b').allTextContents();
+    assert.match(dollars, /^\$[\d,]+$/); assert.match(trials, /^\d+ of \d+$/); assert.match(cost, /^\d+\.\d\d XLM$/);
+    console.log(`  read   ${dollars}, ${trials} trial exits, ${cost}`);
+    await done();
+  },
+  'an address with money in Phoenix, and an address with nothing': async () => {
+    const { page, done } = await open({}, { path: '/' });
+    // Phoenix's own staking contract, so no person's address stands here.
+    await field(page).fill('CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3'); await look(page);
+    await page.locator('.found').getByText('XLM and USDC pool').waitFor({ timeout: 40_000 });
+    await field(page).fill(Keypair.random().publicKey()); await look(page);
+    await page.getByText('We found nothing here').waitFor({ timeout: 40_000 });
+    await done();
+  },
 };
 
 let failed = 0;
 try {
-  await Promise.all(Object.entries(checks).map(async ([name, check]) => {
+  await Promise.all(Object.entries(process.argv[2] === 'live' ? live : checks).map(async ([name, check]) => {
     try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
   }));
 } finally { await browser.close(); await site.stop(); }

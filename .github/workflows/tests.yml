@@ -49,5 +49,5 @@ jobs:
         run: npm run build
       - name: Build the sample wallet website
         run: npm run build:site -w @outlive/demo
-      - name: Open the style page at three sizes
+      - name: Open the pages at three sizes
         run: npx playwright install --with-deps chromium && npm run pages -w @outlive/demo
