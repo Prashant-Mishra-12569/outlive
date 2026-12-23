@@ -237,10 +237,10 @@ export async function prepareSend(
   return { transaction, plan, maxCost: BigInt(transaction.fee) };
 }
 
-/** Sends the finished transaction and waits until Stellar says it is final. */
-export async function sendExit(
+/** Sends a finished transaction and waits until Stellar says it is final. */
+export async function send(
   server: Pick<rpc.Server, 'sendTransaction' | 'pollTransaction'>, transaction: Transaction,
-): Promise<{ hash: string; ledger: number; cost: bigint; received: Move[] }> {
+): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
   const sent = await server.sendTransaction(transaction);
   if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
     throw new Stop('SEND_FAILED', 'Stellar did not accept the transaction. Nothing moved.', sent.status);
@@ -252,11 +252,17 @@ export async function sendExit(
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     throw new Stop('SEND_FAILED', 'The transaction failed. No tokens moved.', sent.hash);
   }
+  return done;
+}
+
+export async function sendExit(
+  server: Pick<rpc.Server, 'sendTransaction' | 'pollTransaction'>, transaction: Transaction,
+): Promise<{ hash: string; ledger: number; cost: bigint; received: Move[] }> {
+  const done = await send(server, transaction);
   return {
-    hash: sent.hash,
+    hash: done.txHash,
     ledger: done.ledger,
     cost: BigInt(done.resultXdr.feeCharged.toString()),
     received: done.returnValue ? readReceived(done.returnValue) : [],
   };
 }
-

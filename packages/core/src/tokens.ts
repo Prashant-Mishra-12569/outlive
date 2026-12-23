@@ -1,5 +1,8 @@
-import { Address, Asset, Networks, type rpc } from '@stellar/stellar-sdk';
+import {
+  Address, Asset, Networks, Operation, TransactionBuilder, type Transaction, type rpc,
+} from '@stellar/stellar-sdk';
 import { view } from './connection.js';
+import { Stop } from './errors.js';
 
 export interface Token { code: string; contract: string; decimals: number }
 export interface Holding extends Token { amount: bigint }
@@ -54,4 +57,26 @@ export async function readToken(
   ]);
   if (typeof code !== 'string' || typeof decimals !== 'number') return undefined;
   return { code: code === 'native' ? 'XLM' : code, contract, decimals };
+}
+
+/**
+ * A normal Stellar account must accept a token before it can receive it. This
+ * builds that transaction for the account to sign.
+ */
+export async function acceptToken(
+  server: Reader & Pick<rpc.Server, 'getAccount'>, networkPassphrase: string, contract: string, account: string,
+): Promise<{ code: string; transaction: Transaction }> {
+  // The token says its own name, so check that this name really gives this address.
+  const name = await view(server, networkPassphrase, contract, 'name');
+  const [code = '', issuer = ''] = typeof name === 'string' ? name.split(':') : [];
+  let asset: Asset | undefined;
+  try { asset = new Asset(code, issuer); } catch { /* not a normal Stellar token */ }
+  if (asset?.contractId(networkPassphrase) !== contract) {
+    throw new Stop('NEW_WALLET_CANNOT_HOLD', 'This is not a normal Stellar token, so we cannot add it for you.', contract);
+  }
+  const transaction = new TransactionBuilder(await server.getAccount(account), { fee: '1000', networkPassphrase })
+    .addOperation(Operation.changeTrust({ asset }))
+    .setTimeout(300)
+    .build();
+  return { code, transaction };
 }
