@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Transaction } from '@stellar/stellar-sdk';
-import {
-  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, prepareSend, readToken, send, sendExit, type ExitPlan, type Token,
-} from '@outlive/core';
-import { FullAddress, NETWORK, Problem, Sheet, Working, amount, txLink, type Message } from '@outlive/ui';
+import { Stop, acceptToken, connect, readToken, send } from '@outlive/core';
+import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
 import { askExtension } from './extension';
+import { Finished } from './Finished';
+import { makeReady, moveTokens, type Done, type Ready } from './move';
 import { connectFreighter, keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
-
-interface Ready { transaction: Transaction; plan: ExitPlan; maxCost: bigint; tokens: Token[] }
-interface Line { code: string; decimals: number; oldBefore: bigint; oldAfter: bigint; newBefore: bigint; newAfter: bigint }
-interface Done { hash: string; cost: bigint; lines: Line[]; from: string; to: string }
 
 type View =
   | { at: 'wallet' }
@@ -64,15 +59,7 @@ export function Rescue() {
   /** Reads the approval, checks that it is our exit to this wallet, and tries it. */
   const open = (approval: string, to: NewWallet) => run('Checking the approval…', async () => {
     try {
-      const server = await connect(NETWORK.rpc);
-      const ready = await prepareSend(server, approval, {
-        networkPassphrase: NETWORK.passphrase, exitContract: NETWORK.exitContract, to: to.address,
-      });
-      const known = KNOWN_TOKENS[NETWORK.passphrase]!;
-      const tokens = await Promise.all(ready.plan.moves.map(async ({ token }) =>
-        known.find((t) => t.contract === token) ?? await readToken(server, NETWORK.passphrase, token)
-          ?? { code: 'Token', contract: token, decimals: 0 }));
-      setView({ at: 'approved', ready: { ...ready, tokens } });
+      setView({ at: 'approved', ready: await makeReady(approval, to) });
     } catch (e) {
       setView({ at: 'extension', waiting: false });
       throw e;
@@ -80,25 +67,7 @@ export function Rescue() {
   });
 
   const move = (ready: Ready, by: NewWallet) => run('Your new wallet signs now…', async () => {
-    const server = await connect(NETWORK.rpc);
-    const { from, to } = ready.plan;
-    const read = () => Promise.all(ready.tokens.map((t) => Promise.all([from, to].map((who) =>
-      balanceOf(server, NETWORK.passphrase, t.contract, who).then((b) => b ?? 0n)))));
-    const before = await read();
-    const signed = await by.sign(ready.transaction);
-    setBusy('Sending it to Stellar and waiting until it is final…');
-    const { hash, cost } = await sendExit(server, signed);
-    const after = await read();
-    setView({
-      at: 'done',
-      done: {
-        hash, cost, from, to,
-        lines: ready.tokens.map((t, i) => ({
-          code: t.code, decimals: t.decimals,
-          oldBefore: before[i]![0]!, oldAfter: after[i]![0]!, newBefore: before[i]![1]!, newAfter: after[i]![1]!,
-        })),
-      },
-    });
+    setView({ at: 'done', done: await moveTokens(ready, by, () => setBusy('Sending it to Stellar and waiting until it is final…')) });
   });
 
   const accept = (token: string, by: NewWallet) => run('Your new wallet signs now…', async () => {
@@ -111,7 +80,13 @@ export function Rescue() {
 
   const trouble = problem && <Problem {...problem} />;
 
-  if (view.at === 'done') return <Finished done={view.done} />;
+  if (view.at === 'done') {
+    return (
+      <Finished done={view.done}>
+        <p className="soft">We check a known list and may not see every token. If one is missing, start again and add it by its address.</p>
+      </Finished>
+    );
+  }
 
   if (view.at === 'approved' && wallet) {
     const { ready } = view;
@@ -198,31 +173,5 @@ function Install() {
         <li>Press "Load unpacked" and choose <code>apps/extension/dist/chrome-mv3</code>.</li>
       </ol>
     </details>
-  );
-}
-
-function Finished({ done }: { done: Done }) {
-  const receipt = [
-    'Outlive receipt, Stellar testnet', `Transaction: ${done.hash}`, `Old wallet: ${done.from}`, `New wallet: ${done.to}`,
-    ...done.lines.map((l) => `${l.code}: old wallet ${amount(l.oldBefore, l.decimals)} before, ${amount(l.oldAfter, l.decimals)} after. New wallet ${amount(l.newBefore, l.decimals)} before, ${amount(l.newAfter, l.decimals)} after.`),
-    `Network cost: ${amount(done.cost)} XLM, paid by the new wallet`, '',
-  ].join('\n');
-  return (
-    <Sheet step={3} title="Your tokens are out">
-      <p className="soft">They arrived in one transaction. We read these balances from Stellar before and after.</p>
-      <ul className="rows" aria-label="Balances">
-        {done.lines.map((l) => [
-          <li key={`${l.code} old`}>{l.code}, old wallet<b>{amount(l.oldAfter, l.decimals)}<small>before {amount(l.oldBefore, l.decimals)}</small></b></li>,
-          <li key={`${l.code} new`}>{l.code}, new wallet<b>{amount(l.newAfter, l.decimals)}<small>before {amount(l.newBefore, l.decimals)}</small></b></li>,
-        ])}
-        <li>Network cost, paid by the new wallet<b>{amount(done.cost)} XLM</b></li>
-      </ul>
-      <div className="field">They are in<FullAddress value={done.to} /></div>
-      <div className="buttons">
-        <a className="button main" href={txLink(done.hash)} target="_blank" rel="noreferrer">See the transaction</a>
-        <a className="button" download="outlive-receipt.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(receipt)}`}>Save a receipt</a>
-      </div>
-      <p className="soft">We check a known list and may not see every token. If one is missing, start again and add it by its address.</p>
-    </Sheet>
   );
 }
