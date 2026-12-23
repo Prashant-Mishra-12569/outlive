@@ -35,7 +35,8 @@ This passkey belongs to our own page. A passkey of another site opens only throu
 | Try page: make a test wallet, lose its website, rescue it with the passkey alone. Nothing to install | Works on testnet with a virtual passkey reader. Not yet tried with a real finger | [transaction](https://stellar.expert/explorer/testnet/tx/abc2e1c510952c1387460aaccefa5d46b1a3869d7274553fec12f7fc9dd62e42), [script](demo/pages.mjs) |
 | Sample app: a savings app of our own that never had a website | On testnet. Anyone can try the exit on our home page without a wallet | [real exit](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e), [address](EVIDENCE.md#the-sample-app), [tests](contracts/sample-app/src/test.rs) |
 | Home page: looks inside an address, tries an exit from every Phoenix pool | Works. It reads live from Stellar mainnet and moves nothing | [script](demo/pages.mjs), [tests](packages/core/test/phoenix.test.ts) |
-| Page to leave Phoenix, page for wallet teams, one-command demo | Not built yet | |
+| Page to leave Phoenix with your own wallet | On mainnet it was tried with trials only, no real exit was sent yet. On testnet a full exit works, stake included, in a pool that runs Phoenix's own code | [transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a), [the full story](EVIDENCE.md#leaving-phoenix), [tests](packages/core/test/phoenix-exit.test.ts) |
+| Page for wallet teams, one-command demo | Not built yet | |
 | Security audit | Not done. The contracts are on testnet only | |
 
 Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
@@ -66,6 +67,7 @@ attacks, then moves the money. The first run downloads a test browser.
 It makes its own free testnet account. It replaces `deployments/testnet.json`.
 
     npm run deploy -- sample    only the sample app, next to the exit contract that is there
+    npm run deploy -- pool      only the sample pool with Phoenix's code
 
 ## Use the extension yourself
 

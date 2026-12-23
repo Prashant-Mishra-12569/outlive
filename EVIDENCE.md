@@ -64,6 +64,31 @@ page. Nobody has kept its key.
 
 **What this exit does not show:** it was signed with an ordinary key, not with a passkey.
 
+## Leaving Phoenix
+
+**On mainnet we only try.** The page asks every one of Phoenix's 12 pools with money
+for an exit, and checks that a pool wants nothing from the person except this exit. No
+real exit has been sent on mainnet, so we do not claim one.
+
+**On testnet the whole way out is real.** We put Phoenix's own code on testnet: the
+pool and its staking contract are byte for byte the code of the XLM and USDC pool on
+mainnet. The share token is the code that Phoenix's factory uses for new pools. The
+[sample pool](https://stellar.expert/explorer/testnet/contract/CCRRK6UWVLS2BEXAFJFHXHFMHS245SRIJ6ZREBIZBKB53ITKALFBRC7Z)
+holds test XLM and a token that we made up. The transactions that made it are in
+[testnet.json](deployments/testnet.json), next to the code fingerprints:
+
+| Part | Same code as | Fingerprint |
+|---|---|---|
+| Pool | [`CBHCRSVX…EVU6BIZX`](https://stellar.expert/explorer/public/contract/CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX) on mainnet | `167ab414a226427d…` |
+| Staking | [`CAF3UJ45…KZKNBJ3`](https://stellar.expert/explorer/public/contract/CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3) on mainnet | `57ba0367fd7f5edd…` |
+| Share token | new pools of Phoenix's factory | `36569aa188be6573…` |
+
+[The script](demo/pages.mjs) used the page like a person: it deposited 100 test XLM and
+the other token, staked them, and left [in one transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a).
+The balances on Stellar rose by at least what the page had promised.
+
+**What this does not show:** the test wallet of our page signed, not Freighter.
+
 ## The try page
 
 On <http://localhost:4180/try> anyone can do a real rescue with their own passkey.
