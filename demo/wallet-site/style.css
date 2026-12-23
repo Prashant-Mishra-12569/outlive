@@ -1,0 +1,104 @@
+/* Tea Caddy has its own look: a blue tin, a yellow lid and a cream label. Light only. */
+:root {
+  color-scheme: only light;
+  --table: #e8eff9;
+  --paper: #ffffff;
+  --ink: #17213d;
+  --soft: #4c5876;
+  --line: #8a96b3;
+  --tin: #2348b5;
+  --tin-press: #1a3789;
+  --tin-dark: #1b3a96;
+  --lid: #f3b530;
+  --label: #fff4d9;
+  --red: #b52e19;
+  --red-soft: #fdebe6;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  font: 18px/1.5 ui-rounded, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  background: var(--table); color: var(--ink);
+}
+header, main, footer { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 20px; }
+header p { margin: 0; }
+.name { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 700; }
+.tag { padding: 5px 14px; border-radius: 8px; background: var(--lid); font-size: 16px; font-weight: 600; }
+main { flex: 1; display: grid; gap: 24px; align-content: start; }
+h1 { margin: 0 0 16px; max-width: 11em; font-size: clamp(38px, 6vw, 68px); line-height: 1.04; letter-spacing: -0.025em; font-weight: 800; text-wrap: balance; }
+h2, h3 { margin: 0; font-size: 18px; font-weight: 600; }
+h2:focus { outline: none; }
+.lead { margin: 0 0 28px; max-width: 30em; font-size: 20px; color: var(--soft); }
+
+button, input { font: inherit; min-height: 48px; border-radius: 10px; }
+button { padding: 10px 22px; border: 2px solid var(--tin); background: var(--paper); color: var(--tin); font-weight: 650; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--tin-press); color: var(--tin-press); }
+button.main { background: var(--tin); color: var(--paper); }
+button.main:hover:not(:disabled) { background: var(--tin-press); color: var(--paper); }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.hint { margin: 16px 0 0; max-width: 42em; font-size: 16px; color: var(--soft); }
+a { color: var(--tin); text-underline-offset: 3px; }
+
+#steps { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 10px; }
+#steps li { display: flex; align-items: center; gap: 12px; color: var(--soft); }
+#steps li::before { content: ''; flex: none; width: 22px; height: 22px; border: 3px solid var(--line); border-radius: 50%; }
+#steps li[data-now] { color: var(--ink); font-weight: 650; }
+#steps li[data-now]::before { border-color: var(--tin); border-top-color: transparent; animation: turn 1s linear infinite; }
+#steps li[data-done] { color: var(--ink); }
+#steps li[data-done]::before { border-color: var(--tin); background: var(--tin); box-shadow: inset 0 0 0 4px var(--table); }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+#status { margin: 20px 0 0; min-height: 1.5em; font-weight: 600; max-width: 34em; }
+#send-status { margin: 0; }
+#send-status:empty { display: none; }
+.problem { padding: 12px 16px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-weight: 600; }
+
+#start[hidden] + #status { margin-top: 0; margin-bottom: 16px; }
+#wallet { max-width: 620px; padding: 28px; border-radius: 18px; background: var(--paper); }
+#balance { margin: 0 0 24px; font-size: clamp(44px, 9vw, 72px); line-height: 1.1; font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.address { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+.address code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 16px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.links { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 8px 0 0; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; }
+form { display: grid; gap: 16px; margin: 20px 0 24px; padding: 24px 0; border-block: 2px solid var(--table); }
+form button { justify-self: start; }
+label { display: grid; gap: 6px; font-size: 17px; }
+input { width: 100%; padding: 10px 14px; border: 2px solid var(--line); background: var(--paper); color: var(--ink); }
+input::placeholder { color: #69748f; }
+#to { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 16px; }
+#amount { max-width: 220px; }
+
+.tin { width: 150px; justify-self: start; overflow: visible; }
+.ground { fill: #cfdcf0; }
+.body { fill: var(--tin); }
+.stripe { fill: var(--lid); }
+.label, .rim { fill: var(--label); }
+.leaf { fill: #d23c25; }
+.vein { stroke: var(--label); stroke-width: 4; stroke-linecap: round; }
+.top, .coin { fill: var(--lid); }
+.coin { stroke: var(--table); stroke-width: 4; }
+.knob { fill: #d23c25; }
+.lid, .coins { transition: transform .6s cubic-bezier(.3, 1.3, .5, 1); transform-box: fill-box; transform-origin: 0 100%; }
+.coins { transform: translateY(70px); }
+[data-open] .lid { transform: translate(-6px, -62px) rotate(-16deg); }
+[data-open] .coins { transform: none; }
+
+footer { padding-block: 40px 28px; font-size: 16px; color: var(--soft); }
+
+@media (max-width: 799px) {
+  .tin { order: -1; margin-top: 8px; }
+  [data-open] .tin { width: 110px; margin-top: 28px; }
+}
+@media (min-width: 800px) {
+  main { grid-template-columns: minmax(0, 1fr) 340px; gap: 64px; padding-top: 6vh; }
+  .tin { width: 340px; }
+  .tag { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lid, .coins { transition: none; }
+  #steps li[data-now]::before { animation: none; }
+}

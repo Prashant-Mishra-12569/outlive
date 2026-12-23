@@ -3,32 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sample wallet</title>
-    <link rel="stylesheet" href="tokens.css" />
-    <style>
-      body { margin: 0; font: 18px/1.5 var(--body); background: var(--mist); color: var(--ink); }
-      main { max-width: 560px; margin: 0 auto; padding: 10vh 20px; }
-      .card { background: var(--paper); border-radius: var(--r-sheet); padding: 24px; margin-top: 24px; }
-      button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 24px; border: 0; border-radius: var(--r-control); background: var(--exit); color: var(--paper); cursor: pointer; }
-      button:disabled { opacity: .5; cursor: default; }
-      :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-      #address { overflow-wrap: anywhere; font-family: var(--mono); font-size: 15px; }
-      #balance { font-size: 40px; font-weight: 700; margin: 0; }
-      [hidden] { display: none; }
-    </style>
+    <!-- The page can talk to Stellar testnet and to nobody else. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://soroban-testnet.stellar.org https://friendbot.stellar.org; form-action 'none'; base-uri 'none'" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="A small test wallet on Stellar testnet. You open it with a passkey. The money in it is not real." />
+    <title>Tea Caddy: a little wallet for test money</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <header>
+      <p class="name"><img src="icon.svg" alt="" width="32" height="32" />Tea Caddy</p>
+      <p class="tag">Test wallet. The money is not real.</p>
+    </header>
     <main>
-      <h1>Sample wallet</h1>
-      <p>This wallet has no password and no secret words. Only your passkey. It runs on Stellar testnet, so the money is not real.</p>
-      <button id="make">Make a wallet</button>
-      <p id="status" role="status"></p>
-      <section class="card" id="wallet" hidden>
-        <p id="balance"></p>
-        <p>Your wallet address:</p>
-        <p id="address"></p>
-      </section>
+      <div class="words">
+        <section id="start">
+          <h1>A little wallet for test money</h1>
+          <p class="lead">You need no password and no secret words. Your passkey opens it: your finger, your face or your PIN.</p>
+          <div class="buttons" id="actions" hidden>
+            <button id="login" class="main" hidden>Log in with my passkey</button>
+            <button id="make" class="main">Make my wallet</button>
+          </div>
+          <p class="hint">Is your passkey on your phone? Turn on Bluetooth on the phone and on this computer.</p>
+          <noscript><p class="problem">This wallet needs JavaScript. Please turn it on and load the page again.</p></noscript>
+          <ol id="steps" hidden>
+            <li id="step-passkey">Use your passkey</li>
+            <li id="step-create">Make the wallet on Stellar</li>
+            <li id="step-fill">Put 100 XLM of test money in it</li>
+          </ol>
+        </section>
+        <p id="status" role="status"></p>
+        <section id="wallet" aria-labelledby="holds" hidden>
+          <h2 id="holds" tabindex="-1">In your caddy</h2>
+          <p id="balance"></p>
+          <h3>Your wallet address</h3>
+          <div class="address">
+            <code id="address"></code>
+            <button id="copy" type="button">Copy</button>
+          </div>
+          <p class="links">
+            <a id="create-link" target="_blank" rel="noopener">See how it was made</a>
+            <a id="fund-link" target="_blank" rel="noopener">See the 100 XLM arrive</a>
+          </p>
+          <form id="send" novalidate>
+            <h3>Send test money</h3>
+            <label>To a Stellar testnet address
+              <input id="to" name="to" placeholder="G… or C…" autocomplete="off" spellcheck="false" autocapitalize="characters" />
+            </label>
+            <label>Amount in XLM
+              <input id="amount" name="amount" inputmode="decimal" placeholder="10" autocomplete="off" />
+            </label>
+            <button class="main">Send with my passkey</button>
+            <p id="send-status" role="status"></p>
+          </form>
+          <button id="logout" type="button">Log out</button>
+        </section>
+      </div>
+      <!-- The tin opens when the wallet is there. -->
+      <svg class="tin" viewBox="0 0 320 380" aria-hidden="true">
+        <ellipse class="ground" cx="160" cy="356" rx="138" ry="14" />
+        <g class="coins">
+          <circle class="coin" cx="112" cy="150" r="38" /><circle class="rim" cx="112" cy="150" r="25" />
+          <circle class="coin" cx="206" cy="152" r="38" /><circle class="rim" cx="206" cy="152" r="25" />
+          <circle class="coin" cx="160" cy="122" r="38" /><circle class="rim" cx="160" cy="122" r="25" />
+        </g>
+        <rect class="body" x="48" y="136" width="224" height="218" rx="18" />
+        <path class="stripe" d="M48 166h224v14H48zM48 312h224v14H48z" />
+        <rect class="label" x="84" y="198" width="152" height="96" rx="48" />
+        <path class="leaf" d="M160 278c-30-14-34-42 0-64 34 22 30 50 0 64Z" />
+        <path class="vein" d="M160 226v52" />
+        <g class="lid">
+          <rect class="knob" x="138" y="68" width="44" height="24" rx="12" />
+          <rect class="top" x="36" y="88" width="248" height="54" rx="16" />
+        </g>
+      </svg>
     </main>
+    <footer>Tea Caddy is a small test site on Stellar testnet. It can go offline at any time.</footer>
     <script type="module" src="main.js"></script>
   </body>
 </html>
