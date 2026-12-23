@@ -12,7 +12,9 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 | Guides | [`CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ`](https://stellar.expert/explorer/testnet/contract/CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ) | 4,472 bytes | `c5fe93a7d80f1a1d…` |
 
 The deploy script downloads both contracts again and checks that they are byte
-for byte the files we built. Both are paid for until about ledger
+for byte the files we built. GitHub also builds them from a fresh clone on
+Linux. [Its files](https://github.com/Prashant-Mishra-12569/outlive/actions/runs/51254557911)
+have the same fingerprints as the ones on testnet. Both are paid for until about ledger
 9,326,129, 169 days after 23 December 2026.
 
 ## Transactions
