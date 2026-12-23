@@ -9,14 +9,15 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 
 | Part | State on 23 December 2026 | Proof |
 |---|---|---|
-| Full rescue with a passkey | Works on testnet after the wallet's website is off. The passkey reader was virtual, not a finger | [transaction](https://stellar.expert/explorer/testnet/tx/dd8f300427584b0ed7bcb5fecb946b85057f9f2ce4e594e86d60c9c9e0d76089), [script](demo/gate-2.mjs) |
+| A person rescues a wallet from a deleted website | Works on testnet. A finger on a phone found the wallet, and a laptop PIN approved the exit | [transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc), [the full story](EVIDENCE.md#a-person-rescues-a-wallet-from-a-deleted-website) |
+| Full rescue by a script | Works on testnet after the wallet's website is off, with a virtual passkey reader | [transaction](https://stellar.expert/explorer/testnet/tx/dd8f300427584b0ed7bcb5fecb946b85057f9f2ce4e594e86d60c9c9e0d76089), [script](demo/gate-2.mjs) |
 | Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [three transactions](EVIDENCE.md#three-attacks-refused) |
 | Exit contract | On testnet | [tests](contracts/exit/src/test.rs), [address](EVIDENCE.md#contracts) |
 | Guides contract | On testnet, holds one guide | [tests](contracts/registry/src/test.rs), [address](EVIDENCE.md#contracts) |
 | A real finger signs after the site is gone | Works with a phone, also for a real web address that we deleted. No money moved in that test | [pictures](EVIDENCE.md#a-real-finger-23-december-2026) |
 | Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/gate-2.mjs) |
 | One saved passkey signature | Checked without internet | [test](packages/core/test/sample.test.ts) |
-| Rescue extension and the page for the new wallet | Work together on testnet with a virtual passkey reader. A real finger has not moved money yet | [transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142), [script](demo/rescue.mjs), [tests](apps/extension/test) |
+| Rescue extension and the page for the new wallet | Work together on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142), [script](demo/rescue.mjs), [tests](apps/extension/test) |
 | Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
 | Home page, page for wallet teams, one-command demo | Not built yet | |
 | Security audit | Not done. The contracts are on testnet only | |

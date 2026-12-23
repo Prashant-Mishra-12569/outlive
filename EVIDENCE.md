@@ -39,6 +39,44 @@ passkey. The passkey rescue is below.
 A trial of the same exit that asked for one unit more than would arrive was
 refused with error 6 (`BelowFloor`). Trials are not sent, so there is no link.
 
+## A person rescues a wallet from a deleted website
+
+On 23 December 2026 a person did the whole rescue by hand, with the real
+extension in their own Chrome. The wallet was made on
+`outlive-sample-wallet.vercel.app` with an Android phone. That website was then
+deleted, and its address answers 404.
+
+| Step | What the person used |
+|---|---|
+| Find the old wallet | A finger on the phone |
+| Approve the exit | The PIN of the laptop |
+| Sign with the new wallet | A test wallet on our page |
+
+| | Before | After |
+|---|---|---|
+| Old wallet | 100.0000000 XLM | 0.0000000 XLM |
+| New wallet | 10,000.0000000 XLM | 10,099.9743123 XLM |
+
+The network cost was 0.0256877 XLM, paid by the new wallet.
+[See the transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc).
+
+![The last screen of the rescue](docs/images/real-rescue-done.png)
+
+**Why the laptop PIN?** Both steps used the same passkey. The phone had saved it
+in Google Password Manager, which also put a copy on the laptop. The second time,
+Chrome used that copy and asked for the PIN. The approval in the transaction
+carries the passkey name `KvBXXDEM0QAINF_bvv-MPw`, the same as in the picture
+from the phone below, and its own mark that it is a synced passkey. So we do not
+say that a finger approved the money. It approved finding the wallet.
+
+Chrome asked for permission for this one address, and the extension gave it back:
+
+![The permission was given back](docs/images/real-rescue-permission.png)
+
+This run also showed us a mistake. The last 6 characters of the new address could
+be copied from the screen that asks for them. They are now hidden until they are
+typed. [The script](demo/rescue.mjs) checks that.
+
 ## A passkey rescue after the website is gone
 
 Run on 23 December 2026 with `npm run gate-2`. A small website made a wallet with
@@ -74,8 +112,8 @@ that fails for another reason does not count.
 After the attacks the old wallet still held 100 XLM.
 
 **What this does not show:** the passkey reader was a virtual one inside
-Chromium, the site was `localhost`, and a script did the clicking. A real finger
-on a real web address has not moved money yet.
+Chromium, the site was `localhost`, and a script did the clicking. The rescue
+above was done by a person.
 
 ### The saved signature
 
@@ -150,7 +188,7 @@ From the passkey name in this picture, our finder gives the address
 It is the same address that the website showed before it was deleted.
 [A test](packages/core/test/passkey.test.ts) repeats this without internet.
 
-The money is still in that wallet. Moving it with a real finger is the next step.
+The money in that wallet was [rescued later](#a-person-rescues-a-wallet-from-a-deleted-website).
 
 ### 2. The first try, on `localhost`, with a finger on a phone
 
