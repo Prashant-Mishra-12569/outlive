@@ -280,6 +280,18 @@ extension may use `localhost` from the start, because a script cannot answer
 Chrome's permission question. [A test](apps/extension/test/manifest.test.ts)
 checks that nothing else differs from the real build.
 
+## Only a browser, everything online
+
+Run on 23 December 2026 with [`npm run test:online`](demo/online.mjs). A wallet was made on
+<https://tea-caddy-wallet.vercel.app>. The extension came from the download button of
+<https://outlive-stellar.vercel.app/rescue>. The site still answered, so the extension warned and
+asked for its name. Then the passkey opened the wallet, and 100 XLM moved in
+[one transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd).
+Afterwards the extension gave back the permission for the site.
+
+**What this does not show:** the passkey reader was virtual, and a script allowed the permission
+on Chrome’s own extensions page, because no script can press that button.
+
 ## The very first deployment
 
 We deployed twice. The first time, the code was new to testnet, so these are the

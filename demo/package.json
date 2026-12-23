@@ -8,6 +8,7 @@
     "build:site": "node build-site.mjs",
     "test": "node --test test/*.test.mjs",
     "gate-2": "playwright install chromium && node build-site.mjs && node gate-2.mjs",
+    "online": "playwright install chromium && node online.mjs",
     "pages": "playwright install chromium && node pages.mjs",
     "rescue": "playwright install chromium && node build-site.mjs && node rescue.mjs",
     "sample-wallet": "playwright install chromium && node build-site.mjs && node sample-wallet.mjs"
