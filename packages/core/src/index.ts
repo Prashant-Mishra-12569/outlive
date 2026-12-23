@@ -1,5 +1,6 @@
 export { Stop, type StopCode } from './errors.js';
 export { candidateWallets, findWallet, WALLET_FAMILIES, type Candidate, type WalletFamily } from './find.js';
+export { checkWallet, type CheckLine, type CheckNetwork, type CheckState, type WalletCheck } from './check.js';
 export { connect, readThrough, type Reader } from './connection.js';
 export { tryLeavingApp, type AppTrial, type SavingsApp } from './app.js';
 export { PHOENIX, phoenixDeposits, phoenixPool, phoenixPools, phoenixTotal, tryLeavingPhoenix, type Deposit, type Pool, type Stake, type Trial } from './phoenix.js';

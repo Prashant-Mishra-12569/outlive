@@ -17,7 +17,7 @@ export async function connect(urls: readonly string[]): Promise<rpc.Server> {
   throw new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
 
-type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>;
+export type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>;
 export type Reader = Pick<Line, 'simulateTransaction'>;
 
 /** A connection that says nothing for this long counts as broken. */
@@ -79,7 +79,7 @@ const question = (networkPassphrase: string, contract: string, method: string, a
     .setTimeout(30)
     .build();
 
-/** Tries a call without sending it. Says if it works, what it gives and what it costs. */
+/** Tries a call without sending it. Says if it works, what it gives, what it costs and who would have to approve it. */
 export async function tryCall(
   server: Reader, networkPassphrase: string, contract: string, method: string, ...args: xdr.ScVal[]
 ): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[] } | { refused: string }> {

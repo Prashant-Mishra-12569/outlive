@@ -17,21 +17,27 @@ export interface Wallet {
   credentialId: Uint8Array;
 }
 
-const KEY_SIZE = 65;
-const MAX_RULE_ID = 15;
-const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+export const KEY_SIZE = 65;
+export const MAX_RULE_ID = 15;
+export const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export type WalletType = 'known' | 'unknown' | 'none';
 
 /** Is there a contract at this address, and is it a passkey wallet that we can move tokens out of? */
-export async function walletType(server: Pick<rpc.Server, 'getLedgerEntries'>, address: string): Promise<WalletType> {
-  const { entries } = await server.getLedgerEntries(instanceKey(address));
+export const walletType = async (server: Pick<rpc.Server, 'getLedgerEntries'>, address: string): Promise<WalletType> => (await readCode(server, address)).type;
+
+/** The same, with the fingerprint of the code and the time of the answer. */
+export async function readCode(
+  server: Pick<rpc.Server, 'getLedgerEntries'>, address: string,
+): Promise<{ type: WalletType; codeHash?: string; ledger: number }> {
+  const { entries, latestLedger: ledger } = await server.getLedgerEntries(instanceKey(address));
   const data = entries[0]?.val;
-  if (data?.type !== 'contractData' || data.contractData.val.type !== 'scvContractInstance') return 'none';
+  if (data?.type !== 'contractData' || data.contractData.val.type !== 'scvContractInstance') return { type: 'none', ledger };
   const { executable } = data.contractData.val.instance;
-  if (executable.type !== 'contractExecutableWasm') return 'unknown';
-  return Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, hex(executable.wasmHash.toBytes())) ? 'known' : 'unknown';
+  if (executable.type !== 'contractExecutableWasm') return { type: 'unknown', ledger };
+  const codeHash = hex(executable.wasmHash.toBytes());
+  return { type: Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash) ? 'known' : 'unknown', codeHash, ledger };
 }
 
 /** Reads the wallet's code and finds the rule this passkey can use. */
