@@ -112,14 +112,16 @@ async function demo() {
     const made = await makeWallet(context, oldSite, { rpcUrl: RPC, patience: 60_000, onSuccess: (hash) => done.push({ hash, at: Date.now() }) });
     return { ...made, begin, done };
   }, { tries: 3 }));
-  must(old.done.map((t) => t.hash).join() === [old.createTx, old.fundTx].join(), 'The wallet website named other transactions than the ones it sent');
+  // The website does both at the same time, so either one can be first. We may hear of the last one a moment later.
+  for (let i = 0; i < 20 && old.done.length < 2; i += 1) await wait(250);
+  const [created, paid] = [old.createTx, old.fundTx].map((hash) => old.done.find((t) => t.hash === hash));
+  must(created && paid && old.done.length === 2, 'The wallet website named other transactions than the ones it sent');
   await Promise.all([old.createTx, old.fundTx].map(worked));
   const full = await balance(old.address);
   must(full === 100_0000000n, `The old wallet holds ${xlm(full)} XLM and not 100`);
   report.oldWallet = old.address;
-  const [created, paid] = old.done;
   line(1, 'Made a wallet with a passkey', seconds((created.at - old.begin) / 1000), txLink(created.hash), { tx: created.hash });
-  line(2, 'Put 100 XLM in it', seconds((paid.at - created.at) / 1000), txLink(paid.hash), { tx: paid.hash });
+  line(2, 'Put 100 XLM in it', `at the same time, ${seconds((paid.at - old.begin) / 1000)}`, txLink(paid.hash), { tx: paid.hash });
 
   // 3. The website disappears.
   let begin = Date.now();
