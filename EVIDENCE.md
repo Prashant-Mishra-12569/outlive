@@ -84,6 +84,27 @@ The approval of this rescue is saved in
 public data only. [A test](packages/core/test/sample.test.ts) checks it without
 internet, first with Node's own crypto and then with our code.
 
+## The same rescue through the extension
+
+Run on 23 December 2026 with `npm run test:rescue`. This time everything went
+through the real screens: our page made a new wallet and sent only its address to
+the extension. The extension found the old wallet, tried the exit, asked for the
+passkey and gave the approval back. Then the new wallet signed on our page.
+
+It moved 100 XLM and 25.50 SAMPLE, a token of our own, in
+[one transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142).
+The script read the balances from Stellar itself, not from the screen.
+
+On the way it caused these problems for real, and each one stopped the rescue
+with nothing moved: a site that still answers, no passkey, a passkey of another
+wallet, an unknown wallet type, no internet, a token the new wallet did not accept
+yet, a passkey that was cancelled, and a closed tab.
+
+**What this does not show:** the passkey reader was virtual. The test build of the
+extension may use `localhost` from the start, because a script cannot answer
+Chrome's permission question. [A test](apps/extension/test/manifest.test.ts)
+checks that nothing else differs from the real build.
+
 ## The very first deployment
 
 We deployed twice. The first time, the code was new to testnet, so these are the

@@ -45,5 +45,7 @@ jobs:
         with: { node-version-file: .node-version }
       - run: npm ci
       - run: npm test
+      - name: Build the extension and our page
+        run: npm run build
       - name: Build the sample wallet website
         run: npm run build:site -w @outlive/demo

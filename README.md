@@ -16,7 +16,9 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 | A real finger signs after the site is gone | Works with a phone, also for a real web address that we deleted. No money moved in that test | [pictures](EVIDENCE.md#a-real-finger-23-december-2026) |
 | Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/gate-2.mjs) |
 | One saved passkey signature | Checked without internet | [test](packages/core/test/sample.test.ts) |
-| Website, extension, one-command demo | Not built yet | |
+| Rescue extension and the page for the new wallet | Work together on testnet with a virtual passkey reader. A real finger has not moved money yet | [transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142), [script](demo/rescue.mjs), [tests](apps/extension/test) |
+| Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
+| Home page, page for wallet teams, one-command demo | Not built yet | |
 | Security audit | Not done. The contracts are on testnet only | |
 
 Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
@@ -45,5 +47,19 @@ attacks, then moves the money. The first run downloads a test browser.
     npm run deploy    needs Rust and Stellar CLI 30.1 or newer
 
 It makes its own free testnet account. It replaces `deployments/testnet.json`.
+
+## Use the extension yourself
+
+    npm ci
+    npm run build
+    npm run web       keeps our page running on http://localhost:4180
+
+1. In Chrome, open `chrome://extensions` and turn on Developer mode.
+2. Press "Load unpacked" and choose `apps/extension/dist/chrome-mv3`.
+3. Go to http://localhost:4180 and follow the steps.
+
+It works in Chrome, on Stellar testnet only.
+
+To let a script click through every screen: `npm run test:rescue`
 
 MIT licence
