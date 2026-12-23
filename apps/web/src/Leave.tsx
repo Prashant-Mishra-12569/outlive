@@ -6,6 +6,7 @@ import type { NewWallet } from './new-wallet';
 import { Phoenix } from './Phoenix';
 import type { Left } from './phoenix-wallet';
 import { short } from './short';
+import { VARIAL } from './varial';
 import { useArrival } from './use-arrival';
 import './home.css';
 import './leave.css';
@@ -30,7 +31,7 @@ export function Leave() {
     setProblem(undefined); setBusy(doing);
     try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
   };
-  const connect = () => run('Asking Freighter…', async () => {
+  const connect = () => run(`Asking ${VARIAL}…`, async () => {
     const found = await (await import('./new-wallet')).connectFreighter(network);
     setWallet(found);
     if (found.address !== asked?.address) look(found.address);
@@ -60,7 +61,7 @@ export function Leave() {
             <p className="lead soft">Phoenix’s contracts on Stellar still answer. See what you have there, then take it out with your own wallet.</p>
             <AddressBox button="See what I have" onAsk={look} />
             <div className="other">
-              <button className="small" disabled={!!busy} onClick={() => void connect()}>Connect Freighter</button>
+              <button className="small" disabled={!!busy} onClick={() => void connect()}>Connect {VARIAL}</button>
               <p>No money in Phoenix? <a href={SAMPLE}>Practise with test money</a></p>
             </div>
             {!asked && below}

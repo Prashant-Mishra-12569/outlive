@@ -6,6 +6,7 @@ import { Finished } from './Finished';
 import { Install, useExtension } from './Install';
 import { makeReady, moveTokens, type Done, type Ready } from './move';
 import { addTestMoney, connectFreighter, hasMoney, keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
+import { VARIAL } from './varial';
 
 type View =
   | { at: 'wallet' }
@@ -75,7 +76,7 @@ export function Rescue() {
     setView({ at: 'done', done: await moveTokens(ready, by, () => setBusy('Sending it to Stellar and waiting until it is final…')) });
   });
 
-  const connectWallet = () => run('Asking Freighter…', async () => {
+  const connectWallet = () => run(`Asking ${VARIAL}…`, async () => {
     const found = await connectFreighter();
     setBusy('Looking at your wallet on Stellar…');
     // When Stellar does not answer now, go on. The trial looks at this again before the passkey.
@@ -131,7 +132,7 @@ export function Rescue() {
         {trouble}
         <Install />
         <button className="main" onClick={() => location.reload()}>I added it, go on</button>
-        <p className="soft">This page loads again and finds it. {wallet.name === 'Freighter' && 'Then connect Freighter once more. '}It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
+        <p className="soft">This page loads again and finds it. {wallet.name === VARIAL && `Then connect ${VARIAL} once more. `}It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
       </Sheet>
     );
   }
@@ -166,7 +167,7 @@ export function Rescue() {
     return (
       <Sheet step={1} title="Your new wallet is connected">
         <Pill is="works">{wallet.name}</Pill>
-        <p className="soft">{wallet.name === 'Test wallet' ? 'This test wallet lives in this browser tab only. Its money is not real.' : 'Your tokens go to this address. Is it the one that you see in Freighter?'}</p>
+        <p className="soft">{wallet.name === 'Test wallet' ? 'This test wallet lives in this browser tab only. Its money is not real.' : `Your tokens go to this address. Is it the one that you see in ${VARIAL}?`}</p>
         <FullAddress value={wallet.address} />
         {empty && (
           <div className="warning">
@@ -190,10 +191,10 @@ export function Rescue() {
       {busy && <Working>{busy}</Working>}
       {trouble}
       <div className="buttons">
-        <button className="main" disabled={!!busy} onClick={() => void connectWallet()}>Connect Freighter</button>
+        <button className="main" disabled={!!busy} onClick={() => void connectWallet()}>Connect {VARIAL}</button>
         <button disabled={!!busy} onClick={() => void run('Making a test wallet on Stellar testnet…', async () => setWallet(await makeTestWallet()))}>Make a test wallet for me</button>
       </div>
-      <p className="soft">Connect uses the account that is open in Freighter. For another account, change it there first.</p>
+      <p className="soft">Connect uses the account that is open in {VARIAL}. For another account, change it there first.</p>
     </Sheet>
   );
 }

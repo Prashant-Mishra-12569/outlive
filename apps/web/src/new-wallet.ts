@@ -1,6 +1,7 @@
 import { Keypair, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
 import { Stop, connect, newWalletAccount, readSigned } from '@outlive/core';
 import { NETWORK } from '@outlive/ui';
+import { VARIAL } from './varial';
 
 export interface NewWallet {
   name: string;
@@ -49,20 +50,20 @@ export async function hasMoney(address: string): Promise<boolean> {
 /** Testnet only: free test money from Stellar. */
 export const addTestMoney = async (address: string) => { await (await connect(NETWORK.rpc)).fundAddress(address); };
 
-/** Freighter holds its own keys. We only get the address and signed transactions. */
+/** The wallet app holds its own keys, and its old package still works. We only get the address and signed transactions. */
 export async function connectFreighter({ passphrase, name }: { passphrase: string; name: string } = NETWORK): Promise<NewWallet> {
   const freighter = await import('@stellar/freighter-api');
-  if (!(await freighter.isConnected()).isConnected) throw new Error('We cannot find Freighter in this browser.');
+  if (!(await freighter.isConnected()).isConnected) throw new Error(`We cannot find ${VARIAL} in this browser.`);
   const { address, error } = await freighter.requestAccess();
-  if (error || !address) throw new Error('Freighter did not share an address.');
+  if (error || !address) throw new Error(`${VARIAL} did not share an address.`);
   const network = await freighter.getNetwork();
-  if (network.networkPassphrase !== passphrase) throw new Error(`Switch Freighter to ${name === NETWORK.name ? 'Test Net' : 'Main Net'} first, then try again.`);
+  if (network.networkPassphrase !== passphrase) throw new Error(`Switch ${VARIAL} to ${name === NETWORK.name ? 'Test Net' : 'Main Net'} first, then try again.`);
   return {
-    name: 'Freighter',
+    name: VARIAL,
     address,
     async sign(transaction) {
       const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: passphrase, address });
-      if (signed.error || !signed.signedTxXdr) throw new Error('Freighter did not sign. Nothing moved.');
+      if (signed.error || !signed.signedTxXdr) throw new Error(`${VARIAL} did not sign. Nothing moved.`);
       return readSigned(transaction, signed.signedTxXdr, passphrase);
     },
   };
