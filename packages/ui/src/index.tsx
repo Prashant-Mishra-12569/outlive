@@ -10,12 +10,35 @@ import { amount } from './network';
 
 export * from './network';
 
-export function Page({ children, wide, note = 'Testnet' }: { children: ReactNode; wide?: boolean; note?: string }) {
+export type Links = readonly (readonly [name: string, to: string])[];
+
+export function Page({ children, wide, note, links }: { children: ReactNode; wide?: boolean; note?: string; links?: Links }) {
   return (
     <>
-      <header className={wide ? 'top wide' : 'top'}><img src={mark} alt="" width="30" height="26" /><span>Outlive</span><em>{note}</em></header>
+      <header className={wide ? 'top wide' : 'top'}>
+        <a className="brand" href="/"><img src={mark} alt="" width="30" height="26" />Outlive</a>
+        {note && <em>{note}</em>}
+        {links && <Menu links={links} />}
+      </header>
       <main className={wide ? 'wide' : undefined}>{children}</main>
     </>
+  );
+}
+
+/** Links in a row. On a phone they stand behind one button. */
+function Menu({ links }: { links: Links }) {
+  const [open, setOpen] = useState(false), all = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !all.current?.contains(e.target as Node)) setOpen(false); };
+    addEventListener('keydown', close); addEventListener('pointerdown', close);
+    return () => { removeEventListener('keydown', close); removeEventListener('pointerdown', close); };
+  }, [open]);
+  return (
+    <div className="links" ref={all}>
+      <button type="button" className="small" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>Menu</button>
+      <nav id="menu" className={open ? 'open' : undefined} onClick={() => setOpen(false)}>{links.map(([name, to]) => <a key={to} href={to}>{name}</a>)}</nav>
+    </div>
   );
 }
 

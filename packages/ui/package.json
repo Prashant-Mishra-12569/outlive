@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": { ".": "./src/index.tsx", "./extension-id": "./src/extension-id.ts" },
+  "exports": { ".": "./src/index.tsx", "./network": "./src/network.ts", "./extension-id": "./src/extension-id.ts" },
   "scripts": { "test": "tsc -p tsconfig.json" },
   "dependencies": {
     "@fontsource-variable/funnel-display": "5.3.1",
