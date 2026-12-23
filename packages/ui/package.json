@@ -1,0 +1,22 @@
+{
+  "name": "@outlive/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": { ".": "./src/index.tsx", "./extension-id": "./src/extension-id.ts" },
+  "scripts": { "test": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@fontsource-variable/funnel-display": "5.3.1",
+    "@fontsource-variable/funnel-sans": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@outlive/core": "0.1.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}
