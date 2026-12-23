@@ -86,7 +86,8 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
   };
 
   const picked = (tokens ?? []).filter((t) => chosen.includes(t.contract));
-  const sameEnd = last6.trim().toUpperCase() === rescue.to.slice(-6);
+  const typed = last6.trim().toUpperCase();
+  const sameEnd = typed === rescue.to.slice(-6);
   return (
     <Sheet step={2} title="We found your wallet">
       <details><summary>{short(wallet.address)}</summary><FullAddress value={wallet.address} /></details>
@@ -120,12 +121,17 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
       )}
       {picked.length > 0 && (
         <>
-          <div className="field">Your new wallet<FullAddress value={rescue.to} compare /></div>
+          {/* The end stays hidden until it is typed. Otherwise people copy it from here, and the check protects nobody. */}
+          <div className="field">Your new wallet{sameEnd ? <FullAddress value={rescue.to} />
+            : <div className="address"><code>{rescue.to.slice(0, -6)}<span aria-label="6 hidden characters">______</span></code></div>}
+          </div>
           <label className="field">Type the last 6 characters of your new wallet
             <input name="last6" className="mono" value={last6} onChange={(e) => setLast6(e.target.value)} maxLength={6} autoComplete="off" spellCheck={false} />
-            <small>Read them in your new wallet, not on this screen. If they differ, stop.</small>
+            <small>Open your new wallet and read them there. A test wallet shows them on the Outlive page.</small>
+            {typed.length === 6 && !sameEnd && <small className="wrong" role="alert">These are not the same. If you typed them right, stop: the tokens would go to another wallet.</small>}
           </label>
           <p className="soft">You receive exactly these amounts, or nothing moves. The new wallet pays the network cost. You see it before you send.</p>
+          <p className="soft">Your browser asks for the same passkey once more. It may want your finger, your face or the PIN of this computer.</p>
           <button className="main" disabled={!!busy || !trial || !sameEnd} onClick={() => void move()}>Move these tokens</button>
         </>
       )}

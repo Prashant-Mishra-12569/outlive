@@ -33,13 +33,9 @@ export function Sheet({ step, title, children }: { step: 1 | 2 | 3; title: strin
   );
 }
 
-/**
- * The whole address, never shortened. `compare` is for the place where people
- * must read the end in their own wallet: no highlight and no copying there.
- */
-export function FullAddress({ value, compare = false }: { value: string; compare?: boolean }) {
+/** The whole address, never shortened, with the last 6 characters easy to see. */
+export function FullAddress({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
-  if (compare) return <div className="address"><code>{value}</code></div>;
   return (
     <div className="address">
       <code>{value.slice(0, -6)}<b>{value.slice(-6)}</b></code>

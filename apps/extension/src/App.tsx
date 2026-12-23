@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
 import { Stop, connect, findWallet, readWallet, type Wallet } from '@outlive/core';
-import { FullAddress, NETWORK, Problem, Sheet, Working, short, type Message } from '@outlive/ui';
+import { NETWORK, Problem, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
 import { passkeyOf } from './passkey';
 import type { Rescue } from './requests';
@@ -156,13 +156,9 @@ function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, w
       {checked && (
         <>
           <button className="main" disabled={!!busy || !mayGoOn} onClick={() => void find(checked.site)}>Use your passkey</button>
-          <p className="soft">This first time only finds your wallet. If your passkey is on your phone, turn on Bluetooth on both.</p>
+          <p className="soft">This first time only finds your wallet. If your browser shows your passkey on this computer, pick that one: it is the easiest. If not, pick your phone and turn on Bluetooth on both.</p>
         </>
       )}
-      <details>
-        <summary>Tokens will go to {short(rescue.to)}</summary>
-        <FullAddress value={rescue.to} />
-      </details>
     </Sheet>
   );
 }
