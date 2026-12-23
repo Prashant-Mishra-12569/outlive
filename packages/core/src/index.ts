@@ -11,6 +11,6 @@ export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';
 export { highestCost, readSigned } from './sending.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
 export {
-  MAX_FLOORS, VALID_LEDGERS, approvedCalls, checkNewWallet, minimumsFromTrial, planExit, prepareSend, readSignedExit,
+  MAX_FLOORS, VALID_LEDGERS, approvedCalls, checkNewWallet, minimumsFromTrial, newWalletAccount, planExit, prepareSend, readSignedExit,
   send, sendExit, signExit, tryExit, type ExitPlan, type Move,
 } from './exit.js';

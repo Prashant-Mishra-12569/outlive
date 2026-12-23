@@ -1,5 +1,5 @@
 import { Keypair, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
-import { connect, readSigned } from '@outlive/core';
+import { Stop, connect, newWalletAccount, readSigned } from '@outlive/core';
 import { NETWORK } from '@outlive/ui';
 
 export interface NewWallet {
@@ -29,13 +29,25 @@ export function keptTestWallet(): NewWallet | undefined {
   return seed ? testWallet(Keypair.fromSecret(seed)) : undefined;
 }
 
-/** Testnet only: a fresh wallet with free test money. Its key stays in this tab. */
+/** Testnet only: a fresh wallet with free test money. Its key stays in this tab, and one tab has one test wallet. */
 export async function makeTestWallet(): Promise<NewWallet> {
+  const kept = keptTestWallet();
+  if (kept) return kept;
   const key = Keypair.random();
   await (await connect(NETWORK.rpc)).fundAddress(key.publicKey());
   sessionStorage.setItem(KEPT, key.secret());
   return testWallet(key);
 }
+
+/** Is this wallet on Stellar already? Without any XLM it cannot pay the network cost, and the rescue would stop at the very end. */
+export async function hasMoney(address: string): Promise<boolean> {
+  try { await newWalletAccount(await connect(NETWORK.rpc), address); return true; } catch (e) {
+    if (e instanceof Stop && e.code === 'NEW_WALLET_MISSING') return false;
+    throw e;
+  }
+}
+/** Testnet only: free test money from Stellar. */
+export const addTestMoney = async (address: string) => { await (await connect(NETWORK.rpc)).fundAddress(address); };
 
 /** Freighter holds its own keys. We only get the address and signed transactions. */
 export async function connectFreighter({ passphrase, name }: { passphrase: string; name: string } = NETWORK): Promise<NewWallet> {

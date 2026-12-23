@@ -103,18 +103,31 @@ main.wide { max-width: 1320px; padding: 0 clamp(16px, 4vw, 40px) 96px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; }
-.links { margin-left: auto; position: relative; font: 500 16px/1.2 var(--body); letter-spacing: 0; }
-.links nav { display: flex; gap: 32px; }
-.links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
-.links a:hover { color: var(--ink); text-decoration: underline; }
-.links button { display: none; }
-@media (max-width: 760px) {
-  .links button { display: inline-flex; }
+.top em:has(+ .links) { margin-left: 2px; }
+.links { margin-left: auto; position: relative; display: flex; align-items: center; gap: 28px; font: 500 16px/1.2 var(--body); letter-spacing: 0; }
+.links nav { display: flex; gap: 28px; }
+.links nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
+.links nav a:hover { color: var(--ink); text-decoration: underline; }
+.links nav a[aria-current] { color: var(--ink); font-weight: 640; }
+.links .action { order: 1; white-space: nowrap; }
+.links > button, .links nav .again { display: none; }
+@media (max-width: 1120px) {
+  .links { gap: 12px; }
+  .links > button { display: inline-flex; order: 2; }
   .links nav { display: none; position: absolute; right: 0; top: calc(100% + 10px); z-index: 5; min-width: 230px; background: var(--paper); border-radius: 18px; box-shadow: 0 0 0 1px #0e1f1814, var(--sheet-shadow); padding: 8px 20px; }
   .links nav.open { display: grid; gap: 0; }
-  .links a { min-height: 52px; color: var(--ink); }
-  .links a + a { border-top: 1px solid var(--line); }
+  .links nav a { min-height: 52px; color: var(--ink); }
+  .links nav a + a { border-top: 1px solid var(--line); }
 }
+@media (max-width: 560px) {
+  .links .action { display: none; }
+  .links nav .again { display: inline-flex; }
+}
+/* A way back or aside. It never competes with the main button. */
+.quiet { background: none; box-shadow: none; color: var(--soft); font-weight: 500; font-size: 16px; min-height: 44px; padding: 8px 16px; justify-self: center; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--gone); }
+button.quiet:not(.main):hover:not(:disabled) { background: none; color: var(--ink); }
+button.quiet:active:not(:disabled) { box-shadow: none; }
+button.quiet:disabled { background: none; transform: none; }
 .computer { display: grid; gap: 22px; padding-top: 12px; }
 ol.rows { counter-reset: n; }
 ol.rows > li { counter-increment: n; justify-content: flex-start; padding: 12px 0; }

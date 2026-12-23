@@ -29,7 +29,7 @@ async function open(options, { path = '/styleguide', before } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
   // Leaving a page cancels its open questions to Stellar. That is no fault.
   page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && (isLive || r.failure()?.errorText === 'net::ERR_ABORTED'))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/phoenix', '/phoenix?sample', '/check'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/rescue', '/phoenix', '/phoenix?sample', '/check'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   await context.route(/^https:\/\/(mainnet|rpc\.lightsail|soroban-rpc\.mainnet)/, (route) => {
     if (!route.request().postData()?.includes('"sendTransaction"')) return route.fallback();
     wrong.push('tried to send something to mainnet');
@@ -45,6 +45,12 @@ const allow3D = (page) => page.route('**/worker*.js', async (route) => {
   const answer = await route.fetch();
   await route.fulfill({ response: answer, body: (await answer.text()).replace('swiftshader', 'not this one') });
 });
+
+/** A stand-in for the Freighter extension. It only shares an address on the test network, and signs nothing. */
+const freighter = (page, address) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
+  if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
+  postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, networkDetails: { network: 'TESTNET', networkName: 'Test Net', networkPassphrase } }, location.origin);
+}), [address, Networks.TESTNET]);
 
 const field = (page) => page.getByRole('textbox', { name: 'Stellar address', exact: true });
 const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).click();
@@ -67,7 +73,7 @@ const checks = {
     assert.deepEqual(small, []); assert.deepEqual(unnamed, []);
     await done();
   }]))),
-  ...Object.fromEntries(['/', '/try', '/rescue', '/phoenix', '/check', '/styleguide'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check', '/styleguide'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
     // Without movement, so that nothing is measured while it fades in.
     const { page, done } = await open({ viewport: { width, height: 850 }, reducedMotion: 'reduce' }, { path, before: silent });
     await page.locator('h1').first().waitFor();
@@ -94,6 +100,52 @@ const checks = {
     assert.equal(seen.size, all, 'the Tab key does not reach everything');
     await done();
   }]))),
+  ...Object.fromEntries(['/', '/try', '/rescue', '/phoenix', '/check'].flatMap((path) => [375, 768, 1121, 1440].map((width) => [`${path} at ${width} pixels: you find the extension at the top, and the download works`, async () => {
+    const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
+    const top = page.locator('header.top');
+    if (width === 375) await top.getByRole('button', { name: 'Menu' }).click();
+    const { width: broad, over } = await top.evaluate((e) => ({ width: document.documentElement.scrollWidth - innerWidth, over: [...e.querySelectorAll('a, button, em')].filter((x) => x.checkVisibility()).some((x, i, all) => all.some((y, j) => { const [a, b] = [x, y].map((z) => z.getBoundingClientRect()); return j > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })) }));
+    assert.equal(broad, 0, 'the page scrolls to the side'); assert.equal(over, false, 'two things at the top lie over each other');
+    await top.getByRole('link', { name: 'Get the extension' }).click();
+    await page.getByRole('heading', { name: 'Get the Outlive extension' }).waitFor();
+    const coming = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download the extension' }).click();
+    assert.equal((await coming).suggestedFilename(), 'outlive-extension.zip');
+    assert.equal(await (await coming).failure(), null);
+    await done();
+  }]))),
+  'the extension page on a phone sends you to a computer, and in a browser that has it, it says so': async () => {
+    const phone = await open(devices['Pixel 7'], { path: '/extension', before: silent });
+    await phone.page.getByText('Phone browsers cannot run it').waitFor();
+    assert.equal(await phone.page.getByRole('link', { name: 'Download the extension' }).count(), 0);
+    await phone.done();
+    const computer = await open({}, { path: '/extension', before: silent });
+    await computer.page.getByRole('button', { name: 'I added it, look again' }).click();
+    await computer.page.getByText('We still cannot find it').waitFor();
+    await computer.done();
+    // It answers an empty message with "refused", like the real one. The real one is asked in rescue.mjs.
+    const { page, done } = await open({}, { path: '/extension', before: (p) => p.addInitScript(() => { (globalThis.chrome ??= {}).runtime = { sendMessage: (id, message, reply) => setTimeout(() => reply({ state: 'refused' })) }; }) });
+    await page.getByRole('heading', { name: 'The Outlive extension is ready' }).waitFor();
+    await done();
+  },
+  'the rescue: a connected wallet hides the ways to connect, and a missing extension comes first': async () => {
+    const address = Keypair.random().publicKey();
+    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/rescue', before: async (p) => { await silent(p); await freighter(p, address); } });
+    const connect = page.getByRole('button', { name: 'Connect Freighter' }), make = page.getByRole('button', { name: 'Make a test wallet for me' });
+    await connect.click();
+    await page.getByRole('heading', { name: 'Your new wallet is connected' }).waitFor({ timeout: 25_000 });
+    assert.equal(await page.locator('.address code').textContent(), address);
+    assert.equal(await connect.count() + await make.count(), 0, 'it still offers to connect a wallet');
+    await picture(page, 'rescue-connected-375');
+    await page.getByRole('button', { name: 'Use another wallet' }).click();
+    await make.waitFor(); await connect.click();
+    await page.getByRole('button', { name: 'Use this wallet' }).click();
+    await page.getByRole('heading', { name: 'First add the Outlive extension' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Start the rescue' }).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await picture(page, 'rescue-add-375');
+    await done();
+  },
   'the 3D object starts and the ball rolls out': async () => {
     const { page, done } = await open({ viewport: { width: 500, height: 800 } }, { before: allow3D });
     await page.locator('canvas.live').waitFor({ timeout: 1000 });
@@ -243,6 +295,16 @@ const live = {
     assert.equal(await field(page).evaluate((e) => e === document.activeElement), true);
     await done();
   }])),
+  'the rescue with an empty Freighter account: free test money first, then it goes on': async () => {
+    const { page, done } = await open({}, { path: '/rescue', before: (p) => freighter(p, Keypair.random().publicKey()) });
+    await page.getByRole('button', { name: 'Connect Freighter' }).click();
+    await page.getByText('This wallet needs a little test money first').waitFor({ timeout: 25_000 });
+    assert.equal(await page.getByRole('button', { name: 'Use this wallet' }).count(), 0);
+    await picture(page, 'rescue-empty');
+    await page.getByRole('button', { name: 'Add free test money' }).click();
+    await page.getByRole('button', { name: 'Use this wallet' }).waitFor({ timeout: 60_000 });
+    await done();
+  },
   ...Object.fromEntries([375, 1440].map((width) => [`the try page at ${width} pixels: a real wallet, its website gone, and a real rescue with the passkey alone`, async () => {
     const { context, page, done } = await open({ viewport: { width, height: 850 } }, { path: '/try' });
     await addReader(context, page);

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Stop, acceptToken, connect, readToken, send } from '@outlive/core';
-import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
+import { FullAddress, NETWORK, Pill, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
 import { askExtension } from './extension';
 import { Finished } from './Finished';
+import { Install, useExtension } from './Install';
 import { makeReady, moveTokens, type Done, type Ready } from './move';
-import { connectFreighter, keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
+import { addTestMoney, connectFreighter, hasMoney, keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
 
 type View =
   | { at: 'wallet' }
@@ -25,6 +26,9 @@ export function Rescue() {
   const [view, setView] = useState<View>({ at: 'wallet' });
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
+  /** The new wallet pays the network cost, so it needs a little XLM before anything else. */
+  const [empty, setEmpty] = useState(false);
+  const there = useExtension();
 
   const run = async (doing: string, work: () => Promise<void>) => {
     setProblem(undefined);
@@ -44,7 +48,7 @@ export function Rescue() {
         on = false;
         setView({ at: 'extension', waiting: false });
         setProblem({
-          missing: { title: NO_EXTENSION, text: 'Add it to Chrome on this computer. The three steps are below.' },
+          missing: { title: NO_EXTENSION, text: 'Add it to Chrome on this computer. The steps are below.' },
           closed: { title: 'The rescue tab was closed', text: 'Nothing moved. Start again when you are ready.' },
           refused: { title: 'The extension did not accept this page', text: 'Nothing moved. Reload this page and try again.' },
         }[reply.state]);
@@ -70,6 +74,15 @@ export function Rescue() {
   const move = (ready: Ready, by: NewWallet) => run('Your new wallet signs now…', async () => {
     setView({ at: 'done', done: await moveTokens(ready, by, () => setBusy('Sending it to Stellar and waiting until it is final…')) });
   });
+
+  const connectWallet = () => run('Asking Freighter…', async () => {
+    const found = await connectFreighter();
+    setBusy('Looking at your wallet on Stellar…');
+    // When Stellar does not answer now, go on. The trial looks at this again before the passkey.
+    setEmpty(!await hasMoney(found.address).catch(() => true));
+    setWallet(found);
+  });
+  const another = () => { setProblem(undefined); setEmpty(false); setWallet(undefined); };
 
   const accept = (token: string, by: NewWallet) => run('Your new wallet signs now…', async () => {
     const server = await connect(NETWORK.rpc);
@@ -111,6 +124,18 @@ export function Rescue() {
     );
   }
 
+  if (view.at === 'extension' && wallet && !view.waiting && there === false) {
+    return (
+      <Sheet step={2} title="First add the Outlive extension">
+        <p className="soft">It asks for the passkey of the old site. You add it once.</p>
+        {trouble}
+        <Install />
+        <button className="main" onClick={() => location.reload()}>I added it, go on</button>
+        <p className="soft">This page loads again and finds it. {wallet.name === 'Freighter' && 'Then connect Freighter once more. '}It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
+      </Sheet>
+    );
+  }
+
   if (view.at === 'extension' && wallet) {
     return (
       <Sheet step={2} title={view.waiting ? 'Continue in the rescue tab' : 'Rescue with the extension'}>
@@ -133,7 +158,28 @@ export function Rescue() {
         {!view.waiting && (
           <button className="main" disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: true }); }}>Start the rescue</button>
         )}
-        {!view.waiting && <Install open={problem?.title === NO_EXTENSION} />}
+      </Sheet>
+    );
+  }
+
+  if (wallet) {
+    return (
+      <Sheet step={1} title="Your new wallet is connected">
+        <Pill is="works">{wallet.name}</Pill>
+        <p className="soft">{wallet.name === 'Test wallet' ? 'This test wallet lives in this browser tab only. Its money is not real.' : 'Your tokens go to this address. Is it the one that you see in Freighter?'}</p>
+        <FullAddress value={wallet.address} />
+        {empty && (
+          <div className="warning">
+            <h2>This wallet needs a little test money first</h2>
+            <p>It pays the network cost at the end, and it holds no XLM on the test network yet. Stellar gives test money for free.</p>
+          </div>
+        )}
+        {busy && <Working>{busy}</Working>}
+        {trouble}
+        {empty
+          ? <button className="main" disabled={!!busy} onClick={() => void run('Adding test money. This takes a few seconds…', async () => { await addTestMoney(wallet.address); setEmpty(false); })}>Add free test money</button>
+          : <button className="main" disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: false }); }}>Use this wallet</button>}
+        <button className="quiet" disabled={!!busy} onClick={another}>Use another wallet</button>
       </Sheet>
     );
   }
@@ -141,17 +187,13 @@ export function Rescue() {
   return (
     <Sheet step={1} title="Where should your tokens go?">
       <p className="soft">Connect a new wallet that you control. It receives your tokens and pays the network cost.</p>
-      {wallet && <div className="field">{wallet.name}<FullAddress value={wallet.address} /></div>}
-      {wallet?.name === 'Test wallet' && <p className="soft">This test wallet lives in this browser tab only. Its money is not real.</p>}
       {busy && <Working>{busy}</Working>}
       {trouble}
-      {wallet && <button className="main" disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: false }); }}>Use this wallet</button>}
       <div className="buttons">
-        <button className={wallet ? '' : 'main'} disabled={!!busy} onClick={() => void run('Asking Freighter…', async () => setWallet(await connectFreighter()))}>Connect Freighter</button>
-        {wallet?.name !== 'Test wallet' && (
-          <button disabled={!!busy} onClick={() => void run('Making a test wallet on Stellar testnet…', async () => setWallet(await makeTestWallet()))}>Make a test wallet for me</button>
-        )}
+        <button className="main" disabled={!!busy} onClick={() => void connectWallet()}>Connect Freighter</button>
+        <button disabled={!!busy} onClick={() => void run('Making a test wallet on Stellar testnet…', async () => setWallet(await makeTestWallet()))}>Make a test wallet for me</button>
       </div>
+      <p className="soft">Connect uses the account that is open in Freighter. For another account, change it there first.</p>
     </Sheet>
   );
 }
@@ -162,28 +204,4 @@ function TokenName({ contract }: { contract: string }) {
     void connect(NETWORK.rpc).then((s) => readToken(s, NETWORK.passphrase, contract)).then((t) => setCode(t?.code ?? ''), () => undefined);
   }, [contract]);
   return <><p>{code ? `Token: ${code}` : 'Reading the token name…'}</p><FullAddress value={contract} /></>;
-}
-
-function Install({ open }: { open: boolean }) {
-  return (
-    <details open={open}>
-      <summary>Add the Outlive extension first, in three steps</summary>
-      <ol className="rows">
-        <li><span>Download it, then unpack the file. On Windows: right-click it, then "Extract all".<a className="button small" href="/outlive-extension.zip" download>Download the extension</a></span></li>
-        <li><span>Open a new tab in Chrome and go to this address. Turn on "Developer mode" at the top right.<CopyLine text="chrome://extensions" /></span></li>
-        <li><span>Press "Load unpacked" and choose the folder that you just unpacked. Then come back here and reload this page.</span></li>
-      </ol>
-      <p className="soft">It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
-    </details>
-  );
-}
-
-/** Chrome does not let a page link to its own settings, so the person pastes the address. */
-function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <span className="copy-line"><code>{text}</code><button type="button" className="small" onClick={() => {
-      void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
-    }}>{copied ? 'Copied' : 'Copy'}</button></span>
-  );
 }

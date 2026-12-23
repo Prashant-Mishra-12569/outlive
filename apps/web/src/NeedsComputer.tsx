@@ -1,19 +1,9 @@
-import { useState } from 'react';
+import { SendLink } from './SendLink';
 
 /** Phone browsers cannot run the extension. This says so before anyone starts, and gives a way to go on. */
 export const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 export function NeedsComputer({ onGoOn }: { onGoOn: () => void }) {
-  const [said, setSaid] = useState('');
-  const send = async () => {
-    const url = `${location.origin}/rescue`;
-    try {
-      if (navigator.share) await navigator.share({ title: 'Outlive', text: 'Open this on a computer, in Chrome', url });
-      else { await navigator.clipboard.writeText(url); setSaid('The link is copied. Send it to yourself.'); }
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setSaid(`Open this address on your computer: ${url}`);
-    }
-  };
   return (
     <section className="computer">
       <h1>The rescue needs a computer</h1>
@@ -25,8 +15,7 @@ export function NeedsComputer({ onGoOn }: { onGoOn: () => void }) {
           <li>Add the rescue extension there</li>
           <li>When Chrome shows a code, scan it with this phone. Turn on Bluetooth on both</li>
         </ol>
-        <button className="main" onClick={() => void send()}>Send the link to myself</button>
-        {said && <p className="good" role="status">{said}</p>}
+        <SendLink path="/rescue" />
       </div>
       <a className="button" href="/try">Try it here with a test wallet</a>
       <button onClick={onGoOn}>I am on a computer</button>

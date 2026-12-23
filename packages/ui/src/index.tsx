@@ -10,23 +10,25 @@ import { amount } from './network';
 
 export * from './network';
 
-export type Links = readonly (readonly [name: string, to: string])[];
+type Link = readonly [name: string, to: string];
+export type Links = readonly Link[];
 
-export function Page({ children, wide, note, links }: { children: ReactNode; wide?: boolean; note?: string; links?: Links }) {
+export function Page({ children, wide, note, links, action }: { children: ReactNode; wide?: boolean; note?: string; links?: Links; action?: Link }) {
   return (
     <>
-      <header className={wide ? 'top wide' : 'top'}>
+      <header className={wide || links ? 'top wide' : 'top'}>
         <a className="brand" href="/"><img src={mark} alt="" width="30" height="26" />Outlive</a>
         {note && <em>{note}</em>}
-        {links && <Menu links={links} />}
+        {links && <Menu links={links} action={action} />}
       </header>
       <main className={wide ? 'wide' : undefined}>{children}</main>
     </>
   );
 }
 
-/** Links in a row. On a phone they stand behind one button. */
-function Menu({ links }: { links: Links }) {
+const here = (to: string) => (to === location.pathname.replace(/\/$/, '') ? 'page' : undefined);
+/** Links in a row, and one that always shows. On a small screen the links stand behind one button, on a phone all of them do. */
+function Menu({ links, action }: { links: Links; action?: Link | undefined }) {
   const [open, setOpen] = useState(false), all = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -36,8 +38,12 @@ function Menu({ links }: { links: Links }) {
   }, [open]);
   return (
     <div className="links" ref={all}>
+      {action && <a className="button small action" href={action[1]} aria-current={here(action[1])}>{action[0]}</a>}
       <button type="button" className="small" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>Menu</button>
-      <nav id="menu" className={open ? 'open' : undefined} onClick={() => setOpen(false)}>{links.map(([name, to]) => <a key={to} href={to}>{name}</a>)}</nav>
+      <nav id="menu" className={open ? 'open' : undefined} onClick={() => setOpen(false)}>
+        {links.map(([name, to]) => <a key={to} href={to} aria-current={here(to)}>{name}</a>)}
+        {action && <a className="again" href={action[1]} aria-current={here(action[1])}>{action[0]}</a>}
+      </nav>
     </div>
   );
 }
