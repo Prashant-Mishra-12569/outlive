@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { PasskeyKit, deriveContractAddress } from 'passkey-kit';
-import { candidateWallets } from '../../packages/core/src/passkey.js';
+import { candidateWallets } from '@outlive/core';
 
 const NETWORKS = [
   'Test SDF Network ; September 2015',

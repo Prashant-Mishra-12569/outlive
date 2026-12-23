@@ -1,24 +1,24 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
-import { candidateWallets, toStellarSignature } from '../src/passkey.js';
+import { candidateWallets, toStellarSignature } from '../src/index.js';
 
 const TESTNET = 'Test SDF Network ; September 2015';
 const HALF_N = 0x7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8n;
-const s = (raw) => BigInt('0x' + Buffer.from(raw.slice(32)).toString('hex'));
+const s = (raw: Uint8Array) => BigInt('0x' + Buffer.from(raw.slice(32)).toString('hex'));
 
 test('one passkey gives one address per toolkit, always the same', () => {
   const id = createHash('sha256').update('demo').digest();
   const [a, b] = candidateWallets(id, TESTNET);
-  assert.match(a.address, /^C[A-Z2-7]{55}$/);
-  assert.notEqual(a.address, b.address);
+  assert.match(a!.address, /^C[A-Z2-7]{55}$/);
+  assert.notEqual(a!.address, b!.address);
   assert.deepEqual(candidateWallets(id, TESTNET), [a, b]);
 });
 
 test('testnet and mainnet addresses differ', () => {
   const id = new Uint8Array(32).fill(1);
   const main = candidateWallets(id, 'Public Global Stellar Network ; September 2015');
-  assert.notEqual(main[0].address, candidateWallets(id, TESTNET)[0].address);
+  assert.notEqual(main[0]!.address, candidateWallets(id, TESTNET)[0]!.address);
 });
 
 test('500 browser-style signatures all convert, stay valid and have low s', () => {

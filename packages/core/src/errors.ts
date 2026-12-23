@@ -1,0 +1,22 @@
+/** Every way a rescue can stop. The screens turn each code into plain words. */
+export type StopCode =
+  | 'NO_WALLET'
+  | 'UNKNOWN_WALLET_CODE'
+  | 'UNSUPPORTED_RULES'
+  | 'BAD_PLAN'
+  | 'NEW_WALLET_MISSING'
+  | 'NEW_WALLET_CANNOT_HOLD'
+  | 'TRIAL_FAILED'
+  | 'TRIAL_DIFFERS'
+  | 'WRONG_PASSKEY'
+  | 'BAD_SIGNED_EXIT'
+  | 'SEND_FAILED'
+  | 'NOT_CONFIRMED'
+  | 'NO_CONNECTION';
+
+export class Stop extends Error {
+  constructor(readonly code: StopCode, message: string, readonly detail?: string) {
+    super(message);
+    this.name = 'Stop';
+  }
+}

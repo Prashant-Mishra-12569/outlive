@@ -4,12 +4,25 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["packages/*", "tests/finder"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "demo",
+    "tests/finder"
+  ],
   "scripts": {
-    "test": "npm test --workspaces --if-present",
+    "build": "npm run build -w @outlive/core",
+    "test": "npm run build && npm test --workspaces --if-present",
     "gate-1": "node gate-1/serve.mjs",
+    "gate-2": "npm run build && npm run gate-2 -w @outlive/demo",
     "deploy": "node scripts/deploy.mjs"
   },
-  "devDependencies": { "@stellar/stellar-sdk": "^17.5.0" }
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "overrides": {
+    "axios": "1.23.0"
+  }
 }

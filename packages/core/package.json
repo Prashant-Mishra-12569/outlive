@@ -4,6 +4,19 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "scripts": { "test": "node --test" },
-  "dependencies": { "@stellar/stellar-sdk": "^17.5.0" }
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.test.json && vitest run"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "smart-account-kit": "0.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
 }

@@ -1,0 +1,57 @@
+import { Address, Asset, Networks, type rpc } from '@stellar/stellar-sdk';
+import { view } from './connection.js';
+
+export interface Token { code: string; contract: string; decimals: number }
+export interface Holding extends Token { amount: bigint }
+
+const classic = (network: string, code: string, issuer?: string): Token => ({
+  code,
+  contract: (issuer ? new Asset(code, issuer) : Asset.native()).contractId(network),
+  decimals: 7,
+});
+
+/**
+ * Stellar has no public list of what a wallet holds. We look for these tokens
+ * and for the ones a person adds, so we may not see every token.
+ */
+export const KNOWN_TOKENS: Record<string, Token[]> = {
+  [Networks.TESTNET]: [
+    classic(Networks.TESTNET, 'XLM'),
+    classic(Networks.TESTNET, 'USDC', 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'),
+  ],
+  [Networks.PUBLIC]: [
+    classic(Networks.PUBLIC, 'XLM'),
+    classic(Networks.PUBLIC, 'USDC', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'),
+    classic(Networks.PUBLIC, 'AQUA', 'GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA'),
+  ],
+};
+
+type Reader = Pick<rpc.Server, 'simulateTransaction'>;
+
+/** Undefined means the token refuses this address, for example no trustline. */
+export async function balanceOf(
+  server: Reader, networkPassphrase: string, token: string, owner: string,
+): Promise<bigint | undefined> {
+  const amount = await view(server, networkPassphrase, token, 'balance', Address.fromString(owner).toScVal());
+  return typeof amount === 'bigint' ? amount : undefined;
+}
+
+/** Every token from the list that this wallet holds. */
+export async function holdings(
+  server: Reader, networkPassphrase: string, owner: string, tokens: readonly Token[],
+): Promise<Holding[]> {
+  const amounts = await Promise.all(tokens.map((t) => balanceOf(server, networkPassphrase, t.contract, owner)));
+  return tokens.flatMap((t, i) => (amounts[i] ? [{ ...t, amount: amounts[i] }] : []));
+}
+
+/** Reads the name and decimals of a token that a person added by address. */
+export async function readToken(
+  server: Reader, networkPassphrase: string, contract: string,
+): Promise<Token | undefined> {
+  const [code, decimals] = await Promise.all([
+    view(server, networkPassphrase, contract, 'symbol'),
+    view(server, networkPassphrase, contract, 'decimals'),
+  ]);
+  if (typeof code !== 'string' || typeof decimals !== 'number') return undefined;
+  return { code: code === 'native' ? 'XLM' : code, contract, decimals };
+}
