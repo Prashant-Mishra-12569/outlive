@@ -5,15 +5,19 @@
 Outlive gets your money out of a Stellar wallet or app after its website is
 gone. Your passkey is enough. Nothing has to be prepared before.
 
+**Website: <https://outlive-stellar.vercel.app>**
+
 ## See a real rescue in one minute
 
-    npm ci
-    npm run web       keeps our page running on http://localhost:4180
-
-Open <http://localhost:4180/try>. You need a browser with passkeys, and nothing else.
+Open <https://outlive-stellar.vercel.app/try>, on a computer or a phone. You need a browser with passkeys, and nothing else.
 You make a real passkey wallet on Stellar testnet, with 100 test XLM. Then its
 website disappears: the page loads again and knows nothing about the wallet. You
 get the money out with the passkey alone.
+
+The same page on your own computer:
+
+    npm ci
+    npm run web       then open http://localhost:4180/try
 
 This passkey belongs to our own page. A passkey of another site opens only through
 [our Chrome extension](#use-the-extension-yourself).

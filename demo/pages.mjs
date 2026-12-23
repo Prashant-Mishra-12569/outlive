@@ -1,5 +1,6 @@
 // Opens our pages in a real Chromium: three sizes, a weak device, and a person who asked for less movement.
 // Stellar does not answer in these checks, so they never depend on the internet. With "live" it asks Stellar for real.
+// SITE=https://… looks at the page online. PICTURES=some/folder saves pictures. ONLY=text runs the checks with this text in their name.
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
@@ -8,7 +9,7 @@ import { addReader, serveFolder } from './browser.mjs';
 
 const isLive = process.argv[2] === 'live';
 // Two ports, so that both kinds of checks can run at the same time.
-const site = await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), isLive ? 4182 : 4181, { onePage: true });
+const site = process.env.SITE ? { url: process.env.SITE, stop: async () => {} } : await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), isLive ? 4182 : 4181, { onePage: true });
 const browser = await chromium.launch();
 
 const STELLAR = /^https:\/\/(mainnet\.sorobanrpc\.com|rpc\.lightsail\.network|soroban-rpc\.mainnet\.stellar\.gateway\.fm|soroban-testnet\.stellar\.org|friendbot\.stellar\.org)\//;
