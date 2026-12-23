@@ -22,9 +22,9 @@
     "deploy": "node scripts/deploy.mjs",
     "sample-wallet": "npm run build -w @outlive/core && npm run sample-wallet -w @outlive/demo",
     "web": "npm run build -w @outlive/core && npm run zip -w @outlive/extension && npm start -w @outlive/web",
-    "build:for-tests": "npm run build -w @outlive/core && npm run build:for-tests -w @outlive/extension && npm run build -w @outlive/web",
-    "test:pages": "npm run build -w @outlive/core && npm run build -w @outlive/web && npm run pages -w @outlive/demo",
-    "test:live": "npm run build -w @outlive/core && npm run build -w @outlive/web && npm run pages -w @outlive/demo -- live",
+    "build:for-tests": "npm run build && npm run build:for-tests -w @outlive/extension",
+    "test:pages": "npm run build && npm run pages -w @outlive/demo",
+    "test:live": "npm run build && npm run pages -w @outlive/demo -- live",
     "test:rescue": "npm run build:for-tests && npm run rescue -w @outlive/demo"
   },
   "devDependencies": {
