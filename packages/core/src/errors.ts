@@ -8,6 +8,7 @@ export type StopCode =
   | 'NEW_WALLET_CANNOT_HOLD'
   | 'TRIAL_FAILED'
   | 'TRIAL_DIFFERS'
+  | 'PRICE_MOVED'
   | 'WRONG_PASSKEY'
   | 'BAD_SIGNED_EXIT'
   | 'SEND_FAILED'

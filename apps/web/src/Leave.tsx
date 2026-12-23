@@ -150,7 +150,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
     setProblem(undefined); setBusy(doing);
     try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
   };
-  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}{!busy && !problem && connecting}</>;
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem}>{problem.title === PRICE_MOVED && <button onClick={onAgain}>Look again</button>}</Problem>}{!busy && !problem && connecting}</>;
   const connect = <button className="main" onClick={onConnect}>Connect a wallet to leave</button>;
 
   if (stopped?.code === 'NEW_WALLET_CANNOT_HOLD') {
@@ -192,7 +192,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       ) : (
         <>
           {below}
-          {wallet ? <button className="main" disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => {
+          {problem?.title === PRICE_MOVED ? null : wallet ? <button className="main" disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => {
             onOut(await (await import('./phoenix-wallet')).leavePhoenix(plan, wallet, setBusy));
           })}>Take my money out</button> : connect}
           <p className="soft">{sample ? 'Your test wallet lives in this browser tab only.' : 'Your own wallet sends this to Phoenix’s own contract. Our contract is not in between, and we never see your keys.'}</p>
@@ -220,10 +220,12 @@ function Out({ exit, left, sample, more, onNext }: { exit: Exit; left: Left; sam
   );
 }
 
+const PRICE_MOVED = 'The pool pays less than a moment ago';
 function explain(e: unknown): Message {
   // Codes, not classes: the Stellar tools load later than this page.
   const { code, detail, message } = (e ?? {}) as { code?: string; detail?: string; message?: string };
   if (code === 'NOT_CONFIRMED') return { title: 'Stellar has not confirmed it yet', text: 'Check your wallet before you try again.', ...(detail && { detail }) };
+  if (code === 'PRICE_MOVED') return { title: PRICE_MOVED, text: 'Somebody used the pool, so its price moved. We stopped, and nothing moved. Look again to get a new offer.', ...(detail && { detail }) };
   if (code) return { title: 'We stopped', text: message ?? 'Nothing moved.', detail: `${code}: ${detail ?? message}` };
   return { title: 'That did not work', text: message ?? String(e) };
 }

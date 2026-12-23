@@ -235,28 +235,39 @@ const live = {
     console.log(`  read   rescued in ${((Date.now() - started) / 1000).toFixed(0)} s: https://stellar.expert/explorer/testnet/tx/${hash}`);
     await done();
   }])),
-  ...Object.fromEntries([375, 1440].map((width) => [`leaving Phoenix at ${width} pixels: a real deposit in our sample pool, staked, and a real way out`, async () => {
-    const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/phoenix?sample' });
-    await page.getByText('Sample, not real money').waitFor();
-    await picture(page, `phoenix-1-${width}`);
-    await page.getByRole('button', { name: 'Put test money in the pool' }).click();
-    const leave = page.locator('.leave');
-    await leave.getByText('You can leave').waitFor({ timeout: 90_000 });
-    await picture(page, `phoenix-2-${width}`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-    const me = (await leave.locator('.address code').textContent()).trim();
-    const least = Number(/at least([\d.,]+) XLM/.exec(await leave.textContent())[1]), before = await xlm(me, me);
-    assert.ok(least > 90 && least < 110, `the least is ${least} XLM`);
-    await page.getByRole('button', { name: 'Take my money out' }).click();
-    await leave.getByText('Your money is out').waitFor({ timeout: 60_000 });
-    await picture(page, `phoenix-3-${width}`);
-    const hash = (await page.getByRole('link', { name: 'See the transaction' }).getAttribute('href')).split('/').pop();
-    const sent = await testnet.getTransaction(hash), cost = BigInt(sent.resultXdr.feeCharged.toString());
-    assert.equal(sent.status, 'SUCCESS');
-    assert.ok(await xlm(me, me) - before + cost >= BigInt(Math.round(least * 1e7)), 'less arrived than promised');
-    console.log(`  read   left the sample pool: https://stellar.expert/explorer/testnet/tx/${hash}`);
-    await done();
-  }])),
+  // One after the other: every visitor uses the same pool, and a deposit moves its price.
+  'leaving Phoenix: a real deposit in our sample pool, staked, and a real way out, also after the price moved': async () => {
+    const visit = async (width) => {
+      const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/phoenix?sample' }), leave = page.locator('.leave');
+      await page.getByText('Sample, not real money').waitFor();
+      await picture(page, `phoenix-1-${width}`);
+      await page.getByRole('button', { name: 'Put test money in the pool' }).click();
+      await leave.getByText('You can leave').waitFor({ timeout: 90_000 });
+      await picture(page, `phoenix-2-${width}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      return { leave, press: (name) => page.getByRole('button', { name }).click(), out: async () => {
+        const me = (await leave.locator('.address code').textContent()).trim(), least = Number(/at least([\d.,]+) XLM/.exec(await leave.textContent())[1]), before = await xlm(me, me);
+        assert.ok(least > 90 && least < 110, `the least is ${least} XLM`);
+        await page.getByRole('button', { name: 'Take my money out' }).click();
+        await leave.getByText('Your money is out').waitFor({ timeout: 60_000 });
+        await picture(page, `phoenix-3-${width}`);
+        const hash = (await page.getByRole('link', { name: 'See the transaction' }).getAttribute('href')).split('/').pop();
+        const sent = await testnet.getTransaction(hash), cost = BigInt(sent.resultXdr.feeCharged.toString());
+        assert.equal(sent.status, 'SUCCESS');
+        assert.ok(await xlm(me, me) - before + cost >= BigInt(Math.round(least * 1e7)), 'less arrived than promised');
+        console.log(`  read   left the sample pool: https://stellar.expert/explorer/testnet/tx/${hash}`);
+        await done();
+      } };
+    };
+    const first = await visit(375), second = await visit(1440);
+    await second.out();
+    // The second deposit moved the price by more than half a percent, so the first offer must not be used.
+    await first.press('Take my money out');
+    await first.leave.getByText('The pool pays less than a moment ago').waitFor({ timeout: 30_000 });
+    await first.press('Look again');
+    await first.leave.getByText('You can leave').waitFor({ timeout: 40_000 });
+    await first.out();
+  },
   'leaving the real Phoenix: a trial on mainnet, and an address with nothing': async () => {
     const { page, done } = await open({}, { path: '/phoenix' });
     const leave = page.locator('.leave'), ask = async (address) => { await field(page).fill(address); await page.getByRole('button', { name: 'See what I have' }).click(); };

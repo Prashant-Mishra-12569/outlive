@@ -90,7 +90,11 @@ export async function preparePhoenixExit(
     .setTimeout(VALID_SECONDS)
     .build();
   const sim = await server.simulateTransaction(built);
-  if (rpc.Api.isSimulationError(sim)) throw failed(sim.error);
+  if (rpc.Api.isSimulationError(sim)) {
+    // Phoenix's own answer when it would pay less than the least amounts.
+    if (sim.error.includes('Error(Contract, #303)')) throw new Stop('PRICE_MOVED', 'The price in the pool moved. Look again to get a new offer. Nothing moved.', sim.error);
+    throw failed(sim.error);
+  }
   if (rpc.Api.isSimulationRestore(sim)) throw failed('a part of the pool sleeps and must be woken up first');
   if (!sim.result) throw failed('no result');
   onlyThis(sim.result.auth, approved(plan, args));
