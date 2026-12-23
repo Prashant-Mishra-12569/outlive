@@ -28,6 +28,7 @@ export function NeedsComputer({ onGoOn }: { onGoOn: () => void }) {
         <button className="main" onClick={() => void send()}>Send the link to myself</button>
         {said && <p className="good" role="status">{said}</p>}
       </div>
+      <a className="button" href="/try">Try it here with a test wallet</a>
       <button onClick={onGoOn}>I am on a computer</button>
     </section>
   );

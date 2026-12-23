@@ -7,10 +7,12 @@ import { NeedsComputer, isPhone } from './NeedsComputer';
 /** Each page loads only what it needs. The home page starts without the Stellar tools. */
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const Rescue = lazy(() => import('./Rescue').then((m) => ({ default: m.Rescue })));
+const Try = lazy(() => import('./Try').then((m) => ({ default: m.Try })));
 const Styleguide = lazy(() => import('./Styleguide').then((m) => ({ default: m.Styleguide })));
 
 const LINKS = [
   ['How it works', '/#how'],
+  ['Try it', '/try'],
   ['Rescue a wallet', '/rescue'],
   ['Evidence', EVIDENCE],
   ['GitHub', CODE],
@@ -23,9 +25,11 @@ function RescuePage() {
 
 const path = location.pathname.replace(/\/$/, '');
 const page = path === '/rescue' ? <Page note="Testnet"><Suspense><RescuePage /></Suspense></Page>
+  : path === '/try' ? <Page note="Testnet"><Suspense><Try /></Suspense></Page>
   : path === '/styleguide' ? <Page wide note="Style page"><Suspense><Styleguide /></Suspense></Page>
     : <Page wide links={LINKS}><Suspense><Home /></Suspense></Page>;
 if (path === '/rescue') document.title = 'Outlive: rescue a wallet';
+if (path === '/try') document.title = 'Outlive: try a rescue';
 if (path === '/styleguide') document.title = 'Outlive: style page';
 
 createRoot(document.getElementById('root')!).render(page);

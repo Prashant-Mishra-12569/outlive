@@ -1,0 +1,170 @@
+import { useRef, useState } from 'react';
+import {
+  KNOWN_TOKENS, NoPasskey, Stop, connect, findWallet, holdings, passkeyOf, planExit, readWallet, signExit, tryExit,
+  type ExitPlan, type Holding, type Wallet,
+} from '@outlive/core';
+import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
+import { Finished } from './Finished';
+import { makeReady, moveTokens, type Done } from './move';
+import { keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
+import { makeSampleWallet, type SampleWallet } from './sample-wallet';
+
+/** After the website is "gone" the page loads again under this address. Nothing about the wallet is in it. */
+const GONE = '/try?gone';
+
+type View =
+  | { at: 'start' } | { at: 'gone' }
+  | { at: 'made'; wallet: SampleWallet }
+  | { at: 'found'; wallet: Wallet; tokens: Holding[]; to: NewWallet; plan: ExitPlan; seconds: string }
+  | { at: 'done'; done: Done };
+
+/** A person makes a real test wallet, loses its website, and gets the money out with nothing but the passkey. */
+export function Try() {
+  const [view, setView] = useState<View>(() => ({ at: new URLSearchParams(location.search).has('gone') ? 'gone' : 'start' }));
+  const [busy, setBusy] = useState('');
+  const [problem, setProblem] = useState<Message>();
+  const newWallet = useRef<Promise<NewWallet>>(undefined);
+
+  const run = async (doing: string, work: () => Promise<void>) => {
+    setProblem(undefined);
+    setBusy(doing);
+    try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
+  };
+
+  const make = () => run('Use your passkey. Your browser asks for it now.', async () => {
+    const wallet = await makeSampleWallet(() => setBusy('Making your wallet on Stellar and putting 100 test XLM in it…'));
+    setView({ at: 'made', wallet });
+  });
+
+  /** The new wallet is made while the person uses the passkey, so that nobody waits for it. */
+  const readyWallet = () => {
+    newWallet.current ??= keptTestWallet() ? Promise.resolve(keptTestWallet()!) : makeTestWallet();
+    newWallet.current.catch(() => { newWallet.current = undefined; });
+    return newWallet.current;
+  };
+
+  const find = () => run('Use your passkey. Your browser asks for it now.', async () => {
+    const receiving = readyWallet();
+    const { id } = await passkeyOf(location.hostname)(crypto.getRandomValues(new Uint8Array(32)));
+    setBusy('Looking for your wallet on Stellar…');
+    const server = await connect(NETWORK.rpc);
+    const { address } = await findWallet(server, id, NETWORK.passphrase);
+    const [wallet, tokens, to] = await Promise.all([
+      readWallet(server, NETWORK.passphrase, address, id),
+      holdings(server, NETWORK.passphrase, address, KNOWN_TOKENS[NETWORK.passphrase]!),
+      receiving,
+    ]);
+    if (!tokens.length) throw new OldPasskey('This passkey opens a wallet in which we see no tokens. Maybe you rescued it before.');
+    setBusy('Trying the exit without moving anything…');
+    const start = performance.now(), plan = planOf(wallet, tokens, to);
+    await tryExit(server, plan);
+    setView({ at: 'found', wallet, tokens, to, plan, seconds: ((performance.now() - start) / 1000).toFixed(1) });
+  });
+
+  const move = (found: Extract<View, { at: 'found' }>) => run('Trying it one more time…', async () => {
+    const server = await connect(NETWORK.rpc), plan = planOf(found.wallet, found.tokens, found.to);
+    await tryExit(server, plan);
+    setBusy('Use your passkey to approve. Your browser asks for it now.');
+    const approval = await signExit(server, plan, found.wallet, passkeyOf(location.hostname));
+    setBusy('Sending it to Stellar and waiting until it is final…');
+    const ready = await makeReady(approval, found.to);
+    setView({ at: 'done', done: await moveTokens(ready, found.to, () => undefined) });
+  });
+
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}</>;
+
+  if (view.at === 'done') {
+    return (
+      <Finished done={view.done}>
+        <div className="good">
+          <h2>That was a real rescue</h2>
+          <p>The passkey was enough. No website, no login and no saved address helped.</p>
+        </div>
+        <p className="soft">This passkey belongs to our own page, so nothing had to be installed. The passkey of another site opens only through our Chrome extension. <a href="/rescue">Rescue a wallet of another site</a></p>
+        <a className="button" href="/try">Try it again</a>
+      </Finished>
+    );
+  }
+
+  if (view.at === 'found') {
+    return (
+      <Sheet step={2} title="We found your wallet">
+        <p className="soft">We worked out its address from your passkey alone.</p>
+        <div className="field">Your old wallet<FullAddress value={view.wallet.address} /></div>
+        <ul className="rows" aria-label="What moves">
+          {view.tokens.map((t) => <li key={t.contract}>{t.code}<b>{amount(t.amount, t.decimals)}</b></li>)}
+          <li>Outlive fee<b>None</b></li>
+        </ul>
+        <div className="field">To your new test wallet, made just now<FullAddress value={view.to.address} /></div>
+        {!busy && !problem && <p className="good" role="status">We tried it, and nothing moved. It works. The trial took {view.seconds} seconds.</p>}
+        {below}
+        <p className="soft">You receive exactly these amounts, or nothing moves. Your browser asks for the same passkey once more, to approve them.</p>
+        <button className="main" disabled={!!busy} onClick={() => void move(view)}>Move these tokens</button>
+      </Sheet>
+    );
+  }
+
+  if (view.at === 'gone') {
+    return (
+      <Sheet step={2} title="The website is gone">
+        <p className="soft">This page started again from zero. It does not know your wallet or its address, and there is no login. You have only your passkey.</p>
+        <p className="soft">Can you still get your 100 test XLM?</p>
+        {below}
+        <button className="main" disabled={!!busy} onClick={() => void find()}>Use your passkey</button>
+        <p className="soft">If your browser shows more than one passkey, choose the newest “Test wallet”. <a href="/try">No test wallet yet? Make one</a></p>
+      </Sheet>
+    );
+  }
+
+  if (view.at === 'made') {
+    return (
+      <Sheet step={1} title="Your wallet is ready">
+        <ul className="rows"><li>In your wallet<b>{amount(view.wallet.holds)} XLM</b></li></ul>
+        <div className="field">Its address on Stellar’s test network<FullAddress value={view.wallet.address} /></div>
+        <p className="soft">It runs the same code as wallets made with Smart Account Kit, a public kit for passkey wallets. Only your passkey can move its money. Look at the last 6 characters of the address. You will see them again.</p>
+        <p className="soft">Now the bad day comes. The wallet’s website closes, and it takes your login and your address with it.</p>
+        <button className="main" onClick={() => location.assign(GONE)}>Make the website disappear</button>
+      </Sheet>
+    );
+  }
+
+  const canUsePasskeys = 'PublicKeyCredential' in window;
+  return (
+    <Sheet step={1} title="Rescue a wallet yourself">
+      <p className="soft">It takes about a minute, with nothing to install. The wallet, the passkey and the transactions are real. Only the money is test money.</p>
+      <ol className="rows">
+        <li>You make a wallet with your passkey. We put 100 test XLM in it.</li>
+        <li>Its website disappears.</li>
+        <li>You get the money out with nothing but your passkey.</li>
+      </ol>
+      {below}
+      {canUsePasskeys
+        ? <button className="main" disabled={!!busy} onClick={() => void make()}>Make a wallet with my passkey</button>
+        : <Problem title="This browser has no passkeys" text="Open this page in Chrome, Safari or Edge. Or try the sample app on our first page. It needs no passkey." />}
+      <p className="soft">Your browser asks for your finger, your face or a PIN. The new passkey is only for this test, and you can delete it afterwards.</p>
+    </Sheet>
+  );
+}
+
+const planOf = (wallet: Wallet, tokens: Holding[], to: NewWallet) => planExit({
+  networkPassphrase: NETWORK.passphrase, exitContract: NETWORK.exitContract, from: wallet.address, to: to.address,
+  moves: tokens.map((t) => ({ token: t.contract, amount: t.amount })),
+});
+
+/** The person has tried this page before and chose a passkey from that time. */
+class OldPasskey extends Error {}
+
+function explain(e: unknown): Message {
+  // The wallet kit wraps the answer of the browser, so look at both names.
+  if (e instanceof NoPasskey || (e instanceof Error && e.name === 'NotAllowedError')) {
+    return { title: 'The passkey was not used', text: 'Nothing moved. Try again when you are ready.', detail: e.message };
+  }
+  if (e instanceof OldPasskey || (e instanceof Stop && e.code === 'NO_WALLET')) {
+    return { title: 'This may be an older passkey', text: `${e instanceof OldPasskey ? e.message : 'We found no wallet for this passkey.'} Try again and choose the newest “Test wallet”.` };
+  }
+  if (e instanceof Stop) return { title: 'We stopped', text: e.message, detail: `${e.code}: ${e.detail ?? e.message}` };
+  return {
+    title: 'That did not work this time', text: 'The test network may be busy. Try again in a minute.',
+    detail: e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+  };
+}
