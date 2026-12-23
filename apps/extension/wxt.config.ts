@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { oneSpelling } from '../../packages/ui/one-spelling';
 import { EXTENSION_KEY } from '../../packages/ui/src/extension-id';
 import { PAGES } from './src/requests';
 
@@ -6,6 +7,7 @@ import { PAGES } from './src/requests';
 // automatic tests therefore has localhost allowed from the start. Nothing else
 // differs, and it goes to its own folder.
 export default defineConfig({
+  vite: () => ({ plugins: [oneSpelling()], worker: { plugins: () => [oneSpelling()] } }),
   modules: ['@wxt-dev/module-react'],
   imports: false,
   outDir: 'dist',
