@@ -407,3 +407,51 @@ proptest::proptest! {
         proptest::prop_assert_eq!(t.bal(&t.usdc, &t.exit) + t.bal(&t.eurc, &t.exit), 0);
     }
 }
+
+// Two known weaknesses. This contract runs any call, so it must never hold tokens or an
+// allowance. The screens never ask for either. It stays on testnet.
+
+/// A stranger picks the call and only signs for their own address.
+fn stranger_takes(t: &T, function: &str, args: Vec<Val>, amount: i128) -> i128 {
+    let thief = Address::generate(&t.e);
+    let mut all = args;
+    all.push_back(thief.to_val());
+    all.push_back(amount.into_val(&t.e));
+    let calls = vec![
+        &t.e,
+        Call {
+            contract: t.usdc.clone(),
+            function: Symbol::new(&t.e, function),
+            args: all,
+            required: true,
+        },
+    ];
+    let floors = vec![&t.e, t.floor(&t.usdc, amount)];
+    t.e.mock_auths(&[MockAuth {
+        address: &thief,
+        invoke: &MockAuthInvoke {
+            contract: &t.exit,
+            fn_name: "exit",
+            args: (&thief, &thief, calls.clone(), floors.clone(), 2_000u64).into_val(&t.e),
+            sub_invokes: &[],
+        },
+    }]);
+    let _ = t.c().try_exit(&thief, &thief, &calls, &floors, &2_000);
+    t.bal(&t.usdc, &thief)
+}
+
+#[test]
+fn known_weakness_a_stranger_can_use_an_allowance_given_to_the_contract() {
+    let t = setup();
+    TokenClient::new(&t.e, &t.usdc).approve(&t.owner, &t.exit, &100, &1_000);
+    let args = (t.exit.clone(), t.owner.clone()).into_val(&t.e);
+    assert_eq!(stranger_takes(&t, "transfer_from", args, 100), 100);
+}
+
+#[test]
+fn known_weakness_a_stranger_can_take_tokens_sent_to_the_contract() {
+    let t = setup();
+    StellarAssetClient::new(&t.e, &t.usdc).mint(&t.exit, &70);
+    let args = (t.exit.clone(),).into_val(&t.e);
+    assert_eq!(stranger_takes(&t, "transfer", args, 70), 70);
+}
