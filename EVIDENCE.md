@@ -119,5 +119,25 @@ finger touched the phone, and the same passkey signed for the dead site.
 ![Result of the test: PASS](docs/images/gate-1-pass.png)
 
 This test checks who the answer is for and that the person was verified. It does
-not check the signature itself, and no money moved. `localhost` is also not a
-real web address. A test with a real web address is still to be done.
+not check the signature itself, and no money moved.
+
+The same test also passed on the laptop with a passkey made there and a Windows
+Hello PIN. It was a different passkey from the phone one.
+
+![Result with a Windows Hello PIN: PASS](docs/images/laptop-pin-pass.png)
+
+### The same on a real web address
+
+The sample wallet website was put on `outlive-sample-wallet.vercel.app`. A real
+finger on an Android phone made a wallet there, with 100 XLM of test money. Then
+the website was deleted, and its address answered 404. The extension asked for
+the passkey again, and the same finger signed for the deleted site.
+
+![Result on a deleted web address: PASS](docs/images/real-address-pass.png)
+
+From the passkey name in this picture, our finder gives the address
+[`CBSCG6ICLXNUY4HTD7U7QGJWTTOI5XGP7X56RH54OCI2UMYTDDGZVWEP`](https://stellar.expert/explorer/testnet/contract/CBSCG6ICLXNUY4HTD7U7QGJWTTOI5XGP7X56RH54OCI2UMYTDDGZVWEP).
+It is the same address that the website showed before it was deleted.
+[A test](packages/core/test/passkey.test.ts) repeats this without internet.
+
+The money is still in that wallet. Moving it with a real finger is the next step.

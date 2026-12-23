@@ -13,7 +13,7 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 | Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [three transactions](EVIDENCE.md#three-attacks-refused) |
 | Exit contract | On testnet | [tests](contracts/exit/src/test.rs), [address](EVIDENCE.md#contracts) |
 | Guides contract | On testnet, holds one guide | [tests](contracts/registry/src/test.rs), [address](EVIDENCE.md#contracts) |
-| A real finger signs after the site is gone | Works for `localhost` with a phone. No money moved in that test | [picture](EVIDENCE.md#a-real-finger-23-december-2026) |
+| A real finger signs after the site is gone | Works with a phone, also for a real web address that we deleted. No money moved in that test | [pictures](EVIDENCE.md#a-real-finger-23-december-2026) |
 | Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/gate-2.mjs) |
 | One saved passkey signature | Checked without internet | [test](packages/core/test/sample.test.ts) |
 | Website, extension, one-command demo | Not built yet | |
