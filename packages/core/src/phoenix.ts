@@ -1,0 +1,99 @@
+import { Address, Networks, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { tryCall, view, type Reader } from './connection.js';
+import { Stop } from './errors.js';
+import { KNOWN_TOKENS } from './tokens.js';
+
+/** Phoenix is a trading app on Stellar mainnet. We only read from it here. */
+export const PHOENIX = { factory: 'CB4SVAWJA6TSRNOJZ7W2AWFW46D5VR4ZMFZKDIKXEINZCZEGZCJZCKMI', site: 'app.phoenix-hub.io' };
+
+export interface Pool {
+  address: string;
+  /** The two tokens in the pool and how much of each is inside now. */
+  holds: readonly [{ token: string; amount: bigint }, { token: string; amount: bigint }];
+  shareToken: string;
+  shares: bigint;
+  staking: string;
+}
+
+const NETWORK = Networks.PUBLIC;
+const contractOf = (code: string) => KNOWN_TOKENS[NETWORK]!.find((t) => t.code === code)!.contract;
+const asset = (value: unknown) => {
+  const { address, amount } = value as { address: string; amount: bigint };
+  return { token: address, amount };
+};
+
+/** Every pool that still holds money, the biggest first. */
+export async function phoenixPools(server: Reader): Promise<Pool[]> {
+  const answer = await view(server, NETWORK, PHOENIX.factory, 'query_all_pools_details');
+  if (!Array.isArray(answer)) throw new Stop('NO_CONNECTION', 'Phoenix’s contract did not give its list of pools. Try again in a minute.');
+  const pools = answer.map((entry): Pool => {
+    const { pool_address: address, pool_response: r } = entry as { pool_address: string; pool_response: Record<string, unknown> };
+    const share = asset(r.asset_lp_share);
+    return { address, holds: [asset(r.asset_a), asset(r.asset_b)], shareToken: share.token, shares: share.amount, staking: r.stake_address as string };
+  }).filter((p) => p.shares > 0n && p.holds.every((h) => h.amount > 0n));
+  const value = pricer(pools);
+  return pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p);
+}
+
+/**
+ * What a pool holds, in USDC with 7 decimals. Both sides of such a pool are
+ * worth the same at the pool's own price, so we count the USDC or XLM side
+ * twice. The price of XLM comes from the XLM and USDC pool with the most in it.
+ */
+function pricer(pools: readonly Pool[]): (pool: Pool) => bigint {
+  const usdc = contractOf('USDC'), xlm = contractOf('XLM');
+  const side = (p: Pool, token: string) => p.holds.find((h) => h.token === token)?.amount ?? 0n;
+  const [main] = pools.filter((p) => side(p, usdc) && side(p, xlm)).sort((x, y) => (side(y, usdc) > side(x, usdc) ? 1 : -1));
+  return (p) => {
+    if (side(p, usdc)) return 2n * side(p, usdc);
+    return main ? 2n * side(p, xlm) * side(main, usdc) / side(main, xlm) : 0n;
+  };
+}
+
+export function phoenixTotal(pools: readonly Pool[]): bigint {
+  const value = pricer(pools);
+  return pools.reduce((sum, p) => sum + value(p), 0n);
+}
+
+export interface Trial { worked: boolean; cost?: bigint; seconds: number; why?: string }
+
+/** A very small part of a pool. Enough to see if the contract still pays out. */
+const SMALL_SHARE = 1000n;
+
+/**
+ * Asks a pool to pay out, without sending anything. The shares in this trial
+ * are the ones that Phoenix's own staking contract keeps, so no person's
+ * address is used.
+ */
+export async function tryLeavingPhoenix(server: Reader, pool: Pool): Promise<Trial> {
+  const start = performance.now();
+  const whole = (n: bigint) => nativeToScVal(n, { type: 'i128' });
+  const answer = await tryCall(
+    server, NETWORK, pool.address, 'withdraw_liquidity',
+    Address.fromString(pool.staking).toScVal(), whole(SMALL_SHARE), whole(1n), whole(1n),
+    nativeToScVal(BigInt(Math.floor(Date.now() / 1000) + 300), { type: 'u64' }), xdr.ScVal.scvVoid(),
+  );
+  const seconds = (performance.now() - start) / 1000;
+  if ('refused' in answer) return { worked: false, seconds, why: answer.refused };
+  const paid = Array.isArray(answer.gives) && answer.gives.length === 2 && answer.gives.every((n) => typeof n === 'bigint' && n > 0n);
+  return paid ? { worked: true, cost: answer.cost, seconds } : { worked: false, seconds, why: 'The pool paid nothing.' };
+}
+
+export interface Deposit { pool: Pool; shares: bigint; staked: bigint; worth: readonly [bigint, bigint] }
+
+/** What one address has inside Phoenix, and how much of each token that is right now. */
+export async function phoenixDeposits(server: Reader, pools: readonly Pool[], owner: string): Promise<Deposit[]> {
+  const who = Address.fromString(owner).toScVal();
+  const found = await Promise.all(pools.map(async (pool): Promise<Deposit> => {
+    const [free, stake] = await Promise.all([
+      view(server, NETWORK, pool.shareToken, 'balance', who),
+      view(server, NETWORK, pool.staking, 'query_staked', who),
+    ]);
+    const shares = typeof free === 'bigint' ? free : 0n;
+    const { total_stake: total } = (stake ?? {}) as { total_stake?: unknown };
+    const staked = typeof total === 'bigint' ? total : 0n;
+    const part = (amount: bigint) => amount * (shares + staked) / pool.shares;
+    return { pool, shares, staked, worth: [part(pool.holds[0].amount), part(pool.holds[1].amount)] };
+  }));
+  return found.filter((d) => d.shares + d.staked > 0n);
+}

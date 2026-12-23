@@ -2,6 +2,7 @@ import { xdr, type rpc } from '@stellar/stellar-sdk';
 import { KNOWN_AUTH_DIGEST_SCHEMES, type AuthDigestScheme } from 'smart-account-kit';
 import { view } from './connection.js';
 import { Stop } from './errors.js';
+import { instanceKey } from './find.js';
 
 /** All that is needed to sign for the old wallet. */
 export interface Wallet {
@@ -20,6 +21,18 @@ const KEY_SIZE = 65;
 const MAX_RULE_ID = 15;
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+export type WalletType = 'known' | 'unknown' | 'none';
+
+/** Is there a contract at this address, and is it a passkey wallet that we can move tokens out of? */
+export async function walletType(server: Pick<rpc.Server, 'getLedgerEntries'>, address: string): Promise<WalletType> {
+  const { entries } = await server.getLedgerEntries(instanceKey(address));
+  const data = entries[0]?.val;
+  if (data?.type !== 'contractData' || data.contractData.val.type !== 'scvContractInstance') return 'none';
+  const { executable } = data.contractData.val.instance;
+  if (executable.type !== 'contractExecutableWasm') return 'unknown';
+  return Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, hex(executable.wasmHash.toBytes())) ? 'known' : 'unknown';
+}
 
 /** Reads the wallet's code and finds the rule this passkey can use. */
 export async function readWallet(

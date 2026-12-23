@@ -17,22 +17,91 @@ export async function connect(urls: readonly string[]): Promise<rpc.Server> {
   throw new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
 
+type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>;
+export type Reader = Pick<Line, 'simulateTransaction'>;
+
+/** A connection that says nothing for this long counts as broken. */
+const PATIENCE = 12_000;
+const TRIES = 5;
+
+/**
+ * Many questions through a few public connections. Each one gets only a few
+ * questions at a time, because they answer "queue full" to more. A question
+ * that fails goes to the connection with the least trouble so far. The third
+ * one and later are spares: they wait until the first two have trouble.
+ */
+export function readThrough(connections: readonly (string | Line)[], atOnce = 4): Line {
+  const lines = connections.map((c, i) => ({
+    server: typeof c === 'string' ? new rpc.Server(c) : c, busy: 0, trouble: i < 2 ? 0 : 1,
+  }));
+  const waiting: (() => void)[] = [];
+  const free = async () => {
+    for (;;) {
+      const least = Math.min(...lines.map((l) => l.trouble));
+      const line = lines.filter((l) => l.trouble === least && l.busy < atOnce).sort((a, b) => a.busy - b.busy)[0];
+      // Take the place in the same moment, or all the others would see it free too.
+      if (line) { line.busy++; return line; }
+      await new Promise<void>((ok) => waiting.push(ok));
+    }
+  };
+  const ask = async <T>(question: (server: Line) => Promise<T>): Promise<T> => {
+    let last: unknown;
+    for (let i = 0; i < TRIES; i++) {
+      if (i > 0) await new Promise((ok) => setTimeout(ok, 250 * i));
+      const line = await free();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([question(line.server), new Promise<never>((_, no) => {
+          timer = setTimeout(() => no(new Error('no answer in time')), PATIENCE);
+        })]);
+      } catch (e) {
+        last = e;
+        line.trouble++;
+      } finally {
+        clearTimeout(timer);
+        line.busy--;
+        // Everyone looks again, because the least troubled connection may be another one now.
+        waiting.splice(0).forEach((go) => go());
+      }
+    }
+    const why = last instanceof Error ? last.message : JSON.stringify(last);
+    throw new Stop('NO_CONNECTION', 'Stellar does not answer right now. Check your internet and try again.', why);
+  };
+  return {
+    simulateTransaction: (...a) => ask((s) => s.simulateTransaction(...a)),
+    getLedgerEntries: (...a) => ask((s) => s.getLedgerEntries(...a)),
+  };
+}
+
+const question = (networkPassphrase: string, contract: string, method: string, args: readonly xdr.ScVal[]) =>
+  new TransactionBuilder(new Account(READER, '0'), { fee: '100', networkPassphrase })
+    .addOperation(new Contract(contract).call(method, ...args))
+    .setTimeout(30)
+    .build();
+
+/** Tries a call without sending it. Says if it works, what it gives and what it costs. */
+export async function tryCall(
+  server: Reader, networkPassphrase: string, contract: string, method: string, ...args: xdr.ScVal[]
+): Promise<{ gives: unknown; cost: bigint } | { refused: string }> {
+  const sim = await server.simulateTransaction(question(networkPassphrase, contract, method, args));
+  if (rpc.Api.isSimulationError(sim)) return { refused: sim.error };
+  if (!sim.result) return { refused: 'no result' };
+  const waking = rpc.Api.isSimulationRestore(sim) ? BigInt(sim.restorePreamble.minResourceFee) : 0n;
+  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n };
+}
+
 /**
  * Reads from a contract. Returns undefined when the contract itself says no.
  * A broken connection still throws, so it is never mistaken for an answer.
  */
 export async function view(
-  server: Pick<rpc.Server, 'simulateTransaction'>,
+  server: Reader,
   networkPassphrase: string,
   contract: string,
   method: string,
   ...args: xdr.ScVal[]
 ): Promise<unknown> {
-  const tx = new TransactionBuilder(new Account(READER, '0'), { fee: '100', networkPassphrase })
-    .addOperation(new Contract(contract).call(method, ...args))
-    .setTimeout(30)
-    .build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await server.simulateTransaction(question(networkPassphrase, contract, method, args));
   if (rpc.Api.isSimulationError(sim) || !sim.result) return undefined;
   return scValToNative(sim.result.retval) as unknown;
 }

@@ -1,8 +1,9 @@
 export { Stop, type StopCode } from './errors.js';
 export { candidateWallets, findWallet, WALLET_FAMILIES, type Candidate, type WalletFamily } from './find.js';
-export { connect } from './connection.js';
+export { connect, readThrough, type Reader } from './connection.js';
+export { PHOENIX, phoenixDeposits, phoenixPools, phoenixTotal, tryLeavingPhoenix, type Deposit, type Pool, type Trial } from './phoenix.js';
 export { KNOWN_TOKENS, acceptToken, balanceOf, holdings, readToken, type Holding, type Token } from './tokens.js';
-export { readWallet, type Wallet } from './wallet.js';
+export { readWallet, walletType, type Wallet, type WalletType } from './wallet.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
 export {
   MAX_FLOORS, VALID_LEDGERS, approvedCalls, checkNewWallet, minimumsFromTrial, planExit, prepareSend, readSignedExit,

@@ -1,7 +1,7 @@
 import {
   Address, Asset, Networks, Operation, TransactionBuilder, type Transaction, type rpc,
 } from '@stellar/stellar-sdk';
-import { view } from './connection.js';
+import { view, type Reader } from './connection.js';
 import { Stop } from './errors.js';
 
 export interface Token { code: string; contract: string; decimals: number }
@@ -26,10 +26,16 @@ export const KNOWN_TOKENS: Record<string, Token[]> = {
     classic(Networks.PUBLIC, 'XLM'),
     classic(Networks.PUBLIC, 'USDC', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'),
     classic(Networks.PUBLIC, 'AQUA', 'GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA'),
+    // The other tokens inside Phoenix's pools.
+    classic(Networks.PUBLIC, 'PHO', 'GAX5TXB5RYJNLBUR477PEXM4X75APK2PGMTN6KEFQSESGWFXEAKFSXJO'),
+    classic(Networks.PUBLIC, 'EURC', 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2'),
+    classic(Networks.PUBLIC, 'VEUR', 'GDXLSLCOPPHTWOQXLLKSVN4VN3G67WD2ENU7UMVAROEYVJLSPSEWXIZN'),
+    classic(Networks.PUBLIC, 'VCHF', 'GDXLSLCOPPHTWOQXLLKSVN4VN3G67WD2ENU7UMVAROEYVJLSPSEWXIZN'),
+    classic(Networks.PUBLIC, 'USDx', 'GAVH5ZWACAY2PHPUG4FL3LHHJIYIHOFPSIUGM2KHK25CJWXHAV6QKDMN'),
+    classic(Networks.PUBLIC, 'EURx', 'GAVH5ZWACAY2PHPUG4FL3LHHJIYIHOFPSIUGM2KHK25CJWXHAV6QKDMN'),
+    classic(Networks.PUBLIC, 'GBPx', 'GAVH5ZWACAY2PHPUG4FL3LHHJIYIHOFPSIUGM2KHK25CJWXHAV6QKDMN'),
   ],
 };
-
-type Reader = Pick<rpc.Server, 'simulateTransaction'>;
 
 /** Undefined means the token refuses this address, for example no trustline. */
 export async function balanceOf(
