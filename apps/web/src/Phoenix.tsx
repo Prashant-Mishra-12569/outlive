@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Problem, amount } from '@outlive/ui';
 import { askPhoenix, type Trial } from './live';
+import { short } from './short';
 
 /** The day we last opened Phoenix's website by hand. A browser cannot read another website, so this one is not live. */
 const CHECKED = '23 December 2026';
@@ -20,7 +21,7 @@ export function Phoenix() {
             name: p.map((h) => h.code).join(' and '), holds: p.map((h) => `${amount(h.amount).replace(/\.\d+$/, '')} ${h.code}`).join(', '),
           }));
           setNow({ pools, dollars: news.dollars, rows: {} });
-        } else setNow((n) => n && { ...n, rows: { ...n.rows, [news.pool]: news.trial } });
+        } else if ('trial' in news) setNow((n) => n && { ...n, rows: { ...n.rows, [news.pool]: news.trial } });
       });
     } catch { setFailed(true); }
   }, []);
@@ -76,9 +77,6 @@ export function Phoenix() {
     </section>
   );
 }
-
-/** Two decimals, rounded up, so that we never promise too little. */
-const short = (stroops: bigint) => amount((stroops + 99_999n) / 100_000n, 2);
 
 function Figure({ text, label }: { text: string | 0n | undefined; label: string }) {
   return <p className="figure">{text ? <b>{text}</b> : <b className="wait"><span className="unseen">Reading</span></b>}<span className="soft">{label}</span></p>;

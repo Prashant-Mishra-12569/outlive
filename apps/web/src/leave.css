@@ -1,0 +1,10 @@
+.leave { display: grid; gap: 36px; }
+.has { display: grid; gap: 18px; align-content: start; }
+.leave .none { color: var(--soft); font-weight: 500; }
+@media (min-width: 1200px) { .leave { grid-template-columns: 1fr 400px; gap: 48px; } }
+.leave .rows b { font-size: 19px; }
+.found.leave h2 { font-size: clamp(38px, 5vw, 64px); }
+.leave .sheet { align-self: start; }
+.leave h3 { font-size: clamp(24px, 2.4vw, 30px); }
+.experts { display: grid; gap: 18px; padding-top: 6px; }
+.pills { display: flex; flex-wrap: wrap; gap: 10px; }

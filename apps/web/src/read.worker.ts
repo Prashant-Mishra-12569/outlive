@@ -1,10 +1,10 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, holdings, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, readToken, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, holdings, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
-import { NETWORK } from '@outlive/ui/network';
+import { NETWORK, SAMPLE } from '@outlive/ui/network';
 import type { Ask, Inside, Looked, Part, Reply } from './live';
 
 /** Everything on the home page is read by the browser itself, from these public connections. The third one is a spare. */
@@ -56,10 +56,21 @@ async function lookForToken(address: string, contract: string): Promise<{ net: '
   return found;
 }
 
+/** Tries to leave our sample app, with the test money that is inside. */
+const trySample = (tell: (news: Reply & { is: 'news' }) => void) => tryLeavingApp(
+  testnet, { networkPassphrase: NETWORK.passphrase, exitContract: NETWORK.exitContract, app: SAMPLE.app, token: SAMPLE.token },
+  SAMPLE.saver, (inside) => tell({ is: 'news', inside }),
+);
+
 const page = self as unknown as { postMessage(answer: { id: number; reply: Reply }): void; onmessage: (e: { data: { id: number; ask: Ask } }) => void };
 page.onmessage = ({ data: { id, ask } }) => {
   const say = (reply: Reply) => page.postMessage({ id, reply });
-  const work = ask.what === 'phoenix' ? askPhoenix(say) : ask.what === 'inside' ? lookInside(ask.address) : lookForToken(ask.address, ask.token);
+  const work = {
+    phoenix: () => askPhoenix(say),
+    inside: (a: Ask & { what: 'inside' }) => lookInside(a.address),
+    token: (a: Ask & { what: 'token' }) => lookForToken(a.address, a.token),
+    sample: () => trySample(say),
+  }[ask.what](ask as never) as Promise<unknown>;
   work.then((value) => say({ is: 'done', value }), (e: unknown) => say({
     is: 'failed', message: e instanceof Error ? e.message : 'That did not work. Try again.', ...(e instanceof Stop && e.detail && { detail: e.detail }),
   }));

@@ -6,6 +6,7 @@ import { AddressBox } from './AddressBox';
 import { Opening } from './scene/Opening';
 import alone from './scene/alone-small.webp';
 import outside from './scene/outside-small.webp';
+import './leave.css';
 import './styleguide.css';
 
 /** Every part of the site on one page. The other pages use only these parts. */

@@ -1,4 +1,5 @@
-.other { font-size: 16px; color: var(--soft); }
+.other { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; font-size: 16px; color: var(--soft); }
+.other p { flex: 1 1 15em; line-height: 1.35; }
 .other a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; }
 
 /* What we found inside an address */
@@ -6,6 +7,7 @@
 .found header { display: grid; gap: 18px; }
 .found h2, .how h2, .honest h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
 .found h2 { scroll-margin-top: 28px; }
+.leave h2 { scroll-margin-top: 110px; }
 .found h2:focus { outline: none; }
 .found .address { background: var(--well); justify-self: start; max-width: 100%; }
 .answer { display: grid; gap: 32px; }
@@ -57,6 +59,7 @@
 .how { display: grid; gap: 44px; margin-top: clamp(80px, 11vw, 160px); scroll-margin-top: 40px; }
 .how header { display: grid; gap: 18px; align-content: start; justify-items: start; }
 .how header p { max-width: 32em; font-size: 18px; text-wrap: pretty; }
+.how header > a:not(.button) { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .how .main { width: auto; margin-top: 8px; }
 .path { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: clamp(22px, 3vw, 40px); view-timeline: --path block; }
 .groove { container-type: size; border-radius: 17px; background: var(--well); box-shadow: var(--well-shadow); position: relative; }

@@ -3,21 +3,29 @@ import { AddressBox } from './AddressBox';
 import { Found } from './Found';
 import { CODE, EVIDENCE } from './links';
 import { Phoenix } from './Phoenix';
+import { Sample } from './Sample';
 import { Opening } from './scene/Opening';
 import './home.css';
 
 export function Home() {
-  const [asked, setAsked] = useState<{ address: string; time: number }>();
+  const [asked, setAsked] = useState<{ address?: string; time: number }>();
   const [busy, setBusy] = useState(false);
   const look = useCallback((address: string) => { setAsked({ address, time: Date.now() }); }, []);
+  const sample = () => { setBusy(false); setAsked({ time: Date.now() }); };
+  const own = () => { const box = document.querySelector<HTMLInputElement>('.ask input'); box?.scrollIntoView({ block: 'center' }); box?.focus({ preventScroll: true }); };
   return (
     <>
       <Opening>
         <p className="lead soft">Outlive gets your money out of Stellar wallets and apps whose websites are gone.</p>
         <AddressBox button="See what is stuck" busy={busy} onAsk={look} />
-        <p className="other">Used a passkey and do not know your address? <a href="/rescue">Rescue a passkey wallet</a></p>
+        <div className="other">
+          <a className="button small" href="/try">Try a real rescue</a>
+          <button className="small" onClick={sample}>Try the sample app</button>
+          <p>Lost the website of a passkey wallet? <a href="/rescue">Rescue your wallet</a></p>
+        </div>
       </Opening>
-      {asked && <Found key={asked.time} address={asked.address} onBusy={setBusy} onAgain={() => look(asked.address)} />}
+      {asked?.address && <Found key={asked.time} address={asked.address} onBusy={setBusy} onAgain={() => look(asked.address!)} />}
+      {asked && !asked.address && <Sample key={asked.time} onAgain={sample} onOwn={own} />}
       <Phoenix />
       <HowItWorks />
       <Honest />
@@ -42,7 +50,8 @@ function HowItWorks() {
       <header>
         <h2>Your passkey still works. Only its website is missing.</h2>
         <p className="soft">A passkey opens only on the site that made it. The Outlive extension can use it when that site is gone.</p>
-        <a className="button main" href="/rescue">Rescue a passkey wallet</a>
+        <a className="button main" href="/try">Try a real rescue with a test wallet</a>
+        <a href="/rescue">Rescue my own wallet</a>
       </header>
       <div className="path">
         <div className="groove" aria-hidden="true"><b /></div>

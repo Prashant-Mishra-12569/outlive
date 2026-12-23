@@ -46,15 +46,9 @@
 
 .amount { font: 660 clamp(44px, 8vw, 84px)/1 var(--display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--exit); }
 .messages { display: grid; gap: 16px; }
-.pills { display: flex; flex-wrap: wrap; gap: 10px; }
 .good h2 { color: var(--exit-press); }
 
 .four { display: grid; gap: 20px; }
 .four .sheet { align-content: start; padding: 28px; gap: 14px; }
 .four button { justify-self: start; }
 @media (min-width: 760px) { .four { grid-template-columns: 1fr 1fr; } }
-
-.leave { display: grid; gap: 36px; }
-.has { display: grid; gap: 18px; align-content: start; }
-.leave .none { color: var(--soft); font-weight: 500; }
-@media (min-width: 1200px) { .leave { grid-template-columns: 1fr 400px; gap: 48px; } }

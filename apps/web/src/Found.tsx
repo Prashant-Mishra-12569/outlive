@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { FullAddress, Pill, Problem, Reading, Working, amount } from '@outlive/ui';
 import { ReadFailed, lookForToken, lookInside, type Holding, type Looked, type Part } from './live';
 import alone from './scene/alone-small.webp';
+import { useArrival } from './use-arrival';
 
 type State = { at: 'reading' } | { at: 'failed'; why?: string } | { at: 'mistake' } | { at: 'found'; looked: Looked };
 
 /** What we see inside one address, on both networks, and what the person can do next. */
 export function Found({ address, onBusy, onAgain }: { address: string; onBusy: (busy: boolean) => void; onAgain: () => void }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useArrival();
   const [state, setState] = useState<State>({ at: 'reading' });
   const [more, setMore] = useState<Holding[]>([]);
   useEffect(() => {
     let on = true;
     onBusy(true);
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
     void (async () => {
       try {
         const looked = await lookInside(address);

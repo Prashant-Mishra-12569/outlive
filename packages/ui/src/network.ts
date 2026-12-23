@@ -8,6 +8,13 @@ export const NETWORK = {
   rpc: [deployment.rpcUrl],
   exitContract: deployment.contracts.exit.id,
 };
+/** Our own app without a website, with test money from an account that nobody has the key of. */
+export const SAMPLE = {
+  app: deployment.sampleApp.id,
+  token: deployment.sampleApp.token,
+  saver: deployment.sampleApp.saver,
+  realExit: deployment.sampleApp.exitTx,
+};
 export const txLink = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
 /** 1002500000 with 7 decimals becomes 100.25. Never rounded. */
