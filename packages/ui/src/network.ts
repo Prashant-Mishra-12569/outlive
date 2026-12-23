@@ -15,7 +15,15 @@ export const SAMPLE = {
   saver: deployment.sampleApp.saver,
   realExit: deployment.sampleApp.exitTx,
 };
-export const txLink = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+/** Phoenix's own code on testnet, with test XLM and a token that we made up. */
+export const SAMPLE_POOL = { pool: deployment.samplePool.id, token: deployment.samplePool.token };
+/** Phoenix itself is on mainnet. Its page calls Phoenix's own contracts, never ours. */
+export const MAINNET = {
+  name: 'Stellar mainnet',
+  passphrase: 'Public Global Stellar Network ; September 2015',
+  rpc: ['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm'],
+};
+export const txLink = (hash: string, network: 'testnet' | 'public' = 'testnet') => `https://stellar.expert/explorer/${network}/tx/${hash}`;
 
 /** 1002500000 with 7 decimals becomes 100.25. Never rounded. */
 export function amount(value: bigint, decimals = 7): string {

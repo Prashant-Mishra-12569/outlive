@@ -8,7 +8,7 @@ export interface NewWallet {
   sign(transaction: Transaction): Promise<Transaction>;
 }
 
-const read = (text: string) => TransactionBuilder.fromXDR(text, NETWORK.passphrase) as Transaction;
+const read = (text: string, network = NETWORK.passphrase) => TransactionBuilder.fromXDR(text, network) as Transaction;
 const KEPT = 'outlive-test-wallet';
 
 function testWallet(key: Keypair): NewWallet {
@@ -38,20 +38,20 @@ export async function makeTestWallet(): Promise<NewWallet> {
 }
 
 /** Freighter holds its own keys. We only get the address and signed transactions. */
-export async function connectFreighter(): Promise<NewWallet> {
+export async function connectFreighter({ passphrase, name }: { passphrase: string; name: string } = NETWORK): Promise<NewWallet> {
   const freighter = await import('@stellar/freighter-api');
   if (!(await freighter.isConnected()).isConnected) throw new Error('We cannot find Freighter in this browser.');
   const { address, error } = await freighter.requestAccess();
   if (error || !address) throw new Error('Freighter did not share an address.');
   const network = await freighter.getNetwork();
-  if (network.networkPassphrase !== NETWORK.passphrase) throw new Error('Switch Freighter to Test Net first, then try again.');
+  if (network.networkPassphrase !== passphrase) throw new Error(`Switch Freighter to ${name === NETWORK.name ? 'Test Net' : 'Main Net'} first, then try again.`);
   return {
     name: 'Freighter',
     address,
     async sign(transaction) {
-      const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: NETWORK.passphrase, address });
+      const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: passphrase, address });
       if (signed.error || !signed.signedTxXdr) throw new Error('Freighter did not sign. Nothing moved.');
-      const back = read(signed.signedTxXdr);
+      const back = read(signed.signedTxXdr, passphrase);
       // Send only what we showed, whatever came back.
       if (!same(back.hash(), transaction.hash())) throw new Error('Freighter changed the transaction, so we stopped. Nothing moved.');
       return back;

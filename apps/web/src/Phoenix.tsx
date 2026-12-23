@@ -42,6 +42,7 @@ export function Phoenix() {
       <div className="say">
         <h2 id="phoenix">Phoenix’s website is paused. Its pools still hold money.</h2>
         <p className="soft">Phoenix is a trading app on Stellar. We last checked its website on {CHECKED}.</p>
+        {location.pathname === '/' && <a className="button" href="/phoenix">Leave Phoenix</a>}
       </div>
       {failed && !finished ? (
         <Problem title="Stellar does not answer right now" text="These numbers are read live, so we cannot show them. Check your internet, then try again.">

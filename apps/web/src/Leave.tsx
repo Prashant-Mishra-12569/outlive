@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { FullAddress, MAINNET, NETWORK, Pill, Problem, Reading, Working, amount, txLink, type Message } from '@outlive/ui';
+import { AddressBox } from './AddressBox';
+import { ReadFailed, askLeaving, type Exit, type Leaving, type Part } from './live';
+import type { NewWallet } from './new-wallet';
+import { Phoenix } from './Phoenix';
+import type { Left } from './phoenix-wallet';
+import { short } from './short';
+import { useArrival } from './use-arrival';
+import './home.css';
+import './leave.css';
+
+const SAMPLE = '/phoenix?sample';
+/** An address after # stays in the browser. No server gets to see it. */
+const fromLink = () => /^#([GC][A-Z2-7]{55})$/.exec(location.hash)?.[1];
+
+/** The way out of Phoenix with the person's own wallet. With ?sample the same screens run on testnet, in our own pool. */
+export function Leave() {
+  const sample = new URLSearchParams(location.search).has('sample');
+  const network = sample ? NETWORK : MAINNET;
+  const [wallet, setWallet] = useState<NewWallet>();
+  const [asked, setAsked] = useState<{ address: string; time: number } | undefined>(() => {
+    const address = sample ? undefined : fromLink();
+    return address ? { address, time: 0 } : undefined;
+  });
+  const [busy, setBusy] = useState(''), [problem, setProblem] = useState<Message>();
+  const look = useCallback((address: string) => setAsked({ address, time: Date.now() }), []);
+
+  const run = async (doing: string, work: () => Promise<void>) => {
+    setProblem(undefined); setBusy(doing);
+    try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
+  };
+  const connect = () => run('Asking Freighter…', async () => {
+    const found = await (await import('./new-wallet')).connectFreighter(network);
+    setWallet(found);
+    if (found.address !== asked?.address) look(found.address);
+  });
+  const practise = () => run('Making a test wallet…', async () => {
+    const [{ keptTestWallet, makeTestWallet }, { depositSample }] = await Promise.all([import('./new-wallet'), import('./phoenix-wallet')]);
+    const made = keptTestWallet() ?? await makeTestWallet();
+    await depositSample(made, setBusy);
+    setWallet(made);
+    look(made.address);
+  });
+
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}</>;
+  return (
+    <>
+      <section className="exit-door">
+        {sample && <div className="pills"><Pill is="sample">Sample, not real money</Pill></div>}
+        <h1>{sample ? 'Practise leaving Phoenix' : 'Leave Phoenix without its website'}</h1>
+        {sample ? (
+          <>
+            <p className="lead soft">This sample pool runs Phoenix’s own code, copied from mainnet. It holds test XLM and SAMPLE, a token that we made up. The transactions are real. The money is not.</p>
+            {!asked && <button className="main" disabled={!!busy} onClick={() => void practise()}>Put test money in the pool</button>}
+            {below}
+          </>
+        ) : (
+          <>
+            <p className="lead soft">Phoenix’s contracts on Stellar still answer. See what you have there, then take it out with your own wallet.</p>
+            <AddressBox button="See what I have" onAsk={look} />
+            <div className="other">
+              <button className="small" disabled={!!busy} onClick={() => void connect()}>Connect Freighter</button>
+              <p>No money in Phoenix? <a href={SAMPLE}>Practise with test money</a></p>
+            </div>
+            {!asked && below}
+          </>
+        )}
+      </section>
+      {asked && (
+        <Inside key={`${asked.address} ${asked.time}`} address={asked.address} sample={sample} {...(wallet?.address === asked.address && { wallet })}
+          connecting={sample ? undefined : below} onConnect={() => void connect()} onAgain={() => look(asked.address)} />
+      )}
+      {!sample && <Phoenix />}
+    </>
+  );
+}
+
+type State = { at: 'reading'; deposits?: Part[][] } | { at: 'failed'; why?: string } | { at: 'mistake' } | { at: 'found'; found: Leaving };
+
+function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
+  address: string; sample: boolean; wallet?: NewWallet; connecting: ReactNode; onConnect: () => void; onAgain: () => void;
+}) {
+  const heading = useArrival();
+  const [state, setState] = useState<State>({ at: 'reading' });
+  const [left, setLeft] = useState<Record<number, Left>>({}), [now, setNow] = useState(0);
+  useEffect(() => {
+    let on = true;
+    askLeaving(address, sample, (news) => { if (on && 'deposits' in news) setState({ at: 'reading', deposits: news.deposits }); }).then(
+      (found) => { if (on) setState(found === 'mistake' ? { at: 'mistake' } : { at: 'found', found }); },
+      (e: unknown) => { if (on) setState({ at: 'failed', ...(e instanceof ReadFailed && { why: e.detail ?? e.message }) }); },
+    );
+    return () => { on = false; };
+  }, [address, sample]);
+
+  const deposits = state.at === 'found' ? state.found.deposits : state.at === 'reading' ? state.deposits : undefined;
+  const exits = state.at === 'found' ? state.found.exits : [], exit = exits[now];
+  const nothing = deposits?.length === 0;
+  return (
+    <section className="found leave">
+      <div className="has">
+        {!sample && <div className="pills"><Pill>Website paused</Pill>{exits.some((e) => e.plan) && <Pill is="works">Contract works</Pill>}</div>}
+        <h2 ref={heading} tabIndex={-1}>{nothing ? 'We see nothing of yours in Phoenix' : exits.length && Object.keys(left).length === exits.length ? 'What you had there' : 'What you have there'}</h2>
+        <FullAddress value={address} />
+        {nothing && <p className="soft">We asked every pool that still holds money. Did you use another address?</p>}
+        {deposits?.map((d, i) => (
+          <ul className="rows" key={i} aria-label={`Your part of the ${d.map((p) => p.code).join(' and ')} pool`}>
+            {d.map((p) => <li key={p.code}>{p.code}<b>{amount(p.amount)}</b></li>)}
+          </ul>
+        ))}
+        {exits.length > 1 && (
+          <>
+            <p className="soft">Phoenix pays out {exits.length} parts, one at a time. Your wallet asks you once for each.</p>
+            <ol className="rows">
+              {exits.map((e, i) => <li key={i}><span>{e.names.join(' and ')}<small>{since(e)}</small></span><b>{left[i] ? 'Out' : i === now ? 'Now' : 'Next'}</b></li>)}
+            </ol>
+          </>
+        )}
+      </div>
+      {state.at === 'mistake' && <Problem title="There is a typing mistake in this address" text="One or more characters are not right, so we did not look. Copy the whole address again." />}
+      {state.at === 'failed' && (
+        <Problem title="Stellar does not answer right now" text="We could not look, so we cannot say what is inside. Try again in a minute." {...(state.why && { detail: state.why })}>
+          <button onClick={onAgain}>Try again</button>
+        </Problem>
+      )}
+      {state.at === 'reading' && !nothing && (
+        <div className="sheet" aria-busy="true"><h3>{deposits ? 'Trying to leave' : 'Looking inside'}</h3><Reading rows={4}>{deposits ? 'Asking the pool to pay out…' : 'Asking every pool…'}</Reading></div>
+      )}
+      {state.at === 'found' && exit && (left[now]
+        ? <Out exit={exit} left={left[now]} sample={sample} more={exits.length - Object.keys(left).length} onNext={() => setNow(exits.findIndex((_, i) => !left[i]))} />
+        : <Take key={now} exit={exit} xlm={state.found.xlm} sample={sample} {...(wallet && { wallet })} connecting={connecting} onConnect={onConnect} onAgain={onAgain}
+            onOut={(done) => setLeft((l) => ({ ...l, [now]: done }))} {...(exits.length > now + 1 && { onSkip: () => setNow(now + 1) })} />
+      )}
+    </section>
+  );
+}
+
+const day = (seconds: bigint) => new Date(Number(seconds) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const since = ({ part }: Exit) => (part.stakedSince === undefined ? 'Not staked' : `Staked on ${day(part.stakedSince)}`);
+
+/** What one exit pays, and the button that does it. */
+function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut, onSkip }: {
+  exit: Exit; xlm: bigint; sample: boolean; wallet?: NewWallet; connecting: ReactNode;
+  onConnect: () => void; onAgain: () => void; onOut: (left: Left) => void; onSkip?: () => void;
+}) {
+  const [busy, setBusy] = useState(''), [problem, setProblem] = useState<Message>();
+  const { plan, names, stopped, part } = exit;
+  const passkey = part.owner.startsWith('C');
+  const run = async (doing: string, work: () => Promise<void>) => {
+    setProblem(undefined); setBusy(doing);
+    try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
+  };
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}{!busy && !problem && connecting}</>;
+  const connect = <button className="main" onClick={onConnect}>Connect a wallet to leave</button>;
+
+  if (stopped?.code === 'NEW_WALLET_CANNOT_HOLD') {
+    const token = stopped.detail, code = names[part.pool.holds.findIndex((h) => h.token === token)];
+    return (
+      <div className="sheet">
+        <h3>Your wallet must accept {code} first</h3>
+        <p className="soft">This pool pays in {names.join(' and ')}. A Stellar wallet says yes to each token once. It keeps 0.5 XLM set aside for that, and it stays yours.</p>
+        {below}
+        {wallet ? <button className="main" disabled={!!busy} onClick={() => void run(`Look at ${wallet.name}. It asks you to approve.`, async () => {
+          await (await import('./phoenix-wallet')).accept(token, wallet, (sample ? NETWORK : MAINNET).passphrase);
+          onAgain();
+        })}>Accept {code}</button> : !passkey && connect}
+      </div>
+    );
+  }
+  if (!plan) {
+    return (
+      <Problem title="The trial did not work" text="We asked the pool for your money and it said no, so we stopped. Nothing moved. It may work later." detail={stopped?.detail ?? ''}>
+        <button onClick={onAgain}>Try again</button>
+        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+      </Problem>
+    );
+  }
+  const poor = !passkey && xlm < plan.cost + 1_0000000n;
+  return (
+    <div className="sheet">
+      <h3 role="status">You can leave</h3>
+      <p className="soft">{names.join(' and ')} pool. {since(exit)}.</p>
+      <ul className="rows">
+        {names.map((n, i) => <li key={n}>You receive at least<b>{amount(plan.atLeast[i]!)} {n}<small>the trial paid {amount(plan.receives[i]!)}</small></b></li>)}
+        <li>Network cost<b>{short(plan.cost)} XLM</b></li>
+        <li>Outlive fee<b className="none">None</b></li>
+      </ul>
+      <p className="soft">We tried it just now, in {plan.seconds.toFixed(1)} seconds, and nothing moved. {plan.stakedSince !== undefined && 'Your stake ends in the same step. '}Everything goes to this same address.</p>
+      {poor && <p className="warning">This address holds {short(xlm)} XLM. That may be too little for the network cost. Send a few XLM to it first.</p>}
+      {passkey ? (
+        <p className="soft">This address is a contract, for example a passkey wallet. We cannot take its money out of Phoenix yet. It stays in Phoenix’s contracts until then.</p>
+      ) : (
+        <>
+          {below}
+          {wallet ? <button className="main" disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => {
+            onOut(await (await import('./phoenix-wallet')).leavePhoenix(plan, wallet, setBusy));
+          })}>Take my money out</button> : connect}
+          <p className="soft">{sample ? 'Your test wallet lives in this browser tab only.' : 'Your own wallet sends this to Phoenix’s own contract. Our contract is not in between, and we never see your keys.'}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The balances before and after, read from Stellar. */
+function Out({ exit, left, sample, more, onNext }: { exit: Exit; left: Left; sample: boolean; more: number; onNext: () => void }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { title.current?.scrollIntoView({ block: 'center' }); }, []);
+  return (
+    <div className="sheet">
+      <h3 role="status" ref={title}>Your money is out</h3>
+      <ul className="rows" aria-label="Balances">
+        {exit.names.map((n, i) => <li key={n}>{n} in your wallet<b>{amount(left.lines[i]!.after)}<small>before {amount(left.lines[i]!.before)}</small></b></li>)}
+        <li>Network cost<b>{amount(left.cost)} XLM</b></li>
+      </ul>
+      {more > 0 && <button className="main" onClick={onNext}>Go to the next part</button>}
+      <a className={more > 0 ? 'button' : 'button main'} href={txLink(left.hash, sample ? 'testnet' : 'public')} target="_blank" rel="noreferrer">See the transaction</a>
+      <p className="soft">We read these balances from Stellar before and after.</p>
+    </div>
+  );
+}
+
+function explain(e: unknown): Message {
+  // Codes, not classes: the Stellar tools load later than this page.
+  const { code, detail, message } = (e ?? {}) as { code?: string; detail?: string; message?: string };
+  if (code === 'NOT_CONFIRMED') return { title: 'Stellar has not confirmed it yet', text: 'Check your wallet before you try again.', ...(detail && { detail }) };
+  if (code) return { title: 'We stopped', text: message ?? 'Nothing moved.', detail: `${code}: ${detail ?? message}` };
+  return { title: 'That did not work', text: message ?? String(e) };
+}

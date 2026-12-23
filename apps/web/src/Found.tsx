@@ -86,7 +86,7 @@ const Deposited = ({ parts }: { parts: Part[] }) => (
 function Next({ address, looked: { real, test } }: { address: string; looked: Looked }) {
   const passkey = address.startsWith('C');
   const steps: ReactNode[] = [];
-  if (real?.deposits.length) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Phoenix’s contracts still answer without its website. Our page for leaving is not ready yet, so you cannot do it here today.</p></div>);
+  if (real?.deposits.length) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Phoenix’s contracts still answer without its website. You can take this out with your own wallet.</p><a className="button main" href={`/phoenix#${address}`}>Leave Phoenix</a></div>);
   if (test?.type === 'known') {
     steps.push(<div key="rescue"><h3>Rescue this wallet</h3><p className="soft">This is a passkey wallet on the test network. If its website is gone, your passkey can still move the tokens to a new wallet.</p><a className="button main" href="/rescue">Rescue this wallet</a></div>);
   } else if (real?.type === 'known') {

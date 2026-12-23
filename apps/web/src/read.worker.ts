@@ -1,17 +1,18 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, holdings, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
-import { NETWORK, SAMPLE } from '@outlive/ui/network';
-import type { Ask, Inside, Looked, Part, Reply } from './live';
+import { MAINNET, NETWORK, SAMPLE, SAMPLE_POOL } from '@outlive/ui/network';
+import type { Ask, Inside, Leaving, Looked, Part, Reply } from './live';
 
 /** Everything on the home page is read by the browser itself, from these public connections. The third one is a spare. */
-const mainnet = readThrough(['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm']);
+const mainnet = readThrough(MAINNET.rpc);
 const testnet = readThrough(NETWORK.rpc);
 
 const codes = new Map(Object.values(KNOWN_TOKENS).flat().map((t) => [t.contract, t.code]));
+codes.set(SAMPLE_POOL.token, 'SAMPLE');
 const codeOf = (contract: string) => codes.get(contract) ?? 'another token';
 /** The two tokens of a pool with these amounts. */
 const parts = (pool: Pool, amounts: readonly bigint[]): Part[] => pool.holds.map((h, i) => ({ code: codeOf(h.token), amount: amounts[i]! }));
@@ -62,6 +63,26 @@ const trySample = (tell: (news: Reply & { is: 'news' }) => void) => tryLeavingAp
   SAMPLE.saver, (inside) => tell({ is: 'news', inside }),
 );
 
+/** What one address has in Phoenix, or in our sample pool, and a trial exit for each part of it. */
+async function askLeaving(address: string, sample: boolean, tell: (news: Reply & { is: 'news' }) => void): Promise<Leaving | 'mistake'> {
+  if (!isAddress(address)) return 'mistake';
+  const [server, network] = sample ? [testnet, NETWORK.passphrase] : [mainnet, MAINNET.passphrase];
+  const xlm = KNOWN_TOKENS[network]!.find((t) => t.code === 'XLM')!.contract;
+  const [deposits, balance] = await Promise.all([
+    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => [p]) : phoenixPools(server)).then((pools) => phoenixDeposits(server, pools, address, network)),
+    balanceOf(server, network, xlm, address),
+  ]);
+  tell({ is: 'news', deposits: deposits.map((d) => parts(d.pool, d.worth)) });
+  const exits = await Promise.all(deposits.flatMap((d) => phoenixParts(d, address)).map(async (part) => {
+    const names = part.pool.holds.map((h) => codeOf(h.token)) as [string, string];
+    try { return { part, names, plan: await planPhoenixExit(server, network, part) }; } catch (e) {
+      if (!(e instanceof Stop)) throw e;
+      return { part, names, stopped: { code: e.code, detail: e.detail ?? e.message } };
+    }
+  }));
+  return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n };
+}
+
 const page = self as unknown as { postMessage(answer: { id: number; reply: Reply }): void; onmessage: (e: { data: { id: number; ask: Ask } }) => void };
 page.onmessage = ({ data: { id, ask } }) => {
   const say = (reply: Reply) => page.postMessage({ id, reply });
@@ -70,6 +91,7 @@ page.onmessage = ({ data: { id, ask } }) => {
     inside: (a: Ask & { what: 'inside' }) => lookInside(a.address),
     token: (a: Ask & { what: 'token' }) => lookForToken(a.address, a.token),
     sample: () => trySample(say),
+    leaving: (a: Ask & { what: 'leaving' }) => askLeaving(a.address, a.sample, say),
   }[ask.what](ask as never) as Promise<unknown>;
   work.then((value) => say({ is: 'done', value }), (e: unknown) => say({
     is: 'failed', message: e instanceof Error ? e.message : 'That did not work. Try again.', ...(e instanceof Stop && e.detail && { detail: e.detail }),
