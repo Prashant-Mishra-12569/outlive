@@ -20,14 +20,14 @@ Other commands:
 | `npm run check -- --wallet C...` | Tells wallet teams if their users could leave without them | Internet |
 | `npm run test:pages` | Opens the pages at several sizes | Test browser |
 | `npm run test:rescue` | A rescue through every screen of the extension, on testnet | Internet, test browser |
-| `npm run gate-2` | A rescue without the screens, and three refused attacks, on testnet | Internet, test browser |
+| `npm run test:no-screens` | A rescue without the screens, and three refused attacks, on testnet | Internet, test browser |
 | `npm run build:site -w @outlive/demo` | Builds the sample wallet site into `demo/dist/wallet-site` | Nothing else |
 
 Where things are:
 
 | Folder | What is in it |
 |---|---|
-| `contracts/` | The exit contract, the guides contract and a sample app |
+| `contracts/` | The exit contract and a sample app |
 | `packages/core/` | Finds a wallet, tries an exit, builds and checks the approval |
 | `apps/extension/` | The Chrome extension that uses the passkey of the old site |
 | `apps/web/` | The website, where the new wallet signs |

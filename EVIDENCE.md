@@ -9,12 +9,11 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 | Contract | Address | File size | Code fingerprint |
 |---|---|---|---|
 | Exit | [`CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA`](https://stellar.expert/explorer/testnet/contract/CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA) | 6,462 bytes | `2b4809a9d1f68e89…` |
-| Guides | [`CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ`](https://stellar.expert/explorer/testnet/contract/CDVVPRHTCWK6PGW34CN4BNX64ZTR626DAJVJEBNRRU4NQSC4CEYPD5UQ) | 4,472 bytes | `c5fe93a7d80f1a1d…` |
 
-The deploy script downloads both contracts again and checks that they are byte
-for byte the files we built. GitHub also builds them from a fresh clone on
-Linux. [Its files](https://github.com/Prashant-Mishra-12569/outlive/actions/runs/51254557911)
-have the same fingerprints as the ones on testnet. Both are paid for until about ledger
+The deploy script downloads the contract again and checks that it is byte for byte
+the file we built. GitHub also builds it from a fresh clone on
+Linux. [Its file](https://github.com/Prashant-Mishra-12569/outlive/actions/runs/51254557911)
+has the same fingerprint as the one on testnet. It is paid for until ledger
 9,326,129, 169 days after 23 December 2026.
 
 ## Transactions
@@ -24,10 +23,6 @@ have the same fingerprints as the ones on testnet. Both are paid for until about
 | Create exit contract | 0.0052490 XLM | [f50276ce…](https://stellar.expert/explorer/testnet/tx/f50276ce0c456e91df601b6c586188f87de99c97023434b0a20af6c9ba15392d) |
 | Keep exit address alive | 0.1114730 XLM | [a9606320…](https://stellar.expert/explorer/testnet/tx/a9606320f37250531da5e13d95c34003ef897b6d51d8638bc95d8c07474ec58a) |
 | Keep exit code alive | 57.5114663 XLM | [88a6890b…](https://stellar.expert/explorer/testnet/tx/88a6890b5f784daa0124e21a6efa788605aa64a5d2568e94f6f1b75c9b7dd090) |
-| Create guides contract | 0.0052500 XLM | [afa036c3…](https://stellar.expert/explorer/testnet/tx/afa036c34c062ac2c8562c3181e019c636bbeb69b1a722f00cb2aab3b22f7e7b) |
-| Keep guides address alive | 0.1114730 XLM | [be82b346…](https://stellar.expert/explorer/testnet/tx/be82b346c79576b475a8286a69e91cbb44e5ea931702f02de377721656571683) |
-| Keep guides code alive | 0.0006239 XLM | [9565a2e6…](https://stellar.expert/explorer/testnet/tx/9565a2e6b3d732984e69a45be61f56b372d3cfd36961854aa0897fc5203cab5b) |
-| Publish the Phoenix guide | 1.0582846 XLM | [cc431f23…](https://stellar.expert/explorer/testnet/tx/cc431f23e69eaee6cc902a2d0437f110a43b4f1a2eb0ccb944fb5b8f8c7d2d9d) |
 | One real exit of 100 XLM | 0.0015099 XLM | [db0b56a3…](https://stellar.expert/explorer/testnet/tx/db0b56a3a2aeed034b8d7d76f08c3b707aa6926be6f3ba51ecf27dc9686ec143) |
 
 The exit moved 100 XLM. The old account went from 10,000 to 9,900 XLM. The new
@@ -104,7 +99,7 @@ All three are paid for until ledger 9,335,826, about 169 days after 23 December 
 the other token, staked them, and left [in one transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a).
 The balances on Stellar rose by at least what the page had promised.
 
-**What this does not show:** the test wallet of our page signed, not Freighter.
+**What this does not show:** the test wallet of our page signed, not Varial (formerly Freighter).
 
 ## One command shows it all
 
@@ -217,9 +212,33 @@ This run also showed us a mistake. The last 6 characters of the new address coul
 be copied from the screen that asks for them. They are now hidden until they are
 typed. [The script](demo/rescue.mjs) checks that.
 
+## A person rescues a wallet into Varial (formerly Freighter)
+
+On 23 December 2026 a person did a whole rescue by hand, with everything online. They made a
+wallet on <https://tea-caddy-wallet.vercel.app>, added the extension from our website, and
+connected their own Varial (formerly Freighter) wallet on
+<https://outlive-stellar.vercel.app/rescue>. That wallet received the money and signed the last step.
+
+| | Before | After |
+|---|---|---|
+| Old wallet | 100.0000000 XLM | 0.0000000 XLM |
+| New wallet | 4,999.7059788 XLM | 5,099.6675942 XLM |
+
+The network cost was 0.0383846 XLM, paid by the new wallet.
+[See the transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c).
+
+The transaction itself shows this:
+
+- The approval was made for `tea-caddy-wallet.vercel.app`, and it came from our extension.
+- The device checked the person first, with a finger, a face or a PIN. It does not say which one.
+- The new wallet is the sender, so its own key signed.
+
+**What this does not show:** the sample site was still online. The extension warned about that. In
+[the rescue above](#a-person-rescues-a-wallet-from-a-deleted-website) the site was really deleted.
+
 ## A passkey rescue after the website is gone
 
-Run on 23 December 2026 with `npm run gate-2`. A small website made a wallet with
+Run on 23 December 2026 with `npm run test:no-screens`. A small website made a wallet with
 the real Smart Account Kit. Then the website was switched off, and the script
 checked that it did not answer. From the passkey alone, our code found the same
 wallet address that the kit had shown.
@@ -298,28 +317,16 @@ on Chrome’s own extensions page, because no script can press that button.
 ## The very first deployment
 
 We deployed twice. The first time, the code was new to testnet, so these are the
-real first-time costs. Its contracts are not used.
+real first-time costs. That contract is not used.
 
 | What | Network cost | Transaction |
 |---|---|---|
 | Upload exit code | 2.4720490 XLM | [c9191f59…](https://stellar.expert/explorer/testnet/tx/c9191f59d7ad9ffff8602eb9ea215abf4ad024554f40804ce3ec7dac9868289b) |
 | Create exit contract | 0.0052490 XLM | [bf11146b…](https://stellar.expert/explorer/testnet/tx/bf11146b7658f2e0871babd903dc6185319288e1966bab9f3e5b5b31270b3243) |
-| Upload guides code | 1.7575476 XLM | [4397b436…](https://stellar.expert/explorer/testnet/tx/4397b436624ed1925f8bb130612c4b41c18f6ef87950e0fb60fe67cad81a0800) |
-| Create guides contract | 0.0052500 XLM | [f5dbcf43…](https://stellar.expert/explorer/testnet/tx/f5dbcf433d485a4b26864ecf10a9a9ce6f468f484908c38ebddce69ef26f3e26) |
-| Publish the Phoenix guide | 42.0560468 XLM | [853fe6c1…](https://stellar.expert/explorer/testnet/tx/853fe6c11fe11f15d0fb5af97a60946723882e248bfad027558349531d462c0b) |
 | One real exit of 100 XLM | 0.0015099 XLM | [5b212cc7…](https://stellar.expert/explorer/testnet/tx/5b212cc7a9b597493055869392ce927f1168319a98a092d496b374b15634b511) |
 
 **Keeping code alive is the expensive part.** Testnet keeps new contract code
-for only 7 days. Making it last 170 days cost 57.5 XLM for Exit. For Guides,
-the first guide paid for that, which is why it cost 42.1 XLM. The next one
-cost 1.06 XLM. Mainnet has its own prices. We have not measured them.
-
-## The guide
-
-[guides/phoenix-xlm-usdc.json](guides/phoenix-xlm-usdc.json) describes how to
-leave Phoenix's XLM and USDC pool. Before publishing, the script read the pool's
-code from mainnet and checked that its fingerprint is still the one in the guide.
-Then it read the guide back from testnet: all 694 bytes were the same.
+for only 7 days. Making it last 170 days cost 57.5 XLM. Mainnet has its own prices. We have not measured them.
 
 ## A real finger, 23 December 2026
 
@@ -345,10 +352,10 @@ The money in that wallet was [rescued later](#a-person-rescues-a-wallet-from-a-d
 ### 2. The first try, on `localhost`, with a finger on a phone
 
 A passkey was made on `localhost` with an Android phone. Then the site was
-switched off. The test extension in `gate-1/` asked for the passkey, a real
+switched off. The [test extension](tests/dead-site/extension) asked for the passkey, a real
 finger touched the phone, and the same passkey signed for the dead site.
 
-![Result of the test: PASS](docs/images/gate-1-pass.png)
+![Result of the test: PASS](docs/images/localhost-pass.png)
 
 ### 3. On `localhost`, with a Windows Hello PIN on the laptop
 

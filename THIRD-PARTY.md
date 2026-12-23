@@ -6,8 +6,7 @@ because their licences ask for it.
 ## Code in this repository that is not ours
 
 - [Our rescue test](tests/rescue/src/lib.rs) repeats two short examples from OpenZeppelin's
-  [Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT), and two small
-  [test files](contracts/registry/testdata/README.md) are theirs. They are used in tests only.
+  [Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT). They are used in that test only.
 
 Our sample pool on testnet runs an unchanged copy of
 [Phoenix's contracts](https://github.com/Phoenix-Protocol-Group/phoenix-contracts) (GPL-3.0). It is

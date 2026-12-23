@@ -53,7 +53,7 @@ an approval cannot send the tokens anywhere else.
 | A page sends the extension something to sign | Only an address is accepted | [test](apps/extension/test/requests.test.ts) |
 | A page sends its own address as your new wallet | You compare the last 6 characters with your real wallet, and then the full address. This depends on you | [MoveStep.tsx](apps/extension/src/MoveStep.tsx) |
 | Somebody gives our page a changed approval | The page builds the exit again and refuses any difference | [test](packages/core/test/exit.test.ts) |
-| The new wallet's app changes the transaction before it signs (Freighter) | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
+| The new wallet's app changes the transaction before it signs | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
 | A bad connection asks for a huge network cost | We stop above 5 XLM | [test](packages/core/test/sending.test.ts) |
 | Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
 | Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
@@ -64,13 +64,16 @@ an approval cannot send the tokens anywhere else.
 | An app says "paid" and pays nothing, or a little less | The contract compares the balances and undoes everything | [tests](contracts/exit/src/test.rs), `a_lying_app_cannot_fake_a_payout`, `one_stroop_short_moves_nothing` |
 | One step fails halfway | Everything is undone | [test](contracts/exit/src/test.rs), `a_required_failure_undoes_the_steps_before_it` |
 | A stranger starts an exit for you | Both wallets must approve | [tests](contracts/exit/src/test.rs), `a_stranger_cannot_exit_for_you`, `both_sides_must_sign` |
-| Somebody writes a guide in our name | Only the author can write or take back a guide | [test](contracts/registry/src/test.rs), `nobody_can_write_or_withdraw_for_someone_else` |
 
 ## The contracts
 
 The [exit contract](contracts/exit/src/lib.rs) stores nothing, has no owner and has no
-function to change its code. It is not made to hold money. The
-[guides contract](contracts/registry/src/lib.rs) has no owner either.
+function to change its code.
+
+**Never send tokens to it, and never give it an allowance.** It runs the calls that it is given,
+so a stranger could take them. [Two tests](contracts/exit/src/test.rs) show this,
+`known_weakness_…`. Our screens never ask for either, and a rescue does neither. This is one
+reason why the contract is on testnet only.
 
 The exit contract refuses 10 functions that a rescue never needs, such as `approve`,
 `upgrade` and `add_signer` ([test](contracts/exit/src/test.rs),
@@ -80,7 +83,7 @@ amount that must arrive.
 
 ## What is not done, and what we cannot stop
 
-- **No audit.** We broke the contracts on purpose in 69 small ways and the tests noticed
+- **No audit.** We broke the contracts on purpose in 52 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
 - **The rescue is on testnet only.** The [exit contract](deployments/testnet.json) is not on mainnet.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
