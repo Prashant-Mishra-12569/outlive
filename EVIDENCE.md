@@ -39,6 +39,52 @@ passkey. The passkey rescue is below.
 A trial of the same exit that asked for one unit more than would arrive was
 refused with error 6 (`BelowFloor`). Trials are not sent, so there is no link.
 
+## The sample app
+
+A small savings app of our own: [its code](contracts/sample-app/src/lib.rs). It
+never had a website. That is how an app looks when its site is gone.
+
+[`CAD272LPSISC6AYC6GOAELJUIBZJAQBEVWUOUWTPUZULZP6JNVVEEYLV`](https://stellar.expert/explorer/testnet/contract/CAD272LPSISC6AYC6GOAELJUIBZJAQBEVWUOUWTPUZULZP6JNVVEEYLV)
+has 2,581 bytes and the code fingerprint `b763e022026965b0…`. It is paid for
+until ledger 9,335,465, about 169 days after 23 December 2026.
+
+| What | Network cost | Transaction |
+|---|---|---|
+| Upload sample app code | 0.3607352 XLM | [bc41b3ef…](https://stellar.expert/explorer/testnet/tx/bc41b3ef41095a201d465bc0183fdf70a8b670b34a14c77f087a4dad056b55eb) |
+| Create sample app contract | 0.0027270 XLM | [674dbe25…](https://stellar.expert/explorer/testnet/tx/674dbe25c25e7c075fdc6f1bef4c9e35c17203becbd0c1f92cfb63e588d6b6a9) |
+| Keep sample app address alive | 0.0522858 XLM | [b3ace845…](https://stellar.expert/explorer/testnet/tx/b3ace845147313af4adcde6cfe9f1ac1fe542cfc08f67c82c1cf1f12dc91e991) |
+| Keep sample app code alive | 8.3732685 XLM | [c1d93c5e…](https://stellar.expert/explorer/testnet/tx/c1d93c5e88dfa445732dedc6ba8449bc7f2c178ece2d7fdaec7f6235189045cf) |
+| Put 100 XLM into the sample app | 0.0589180 XLM | [0bbc4c19…](https://stellar.expert/explorer/testnet/tx/0bbc4c197399112195103d14665dbe034d1e1076888a030f53554391de4e0756) |
+| Put 100 XLM into the sample app, to leave again | 0.0466022 XLM | [bc18946c…](https://stellar.expert/explorer/testnet/tx/bc18946c08b8e5fdbda9dfdcb2b9142947348c9092241c8ef5ddea5b4826c9dd) |
+| One real exit from the sample app | 0.0011337 XLM | [c78145f1…](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e) |
+
+The last one is a real exit through our exit contract. All 100 XLM came out, and the
+money of the other account stayed inside. That account is the sample on our home
+page. Nobody has kept its key.
+
+**What this exit does not show:** it was signed with an ordinary key, not with a passkey.
+
+## The try page
+
+On <http://localhost:4180/try> anyone can do a real rescue with their own passkey.
+[The script](demo/pages.mjs) did it with a virtual passkey reader on 23 December
+2026, at the size of a phone and of a computer. Each time it checked these things:
+
+- After the website is "gone", the page has nothing left: no address on the screen
+  or in the link, and nothing kept in the browser.
+- The passkey alone gives the same wallet address again.
+- Before the approval, the old wallet still holds 100 XLM.
+- Afterwards it holds 0, and the new wallet has 100 XLM more, minus the network cost.
+  The script reads this from Stellar itself, not from the screen.
+
+| Size | Transaction |
+|---|---|
+| 375 pixels wide | [abc2e1c5…](https://stellar.expert/explorer/testnet/tx/abc2e1c510952c1387460aaccefa5d46b1a3869d7274553fec12f7fc9dd62e42) |
+| 1,440 pixels wide | [46d2e2bc…](https://stellar.expert/explorer/testnet/tx/46d2e2bcd5ba5283a5b89f733812b9948628885762a6ca8b108466dbb48fa635) |
+
+**What this does not show:** no real finger was used here. The passkey belongs to our own
+page, so the page may ask for it. For another site's passkey you need the extension.
+
 ## A person rescues a wallet from a deleted website
 
 On 23 December 2026 a person did the whole rescue by hand, with the real

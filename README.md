@@ -5,6 +5,19 @@
 Outlive gets your money out of a Stellar wallet or app after its website is
 gone. Your passkey is enough. Nothing has to be prepared before.
 
+## See a real rescue in one minute
+
+    npm ci
+    npm run web       keeps our page running on http://localhost:4180
+
+Open <http://localhost:4180/try>. You need a browser with passkeys, and nothing else.
+You make a real passkey wallet on Stellar testnet, with 100 test XLM. Then its
+website disappears: the page loads again and knows nothing about the wallet. You
+get the money out with the passkey alone.
+
+This passkey belongs to our own page. A passkey of another site opens only through
+[our Chrome extension](#use-the-extension-yourself).
+
 ## What works and what does not
 
 | Part | State on 23 December 2026 | Proof |
@@ -19,13 +32,15 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 | One saved passkey signature | Checked without internet | [test](packages/core/test/sample.test.ts) |
 | Rescue extension and the page for the new wallet | Work together on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142), [script](demo/rescue.mjs), [tests](apps/extension/test) |
 | Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
+| Try page: make a test wallet, lose its website, rescue it with the passkey alone. Nothing to install | Works on testnet with a virtual passkey reader. Not yet tried with a real finger | [transaction](https://stellar.expert/explorer/testnet/tx/abc2e1c510952c1387460aaccefa5d46b1a3869d7274553fec12f7fc9dd62e42), [script](demo/pages.mjs) |
+| Sample app: a savings app of our own that never had a website | On testnet. Anyone can try the exit on our home page without a wallet | [real exit](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e), [address](EVIDENCE.md#the-sample-app), [tests](contracts/sample-app/src/test.rs) |
 | Home page: looks inside an address, tries an exit from every Phoenix pool | Works. It reads live from Stellar mainnet and moves nothing | [script](demo/pages.mjs), [tests](packages/core/test/phoenix.test.ts) |
-| Page to leave Phoenix, sample app, page for wallet teams, one-command demo | Not built yet | |
+| Page to leave Phoenix, page for wallet teams, one-command demo | Not built yet | |
 | Security audit | Not done. The contracts are on testnet only | |
 
 Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
 
-We broke the contracts on purpose in 45 small ways, and the tests noticed all 45:
+We broke the contracts on purpose in 69 small ways, and the tests noticed all 69:
 [docs/mutation-test.md](docs/mutation-test.md)
 
 ## Run the tests
@@ -50,6 +65,8 @@ attacks, then moves the money. The first run downloads a test browser.
 
 It makes its own free testnet account. It replaces `deployments/testnet.json`.
 
+    npm run deploy -- sample    only the sample app, next to the exit contract that is there
+
 ## Use the extension yourself
 
     npm ci
@@ -71,6 +88,7 @@ Every part of the site stands on one page, <http://localhost:4180/styleguide>.
 
     npm run test:pages    opens both pages at three sizes, on a device without 3D,
                           and for a person who asked for less movement
-    npm run test:live     asks Stellar mainnet for real, needs internet
+    npm run test:live     asks Stellar for real, and does the whole rescue of the try page
+                          on testnet. Needs internet
 
 MIT licence
