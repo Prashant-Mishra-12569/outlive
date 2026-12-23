@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [outlive-exit, outlive-sample-app]
+        package: [outlive-rescue, outlive-exit, outlive-sample-app]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -35,6 +35,9 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: stellar contract build --locked --package ${{ matrix.package }}
       - run: sha256sum target/wasm32v1-none/release/*.wasm
+      - name: The saved rescue contract is this code, byte for byte
+        if: matrix.package == 'outlive-rescue'
+        run: cmp target/wasm32v1-none/release/outlive_rescue.wasm deployments/outlive_rescue.wasm
   node-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
