@@ -1,5 +1,5 @@
 import { BadSiteName, NoPasskey, Stop, type StopCode } from '@outlive/core';
-import type { Message } from '@outlive/ui';
+import { amount, type Message } from '@outlive/ui';
 
 /** Nothing is ever sent from this extension, so "nothing moved" is always true here. */
 export const STOPS: Record<StopCode, Message> = {
@@ -24,7 +24,15 @@ export const STOPS: Record<StopCode, Message> = {
     title: 'Your new wallet must accept this token first',
     text: 'Go to the Outlive page and press the "Add" button there. Then come back and try again.',
   },
-  TRIAL_FAILED: { title: 'We tried it and it did not work', text: 'We tried the exit and it did not work, so we stopped. Nothing moved.' },
+  NEW_WALLET_TOO_POOR: {
+    title: 'Your new wallet needs more XLM first',
+    text: 'Nobody used your old wallet for some months, so Stellar put it to sleep. Waking it up costs more than your new wallet holds. Send XLM to your new wallet, then try again.',
+  },
+  TOKEN_STUCK: {
+    title: 'One token does not move',
+    text: 'Its maker may have locked it. Take it out of the list above. The other tokens can move without it.',
+  },
+  TRIAL_FAILED: { title: 'We tried it and it did not work', text: 'We tried the rescue and it did not work, so we stopped. Nothing moved.' },
   TRIAL_DIFFERS: {
     title: 'We tried it and something was not right',
     text: 'The trial did something we did not expect, so we stopped. Nothing moved.',
@@ -32,7 +40,7 @@ export const STOPS: Record<StopCode, Message> = {
   PRICE_MOVED: { title: 'The price moved', text: 'Look again to get a new offer. Nothing moved.' },
   COST_TOO_HIGH: { title: 'The network cost is far too high', text: 'Something is wrong with this connection, so we stopped. Nothing moved.' },
   WRONG_PASSKEY: { title: 'This is not the passkey of this wallet', text: 'Nothing moved. Try again with the passkey you used before.' },
-  BAD_SIGNED_EXIT: { title: 'The approval does not fit', text: 'We stopped. Nothing moved. Please start again.' },
+  BAD_APPROVAL: { title: 'The approval does not fit', text: 'We stopped. Nothing moved. Please start again.' },
   SEND_FAILED: { title: 'Stellar did not accept it', text: 'Nothing moved. Please try again.' },
   NOT_CONFIRMED: { title: 'Stellar has not confirmed it yet', text: 'Check the transaction before you try again.' },
   NO_CONNECTION: { title: 'We cannot reach Stellar', text: 'Check your internet and try again. Nothing moved.' },
@@ -51,7 +59,9 @@ export const NOT_A_SITE: Message = {
 export function explain(error: unknown, step: 'find' | 'move'): Message {
   if (error instanceof Stop) {
     const detail = error.detail ?? error.message;
-    return { ...STOPS[error.code], detail: `${error.code}: ${detail}` };
+    const { title, text } = STOPS[error.code];
+    const needs = error.code === 'NEW_WALLET_TOO_POOR' && /^\d+$/.test(detail) ? ` It needs about ${amount(BigInt(detail))} XLM.` : '';
+    return { title, text: text + needs, detail: `${error.code}: ${detail}` };
   }
   if (error instanceof BadSiteName) return { ...NOT_A_SITE, detail: error.message };
   if (error instanceof NoPasskey) {

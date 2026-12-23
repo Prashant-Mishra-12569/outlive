@@ -159,7 +159,7 @@ try {
   await press(ext, 'Use your passkey');
   await see(ext, 'We could not work out your wallet address');
   await look(ext, 'no-wallet');
-  await ext.fill('[name=address]', contracts.exit.id);
+  await ext.fill('[name=address]', contracts.rescue.id);
   await press(ext, 'Look for this wallet');
   await see(ext, 'We do not know this wallet type yet');
   await look(ext, 'unknown-type');
@@ -185,7 +185,7 @@ try {
 
   // A token we do not know, which the new wallet does not accept yet.
   await ext.getByText('A token is missing?').click();
-  await ext.fill('[name=token]', contracts.exit.id);
+  await ext.fill('[name=token]', contracts.rescue.id);
   await press(ext, 'Add a token');
   await see(ext, 'This address is not a token.');
   await ext.fill('[name=token]', sample.contract);

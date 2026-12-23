@@ -3,12 +3,15 @@ import deployment from '../../../deployments/testnet.json';
 /** Where our page is online. The extension also accepts the same page on localhost, in case this one is gone. */
 export const SITE = 'https://outlive-stellar.vercel.app';
 
-/** The exit contract is on testnet only, so everything here is testnet only. */
+/** Everything here is testnet only. */
 export const NETWORK = {
   name: 'Stellar testnet',
   // The same text as Networks.TESTNET in the Stellar SDK, without loading the whole SDK for it.
   passphrase: 'Test SDF Network ; September 2015',
   rpc: [deployment.rpcUrl],
+  /** Rescues of passkey wallets. It can only move tokens. */
+  rescueContract: deployment.contracts.rescue.id,
+  /** Our older contract, which runs any call. Only the sample app uses it. */
   exitContract: deployment.contracts.exit.id,
 };
 /** Our own app without a website, with test money from an account that nobody has the key of. */

@@ -1,0 +1,227 @@
+import {
+  Account, Address, Asset, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, Operation, type Transaction,
+} from '@stellar/stellar-sdk';
+import { signAuthEntryWithSigners } from 'smart-account-kit';
+import { Stop } from './errors.js';
+import { address, call, i128, invocation, newWalletAccount, struct, type Move } from './exit.js';
+import { highestCost } from './sending.js';
+import { checkAnswer, encodeAnswer, type AskPasskey } from './signature.js';
+import { balanceOf } from './tokens.js';
+import { canPay, sleeping, wakes, wakingCost } from './waking.js';
+import type { Wallet } from './wallet.js';
+
+// The same limit as in contracts/rescue.
+export const MAX_MOVES = 8;
+/** About 5 minutes. After that the approval is useless. */
+export const VALID_LEDGERS = 60;
+/** The contract itself refuses a deadline that is more than 10 minutes away. */
+const VALID_SECONDS = 300;
+
+export interface RescuePlan {
+  networkPassphrase: string;
+  rescueContract: string;
+  from: string;
+  to: string;
+  moves: Move[];
+  /** Seconds since 1970. The contract refuses the rescue after this. */
+  deadline: bigint;
+}
+
+/** The time on Stellar, in seconds. The clock of a computer can be wrong, and then the contract would refuse the deadline. */
+export const stellarTime = async (server: Pick<rpc.Server, 'getLatestLedger'>): Promise<number> => Number((await server.getLatestLedger()).closeTime);
+
+/** A plain move out of the old wallet: every token in full, or nothing. `now` is the time on Stellar. */
+export function planRescue(input: Omit<RescuePlan, 'deadline'>, now: number): RescuePlan {
+  const bad = (why: string) => new Stop('BAD_PLAN', why);
+  const { rescueContract, from, to, moves } = input;
+  if (!StrKey.isValidContract(rescueContract)) throw bad('The rescue contract address is not valid.');
+  if (!StrKey.isValidContract(from)) throw bad('The old wallet address is not valid.');
+  if (from === rescueContract) throw bad('This is our contract, not a wallet.');
+  if (!StrKey.isValidEd25519PublicKey(to)) throw bad('The new wallet must be a normal Stellar address that starts with G.');
+  if (moves.length < 1) throw bad('Choose at least one token.');
+  if (moves.length > MAX_MOVES) throw bad(`Move at most ${MAX_MOVES} tokens at a time.`);
+  if (new Set(moves.map((m) => m.token)).size !== moves.length) throw bad('A token is in the list twice.');
+  if (moves.some((m) => !StrKey.isValidContract(m.token))) throw bad('A token address is not valid.');
+  if (moves.some((m) => m.amount < 1n)) throw bad('An amount must be more than zero.');
+  return { ...input, moves: moves.map((m) => ({ ...m })), deadline: BigInt(now + VALID_SECONDS) };
+}
+
+/** The contract takes only tokens and amounts. It makes the transfers itself and can call nothing else. */
+export const rescueArgs = ({ from, to, moves, deadline }: Pick<RescuePlan, 'from' | 'to' | 'moves' | 'deadline'>): xdr.ScVal[] => [
+  address(from),
+  address(to),
+  xdr.ScVal.scvVec(moves.map((m) => struct({ token: address(m.token), amount: i128(m.amount) }))),
+  nativeToScVal(deadline, { type: 'u64' }),
+];
+const rescueCall = (plan: RescuePlan) => call(plan.rescueContract, 'rescue', rescueArgs(plan));
+
+/** Exactly what the old wallet approves: this rescue and these transfers. */
+export function approvedCalls(plan: RescuePlan): xdr.SorobanAuthorizedInvocation {
+  return invocation(rescueCall(plan), plan.moves.map((m) =>
+    invocation(call(m.token, 'transfer', [address(plan.from), address(plan.to), i128(m.amount)]))));
+}
+
+type Server = Pick<rpc.Server, 'simulateTransaction' | 'getAccount' | 'getLedgerEntries'>;
+
+function rescueTransaction(source: Account, plan: RescuePlan, auth: xdr.SorobanAuthorizationEntry[]): Transaction {
+  return new TransactionBuilder(source, { fee: '100', networkPassphrase: plan.networkPassphrase })
+    .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(rescueCall(plan)), auth }))
+    .setTimebounds(0, Number(plan.deadline))
+    .build();
+}
+
+/** Can the new wallet hold these tokens? A normal account must first say yes to each. */
+export async function checkNewWallet(server: Server, plan: RescuePlan): Promise<Account> {
+  const account = await newWalletAccount(server, plan.to);
+  const native = Asset.native().contractId(plan.networkPassphrase);
+  const others = plan.moves.filter((m) => m.token !== native);
+  const balances = await Promise.all(others.map((m) => balanceOf(server, plan.networkPassphrase, m.token, plan.to)));
+  const refused = others.find((_, i) => balances[i] === undefined);
+  if (refused) throw new Stop('NEW_WALLET_CANNOT_HOLD', 'The new wallet must accept this token first.', refused.token);
+  return account;
+}
+
+const trialFailed = (detail: string) => new Stop('TRIAL_FAILED', 'We tried the rescue and it did not work, so we stopped. Nothing moved.', detail);
+
+/** The tokens that do not even move alone, for example because their maker has frozen them. */
+async function stuck(server: Server, plan: RescuePlan): Promise<string[]> {
+  const alone = await Promise.all(plan.moves.map(async (m) => {
+    const sim = await server.simulateTransaction(rescueTransaction(new Account(plan.to, '0'), { ...plan, moves: [m] }, []));
+    return rpc.Api.isSimulationError(sim) ? [m.token] : [];
+  }));
+  return alone.flat();
+}
+
+/**
+ * Runs the rescue without signing or sending it. Nothing moves. Says what it costs to wake up the old
+ * wallet, which is zero when it does not sleep.
+ */
+export async function tryRescue(server: Server, plan: RescuePlan, wallet: Pick<Wallet, 'verifier'>): Promise<{ waking: bigint }> {
+  const source = await checkNewWallet(server, plan);
+  const sim = await server.simulateTransaction(rescueTransaction(source, plan, []));
+  if (rpc.Api.isSimulationError(sim)) {
+    const blocked = plan.moves.length > 1 ? await stuck(server, plan) : [];
+    if (blocked.length && blocked.length < plan.moves.length) throw new Stop('TOKEN_STUCK', 'One token does not move, so we stopped. Nothing moved.', blocked[0]);
+    throw trialFailed(sim.error);
+  }
+  // The passkey will approve our own list of calls. If Stellar needs any other
+  // approval from the old wallet, something is not as it looks, so we stop.
+  const wanted = approvedCalls(plan).toXdr('base64');
+  const owner = (sim.result?.auth ?? []).filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  if (owner.length !== 1 || owner[0]!.rootInvocation.toXdr('base64') !== wanted) {
+    throw new Stop('TRIAL_DIFFERS', 'The trial did something we did not expect, so we stopped. Nothing moved.');
+  }
+  // A trial does not run the passkey check, so it does not show everything that sleeps.
+  const asleep = await sleeping(server, [plan.from, wallet.verifier, plan.rescueContract]);
+  const waking = await wakingCost(server, plan.networkPassphrase, plan.to, asleep);
+  if (waking) await canPay(server, plan.networkPassphrase, plan.to, waking);
+  return { waking };
+}
+
+/**
+ * Asks for the passkey and returns the signed approval as text. The message to
+ * sign is built here from the plan, never from what a connection sent us.
+ */
+export async function signRescue(
+  server: Pick<rpc.Server, 'getLatestLedger'>, plan: RescuePlan, wallet: Wallet, ask: AskPasskey,
+): Promise<string> {
+  if (wallet.address !== plan.from) throw new Stop('BAD_PLAN', 'The plan is for another wallet.');
+  const { sequence } = await server.getLatestLedger();
+  const nonce = new DataView(crypto.getRandomValues(new Uint8Array(8)).buffer).getBigInt64(0);
+  const unsigned = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
+      address: Address.fromString(plan.from).toScAddress(),
+      nonce,
+      signatureExpirationLedger: sequence + VALID_LEDGERS,
+      signature: xdr.ScVal.scvVoid(),
+    })),
+    rootInvocation: approvedCalls(plan),
+  });
+  // The kit's types ask for Node's Buffer, but plain bytes work and browsers have no Buffer.
+  const bytes = (b: Uint8Array) => b as never;
+  const keyData = bytes(new Uint8Array([...wallet.publicKey, ...wallet.credentialId]));
+  return signAuthEntryWithSigners(unsigned.toXdr('base64'), [{
+    signer: { tag: 'External', values: [wallet.verifier, keyData] },
+    signAuthDigest: async (digest: Uint8Array) => {
+      const challenge = new Uint8Array(digest);
+      const answer = await ask(challenge, wallet.credentialId);
+      const raw = await checkAnswer(answer, { ...wallet, challenge });
+      return bytes(encodeAnswer(answer, raw));
+    },
+  }], {
+    networkPassphrase: plan.networkPassphrase,
+    // One rule number for the rescue and one for every transfer inside it.
+    contextRuleIds: Array.from({ length: 1 + plan.moves.length }, () => wallet.ruleId),
+    authDigestScheme: wallet.scheme,
+    expiration: sequence + VALID_LEDGERS,
+  });
+}
+
+type Expected = Pick<RescuePlan, 'networkPassphrase' | 'rescueContract' | 'to'>;
+
+/**
+ * Reads a signed approval and refuses anything that is not one of our rescues to
+ * `to`. The website does this before it asks the new wallet to sign.
+ */
+export function readSignedRescue(signedEntry: string, expect: Expected): { entry: xdr.SorobanAuthorizationEntry; plan: RescuePlan } {
+  const bad = (detail: string) => new Stop('BAD_APPROVAL', 'This approval does not fit the rescue.', detail);
+  let entry: xdr.SorobanAuthorizationEntry;
+  try {
+    entry = xdr.SorobanAuthorizationEntry.fromXdr(signedEntry, 'base64');
+  } catch { throw bad('unreadable'); }
+  const fn = entry.rootInvocation.function;
+  if (fn.type !== 'sorobanAuthorizedFunctionTypeContractFn') throw bad('not a contract call');
+  let plan: RescuePlan;
+  try {
+    const [from, to, moves, deadline] = fn.contractFn.args.map((a) => scValToNative(a) as unknown);
+    plan = {
+      ...expect,
+      from: String(from),
+      to: String(to),
+      moves: (moves as Move[]).map(({ token, amount }) => ({ token, amount })),
+      deadline: deadline as bigint,
+    };
+    if (plan.to !== expect.to) throw bad('it pays another wallet');
+    const by = entry.credentials.type === 'sorobanCredentialsAddress' ? entry.credentials.address.address : undefined;
+    if (!by || Address.fromScAddress(by).toString() !== plan.from) throw bad('another wallet approved it');
+    // Rebuild the approval from what we read. Any hidden extra makes it differ.
+    if (approvedCalls(plan).toXdr('base64') !== entry.rootInvocation.toXdr('base64')) throw bad('unexpected calls');
+  } catch (e) { throw e instanceof Stop ? e : bad('unreadable arguments'); }
+  return { entry, plan };
+}
+
+/** Builds the transaction for the new wallet to sign, and tries it with the real approval. */
+export async function prepareSend(
+  server: Server, signedEntry: string, expect: Expected,
+): Promise<{ transaction: Transaction; plan: RescuePlan; maxCost: bigint; waking: bigint }> {
+  const { entry, plan } = readSignedRescue(signedEntry, expect);
+  const byNewWallet = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: invocation(rescueCall(plan)),
+  });
+  const tx = rescueTransaction(await newWalletAccount(server, plan.to), plan, [entry, byNewWallet]);
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw trialFailed(sim.error);
+  const transaction = rpc.assembleTransaction(tx, sim).build();
+  const waking = await wakingCost(server, plan.networkPassphrase, plan.to, wakes(sim.transactionData.build()));
+  return { transaction, plan, maxCost: highestCost(transaction, waking), waking };
+}
+
+/** Sends a finished transaction and waits until Stellar says it is final. */
+export async function send(
+  server: Pick<rpc.Server, 'sendTransaction' | 'pollTransaction'>, transaction: Transaction,
+): Promise<{ hash: string; ledger: number; cost: bigint; value?: xdr.ScVal }> {
+  const sent = await server.sendTransaction(transaction);
+  if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
+    throw new Stop('SEND_FAILED', 'Stellar did not accept the transaction. Nothing moved.', sent.status);
+  }
+  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+  if (done.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    throw new Stop('NOT_CONFIRMED', 'Stellar has not confirmed it yet. Check the transaction before you try again.', sent.hash);
+  }
+  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+    throw new Stop('SEND_FAILED', 'The transaction failed. No tokens moved.', sent.hash);
+  }
+  const cost = BigInt(done.resultXdr.feeCharged.toString());
+  return { hash: done.txHash, ledger: done.ledger, cost, ...(done.returnValue && { value: done.returnValue }) };
+}

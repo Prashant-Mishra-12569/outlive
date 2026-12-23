@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, MAX_FLOORS, Stop, balanceOf, connect, holdings, passkeyOf, planExit, readToken, signExit, tryExit,
+  KNOWN_TOKENS, MAX_MOVES, Stop, balanceOf, connect, holdings, passkeyOf, planRescue, readToken, signRescue, stellarTime, tryRescue,
   type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
@@ -16,17 +16,17 @@ interface Props { rescue: Rescue; site: Site; wallet: Wallet; onApproved: (appro
 export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
   const [tokens, setTokens] = useState<Holding[]>();
   const [chosen, setChosen] = useState<string[]>([]);
-  const [trial, setTrial] = useState<{ seconds: string }>();
+  const [trial, setTrial] = useState<{ seconds: string; waking: bigint }>();
   const [last6, setLast6] = useState('');
   const [busy, setBusy] = useState('Reading your tokens from Stellar…');
-  const [problem, setProblem] = useState<Message & { needsToken?: boolean }>();
+  const [problem, setProblem] = useState<Message & { needsToken?: boolean; stuck?: string | undefined }>();
   const [round, setRound] = useState(0);
   /** Only the newest trial may change the screen. */
   const newest = useRef(0);
 
   const fail = useCallback(async (e: unknown) => {
     const needsToken = e instanceof Stop && e.code === 'NEW_WALLET_CANNOT_HOLD' && !!e.detail;
-    setProblem({ ...explain(e, 'move'), needsToken });
+    setProblem({ ...explain(e, 'move'), needsToken, stuck: e instanceof Stop && e.code === 'TOKEN_STUCK' ? e.detail : undefined });
     const now = await store.get(rescue.id);
     if (now && needsToken) await store.put({ ...now, state: 'needs-token', token: e.detail! });
   }, [rescue.id]);
@@ -38,17 +38,17 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
       const server = await connect(NETWORK.rpc);
       const held = await holdings(server, NETWORK.passphrase, wallet.address, KNOWN_TOKENS[NETWORK.passphrase]!);
       setTokens(held);
-      setChosen(held.slice(0, MAX_FLOORS).map((t) => t.contract));
+      setChosen(held.slice(0, MAX_MOVES).map((t) => t.contract));
     } catch (e) { await fail(e); } finally { setBusy(''); }
   }, [wallet.address, fail]);
   useEffect(() => { void load(); }, [load]);
 
-  const plan = useCallback(() => planExit({
-    networkPassphrase: NETWORK.passphrase, exitContract: NETWORK.exitContract, from: wallet.address, to: rescue.to,
+  const plan = useCallback((now: number) => planRescue({
+    networkPassphrase: NETWORK.passphrase, rescueContract: NETWORK.rescueContract, from: wallet.address, to: rescue.to,
     moves: (tokens ?? []).filter((t) => chosen.includes(t.contract)).map((t) => ({ token: t.contract, amount: t.amount })),
-  }), [tokens, chosen, wallet.address, rescue.to]);
+  }, now), [tokens, chosen, wallet.address, rescue.to]);
 
-  // Try the exit by itself every time the choice changes. Nothing moves in a trial.
+  // Try the rescue by itself every time the choice changes. Nothing moves in a trial.
   useEffect(() => {
     newest.current += 1;
     const mine = newest.current;
@@ -59,9 +59,10 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
     const start = performance.now();
     void (async () => {
       try {
-        await tryExit(await connect(NETWORK.rpc), plan());
+        const server = await connect(NETWORK.rpc);
+        const { waking } = await tryRescue(server, plan(await stellarTime(server)), wallet);
         if (mine !== newest.current) return;
-        setTrial({ seconds: ((performance.now() - start) / 1000).toFixed(1) });
+        setTrial({ seconds: ((performance.now() - start) / 1000).toFixed(1), waking });
         const now = await store.get(rescue.id);
         if (now?.state === 'needs-token') await store.put({ ...now, state: 'waiting' });
       } catch (e) {
@@ -70,21 +71,22 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
         if (mine === newest.current) setBusy('');
       }
     })();
-  }, [chosen, plan, fail, rescue.id, round]);
+  }, [chosen, plan, fail, rescue.id, round, wallet]);
 
   const move = async () => {
     setProblem(undefined);
     setBusy('Trying it one more time…');
     try {
       const server = await connect(NETWORK.rpc);
-      const now = plan();
-      await tryExit(server, now);
+      const now = plan(await stellarTime(server));
+      await tryRescue(server, now, wallet);
       setBusy('Use your passkey to approve. Your browser asks for it now.');
-      await onApproved(await signExit(server, now, wallet, passkeyOf(site.host)));
+      await onApproved(await signRescue(server, now, wallet, passkeyOf(site.host)));
     } catch (e) { await fail(e); } finally { setBusy(''); }
   };
 
   const picked = (tokens ?? []).filter((t) => chosen.includes(t.contract));
+  const stuck = tokens?.find((t) => t.contract === problem?.stuck)?.code;
   const typed = last6.trim().toUpperCase();
   const sameEnd = typed === rescue.to.slice(-6);
   return (
@@ -107,13 +109,19 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
       {tokens && (
         <AddToken owner={wallet.address} known={tokens} disabled={!!busy} onAdd={(t) => {
           setTokens([...tokens, t]);
-          if (chosen.length < MAX_FLOORS) setChosen([...chosen, t.contract]);
+          if (chosen.length < MAX_MOVES) setChosen([...chosen, t.contract]);
         }} />
       )}
       {busy && <Working>{busy}</Working>}
       {trial && !busy && <p className="good" role="status">We tried it, and nothing moved. It works. The trial took {trial.seconds} seconds.</p>}
+      {trial && !busy && trial.waking > 0n && (
+        <div className="warning">
+          <h2>Your old wallet sleeps</h2>
+          <p>Nobody used it for some months, so Stellar put it away. This rescue wakes it up. That costs about {amount(trial.waking)} XLM, and your new wallet pays it. You see the exact cost once more before you send.</p>
+        </div>
+      )}
       {problem && (
-        <Problem {...problem}>
+        <Problem {...problem} title={stuck ? `${stuck} does not move` : problem.title}>
           {problem.needsToken && <button onClick={() => void browser.tabs.update(rescue.siteTab, { active: true })}>Go to the Outlive page</button>}
           {!busy && <button onClick={() => (tokens ? setRound(round + 1) : void load())}>Try again</button>}
         </Problem>

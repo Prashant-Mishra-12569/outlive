@@ -1,8 +1,8 @@
 import { Address, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { tryCall, view, type Line } from './connection.js';
 import { Stop } from './errors.js';
-import { exitArgs, type Move } from './exit.js';
 import { candidateWallets } from './find.js';
+import { rescueArgs, stellarTime } from './rescue.js';
 import { KNOWN_TOKENS, holdings, type Holding } from './tokens.js';
 import { KEY_SIZE, MAX_RULE_ID, hex, readCode, usableSigner } from './wallet.js';
 
@@ -11,8 +11,8 @@ export type CheckState = 'pass' | 'fix' | 'fail' | 'unknown';
 export interface CheckLine { id: 'found' | 'code' | 'money' | 'cost' | 'backup'; is: CheckState; says: string; why: string; detail?: string }
 export interface CheckNetwork {
   name: 'testnet' | 'mainnet'; passphrase: string; server: Line;
-  /** Without it, the trial moves the token by itself and not through our exit contract. */
-  exitContract?: string;
+  /** Without it, the trial moves the token by itself and not through our rescue contract. */
+  rescueContract?: string;
 }
 export interface WalletCheck {
   /** Can users leave? `wrong` means that the question itself is not right, for example a typing mistake. */
@@ -170,20 +170,17 @@ async function moneyLine(network: CheckNetwork, wallet: string, alone: readonly 
 const list = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /** Tries to move all of one token out of the wallet. Undefined means that it worked and that nobody else has to approve. */
-async function tryMove({ server, passphrase, exitContract }: CheckNetwork, wallet: string, token: Holding): Promise<string | undefined> {
+async function tryMove({ server, passphrase, rescueContract }: CheckNetwork, wallet: string, token: Holding): Promise<string | undefined> {
   const args = [Address.fromString(wallet).toScVal(), Address.fromString(NEW_WALLET).toScVal(), nativeToScVal(token.amount, { type: 'i128' })];
-  const trial = exitContract
-    ? await tryCall(server, passphrase, exitContract, 'exit', ...exitArgs(
-      wallet, NEW_WALLET, [{ contract: token.contract, name: 'transfer', args }], [{ token: token.contract, amount: token.amount }],
-      BigInt(Math.floor(Date.now() / 1000) + 300),
-    ))
+  const trial = rescueContract
+    ? await tryCall(server, passphrase, rescueContract, 'rescue', ...rescueArgs({
+      from: wallet, to: NEW_WALLET, moves: [{ token: token.contract, amount: token.amount }], deadline: BigInt(await stellarTime(server) + 300),
+    }))
     : await tryCall(server, passphrase, token.contract, 'transfer', ...args);
   if ('refused' in trial) return trial.refused;
   const approvals = (trial.auth ?? []).map((e) => approver(e.credentials)), other = approvals.find((a) => a !== wallet && a !== NEW_WALLET);
   if (other || !approvals.includes(wallet)) return other ? `${other} must approve it too` : 'the wallet itself was not asked';
-  if (!exitContract) return undefined;
-  const [received] = Array.isArray(trial.gives) ? trial.gives as Move[] : [];
-  return received?.token === token.contract && received.amount === token.amount ? undefined : 'another amount arrived';
+  return undefined;
 }
 
 function approver(by: xdr.SorobanCredentials): string {

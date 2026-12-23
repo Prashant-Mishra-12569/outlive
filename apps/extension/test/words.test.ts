@@ -22,7 +22,9 @@ test('every stop has its own plain words, and the raw text only stands in the de
 test('the important ones say what to do', () => {
   expect(explain(new NoPasskey(), 'find').text).toMatch(/phone.*Bluetooth/);
   expect(explain(new NoPasskey(), 'move').text).toBe('Nothing moved. Try again when you are ready.');
-  expect(STOPS.TRIAL_FAILED.text).toBe('We tried the exit and it did not work, so we stopped. Nothing moved.');
+  expect(STOPS.TRIAL_FAILED.text).toBe('We tried the rescue and it did not work, so we stopped. Nothing moved.');
   expect(STOPS.NEW_WALLET_CANNOT_HOLD.title).toMatch(/must accept/);
   expect(STOPS.NO_WALLET.text).toMatch(/paste it here/);
+  expect(explain(new Stop('NEW_WALLET_TOO_POOR', 'x', '450000000'), 'move').text).toMatch(/Send XLM to your new wallet, then try again\. It needs about 45\.00 XLM\.$/);
+  expect(STOPS.TOKEN_STUCK.text).toMatch(/Take it out of the list above/);
 });

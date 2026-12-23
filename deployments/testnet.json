@@ -12,6 +12,15 @@
       "aliveUntilLedger": 9326129,
       "uploadTx": null,
       "createTx": "f50276ce0c456e91df601b6c586188f87de99c97023434b0a20af6c9ba15392d"
+    },
+    "rescue": {
+      "id": "CAUAFFOPIFPARWDKOO7QEAFMEDN3ZG6IMJ6EPK77NGC2OWOAVBOBYPRX",
+      "wasmHash": "8fd1088650d0739ea1dcbb8d3610de80a429b9ca6c5358d8e42ad8428a8ea81c",
+      "wasmBytes": 5951,
+      "aliveUntilLedger": 9341590,
+      "uploadTx": "f9c9957a6cfe7d109c0714a4cc3d63019929655e3bdc0f8989aa8c45daef4ae8",
+      "createTx": "17cd340e53a646238f7478411b21059bbc424b5b54bd217b81f169ad59ca30f4",
+      "guard": "GBGJO3OIXYX7CDRTCKXPIIIF52DZC7OM2TRT3YCYMU2ZLTK6X6YKYLDV"
     }
   },
   "firstExit": {
@@ -200,6 +209,65 @@
         "hash": "a2673bcc65385edc9ecc4d8c347f846f500cf27a901b7c82d1fba8ea94f7eb38",
         "ledger": 6398237,
         "feeStroops": 433669
+      }
+    ]
+  },
+  "rescue": {
+    "firstRescue": {
+      "tx": "bc80b1b0c330e28b900bb7e4edde5edd8f7383dc3d1e44954c06b74d4c89c659",
+      "from": "GD6TR7YZFBW65TM4AMROIMI7VUYBAHHMLWKWSMY4LDLWUVO2S4MWMVLV",
+      "to": "GCY4VZIMVGCVD7X6UIPPPPS2EHBFEJDHAUPSIQFWLF5OHVE4PFLA67BA",
+      "movedStroops": "1000000000",
+      "signedWith": "ordinary keys, not a passkey"
+    },
+    "stoppedCopy": {
+      "id": "CC63ABZKXJM5OQW7FJKRCH3Q6TA5PQQ6HXVWJ4YWCSYK4EZCHHDT5C2L",
+      "createTx": "dd99f0799c5311425318ceafe34924d7ec0d4433df7ea384536d4a6a9dc67bfb",
+      "stopTx": "1f8613b3e50abe96c863ded3f737aeff242ef09523785eb4b84a19da2380c628"
+    },
+    "deployedAt": "2026-12-23T16:34:44.322Z",
+    "transactions": [
+      {
+        "what": "upload rescue code",
+        "hash": "f9c9957a6cfe7d109c0714a4cc3d63019929655e3bdc0f8989aa8c45daef4ae8",
+        "ledger": 6403986,
+        "feeStroops": 10637056
+      },
+      {
+        "what": "create rescue contract",
+        "hash": "17cd340e53a646238f7478411b21059bbc424b5b54bd217b81f169ad59ca30f4",
+        "ledger": 6403988,
+        "feeStroops": 42131
+      },
+      {
+        "what": "keep rescue address alive",
+        "hash": "1caf3836a5dde9d6f8a77c07710df750f3398df8eac627d030e44d031ce718ee",
+        "ledger": 6403990,
+        "feeStroops": 867613
+      },
+      {
+        "what": "keep rescue code alive",
+        "hash": "5f3e6be568e4157ab8cd89e37d30ca0df5b63acfb4e07bad657ff6b5801c2a01",
+        "ledger": 6403994,
+        "feeStroops": 247200794
+      },
+      {
+        "what": "one real rescue of 100 XLM",
+        "hash": "bc80b1b0c330e28b900bb7e4edde5edd8f7383dc3d1e44954c06b74d4c89c659",
+        "ledger": 6403999,
+        "feeStroops": 13017
+      },
+      {
+        "what": "create a second copy of the rescue contract",
+        "hash": "dd99f0799c5311425318ceafe34924d7ec0d4433df7ea384536d4a6a9dc67bfb",
+        "ledger": 6404002,
+        "feeStroops": 42131
+      },
+      {
+        "what": "the guard stops the second copy",
+        "hash": "1f8613b3e50abe96c863ded3f737aeff242ef09523785eb4b84a19da2380c628",
+        "ledger": 6404004,
+        "feeStroops": 10779
       }
     ]
   }

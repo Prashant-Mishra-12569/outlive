@@ -85,7 +85,7 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
 
 /** "If you shut down, can your users leave?" Finds out by itself which network the wallet is on. */
 const checkOne = (address: string) => checkWallet(address, [
-  { name: 'testnet', passphrase: NETWORK.passphrase, server: testnet, exitContract: NETWORK.exitContract },
+  { name: 'testnet', passphrase: NETWORK.passphrase, server: testnet, rescueContract: NETWORK.rescueContract },
   { name: 'mainnet', passphrase: MAINNET.passphrase, server: mainnet },
 ]);
 

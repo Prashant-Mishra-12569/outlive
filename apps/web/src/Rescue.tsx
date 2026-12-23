@@ -62,7 +62,7 @@ export function Rescue() {
     return () => { on = false; };
   }, [waiting, wallet]);
 
-  /** Reads the approval, checks that it is our exit to this wallet, and tries it. */
+  /** Reads the approval, checks that it is our rescue to this wallet, and tries it. */
   const open = (approval: string, to: NewWallet) => run('Checking the approval…', async () => {
     try {
       setView({ at: 'approved', ready: await makeReady(approval, to) });
@@ -107,7 +107,7 @@ export function Rescue() {
     const { ready } = view;
     return (
       <Sheet step={3} title="Your new wallet signs last">
-        <p className="soft">Your passkey approved this exit. We tried it once more, and nothing moved yet.</p>
+        <p className="soft">Your passkey approved this rescue. We tried it once more, and nothing moved yet.</p>
         <ul className="rows" aria-label="What moves">
           {ready.plan.moves.map((m, i) => (
             <li key={m.token}>{ready.tokens[i]!.code}<b>{amount(m.amount, ready.tokens[i]!.decimals)}</b></li>
@@ -116,6 +116,12 @@ export function Rescue() {
         </ul>
         <div className="field">To your new wallet<FullAddress value={ready.plan.to} /></div>
         <p className="soft">You receive exactly these amounts, or nothing moves.</p>
+        {ready.waking > 0n && (
+          <div className="warning">
+            <h2>This costs more than usual</h2>
+            <p>Your old wallet sleeps, because nobody used it for some months. Waking it up costs {amount(ready.waking)} XLM of the cost above. This money goes to the Stellar network, not to us.</p>
+          </div>
+        )}
         {busy && <Working>{busy}</Working>}
         {trouble}
         {problem && <p className="soft">{START_AGAIN}</p>}
@@ -141,7 +147,7 @@ export function Rescue() {
     return (
       <Sheet step={2} title={view.waiting ? 'Continue in the rescue tab' : 'Rescue with the extension'}>
         <p className="soft">{view.waiting
-          ? 'The Outlive extension opened a new tab. Find your old wallet there and approve the exit. Keep this page open.'
+          ? 'The Outlive extension opened a new tab. Find your old wallet there and approve the rescue. Keep this page open.'
           : 'The extension uses the passkey of the old site. We send it your new address and nothing else.'}</p>
         <div className="field">Your new wallet<FullAddress value={wallet.address} /></div>
         {view.waiting && !busy && <Working>Waiting for your approval…</Working>}

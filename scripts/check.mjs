@@ -31,7 +31,7 @@ async function check() {
   const { checkWallet, readThrough } = await import('@outlive/core');
   const { rpcUrl, networkPassphrase, contracts } = read('deployments/testnet.json');
   const networks = [
-    { name: 'testnet', passphrase: networkPassphrase, server: readThrough([rpcUrl]), exitContract: contracts.exit.id },
+    { name: 'testnet', passphrase: networkPassphrase, server: readThrough([rpcUrl]), rescueContract: contracts.rescue.id },
     { name: 'mainnet', passphrase: 'Public Global Stellar Network ; September 2015', server: readThrough(['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm']) },
   ];
   return checkWallet(options.wallet.trim(), networks.filter((n) => !options.network || n.name === options.network));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  KNOWN_TOKENS, NoPasskey, Stop, connect, findWallet, holdings, passkeyOf, planExit, readWallet, signExit, tryExit,
-  type ExitPlan, type Holding, type Wallet,
+  KNOWN_TOKENS, NoPasskey, Stop, connect, findWallet, holdings, passkeyOf, planRescue, readWallet, signRescue, stellarTime, tryRescue,
+  type RescuePlan, type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
 import { Finished } from './Finished';
@@ -16,7 +16,7 @@ const GONE = '/try?gone';
 type View =
   | { at: 'start' } | { at: 'gone' }
   | { at: 'made'; wallet: SampleWallet }
-  | { at: 'found'; wallet: Wallet; tokens: Holding[]; to: NewWallet; plan: ExitPlan; seconds: string }
+  | { at: 'found'; wallet: Wallet; tokens: Holding[]; to: NewWallet; plan: RescuePlan; seconds: string }
   | { at: 'done'; done: Done };
 
 /** A person makes a real test wallet, loses its website, and gets the money out with nothing but the passkey. */
@@ -57,17 +57,17 @@ export function Try() {
       receiving,
     ]);
     if (!tokens.length) throw new OldPasskey('This passkey opens a wallet in which we see no tokens. Maybe you rescued it before.');
-    setBusy('Trying the exit without moving anything…');
-    const start = performance.now(), plan = planOf(wallet, tokens, to);
-    await tryExit(server, plan);
+    setBusy('Trying the rescue without moving anything…');
+    const start = performance.now(), plan = planOf(wallet, tokens, to, await stellarTime(server));
+    await tryRescue(server, plan, wallet);
     setView({ at: 'found', wallet, tokens, to, plan, seconds: ((performance.now() - start) / 1000).toFixed(1) });
   });
 
   const move = (found: Extract<View, { at: 'found' }>) => run('Trying it one more time…', async () => {
-    const server = await connect(NETWORK.rpc), plan = planOf(found.wallet, found.tokens, found.to);
-    await tryExit(server, plan);
+    const server = await connect(NETWORK.rpc), plan = planOf(found.wallet, found.tokens, found.to, await stellarTime(server));
+    await tryRescue(server, plan, found.wallet);
     setBusy('Use your passkey to approve. Your browser asks for it now.');
-    const approval = await signExit(server, plan, found.wallet, passkeyOf(location.hostname));
+    const approval = await signRescue(server, plan, found.wallet, passkeyOf(location.hostname));
     setBusy('Sending it to Stellar and waiting until it is final…');
     const ready = await makeReady(approval, found.to);
     setView({ at: 'done', done: await moveTokens(ready, found.to, () => undefined) });
@@ -165,10 +165,10 @@ function usePasskeyHere(): 'yes' | 'phone only' | 'no' {
   return !has ? 'no' : own ? 'yes' : 'phone only';
 }
 
-const planOf = (wallet: Wallet, tokens: Holding[], to: NewWallet) => planExit({
-  networkPassphrase: NETWORK.passphrase, exitContract: NETWORK.exitContract, from: wallet.address, to: to.address,
+const planOf = (wallet: Wallet, tokens: Holding[], to: NewWallet, now: number) => planRescue({
+  networkPassphrase: NETWORK.passphrase, rescueContract: NETWORK.rescueContract, from: wallet.address, to: to.address,
   moves: tokens.map((t) => ({ token: t.contract, amount: t.amount })),
-});
+}, now);
 
 /** The person has tried this page before and chose a passkey from that time. */
 class OldPasskey extends Error {}

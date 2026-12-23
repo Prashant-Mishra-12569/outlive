@@ -20,9 +20,9 @@ export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, say: (d
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');
-  const done = await send(server, signed);
+  const { hash, cost } = await send(server, signed);
   const after = await read();
-  return { hash: done.txHash, cost: BigInt(done.resultXdr.feeCharged.toString()), lines: before.map((b, i) => ({ before: b, after: after[i]! })) };
+  return { hash, cost, lines: before.map((b, i) => ({ before: b, after: after[i]! })) };
 }
 
 /** The wallet says yes to a token, so that a pool can pay it. */
@@ -49,7 +49,7 @@ export async function depositSample(wallet: NewWallet, say: (doing: string) => v
   await accept(SAMPLE_POOL.token, wallet, NETWORK.passphrase);
   say('2 of 3: it changes 100 test XLM into SAMPLE…');
   const swapped = await call('swap', me, Address.fromString(xlm).toScVal(), whole(PUT), none, none, none, none);
-  const got = scValToNative(swapped.returnValue!) as bigint;
+  const got = scValToNative(swapped.value!) as bigint;
   say('3 of 3: it deposits both and stakes them…');
   const [a, b] = pool.holds.map((h) => whole(h.token === xlm ? PUT : got));
   await call('provide_liquidity', me, a!, none, b!, none, none, none, xdr.ScVal.scvBool(true));

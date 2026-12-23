@@ -5,8 +5,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, balanceOf, connect, findWallet, holdings, planExit, prepareSend, readWallet, sendExit,
-  signExit, tryExit,
+  KNOWN_TOKENS, balanceOf, connect, findWallet, holdings, planRescue, prepareSend, readWallet, send,
+  signRescue, stellarTime, tryRescue,
 } from '@outlive/core';
 import { OTHER_CALL, WRONG_KEY, attack, roomOf, strangersPasskey } from './attacks.mjs';
 import { addReader, openBrowser, passkeyFrom, serveFolder } from './browser.mjs';
@@ -17,7 +17,7 @@ import { txLink, xlm } from './stellar.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const { contracts, rpcUrl } = JSON.parse(readFileSync(`${here}../deployments/testnet.json`, 'utf8'));
 const networkPassphrase = Networks.TESTNET;
-const exitContract = contracts.exit.id;
+const rescueContract = contracts.rescue.id;
 const PORT = 4173;
 const hexAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Buffer.from(v).toString('hex')]));
 const started = Date.now();
@@ -67,12 +67,12 @@ try {
   const to = newKey.publicKey();
   const held = await holdings(server, networkPassphrase, old.address, KNOWN_TOKENS[networkPassphrase]);
   const full = held.find((t) => t.code === 'XLM').amount;
-  const plan = planExit({
-    networkPassphrase, exitContract, from: old.address, to, moves: [{ token: token.contract, amount: full }],
-  });
-  await tryExit(server, plan);
-  step(`trial exit of ${xlm(full)} XLM worked, nothing moved`);
-  const approval = await signExit(server, plan, old, async (challenge, credentialId) => {
+  const plan = planRescue({
+    networkPassphrase, rescueContract, from: old.address, to, moves: [{ token: token.contract, amount: full }],
+  }, await stellarTime(server));
+  await tryRescue(server, plan, old);
+  step(`trial rescue of ${xlm(full)} XLM worked, nothing moved`);
+  const approval = await signRescue(server, plan, old, async (challenge, credentialId) => {
     const answer = await ask(challenge, credentialId);
     // All of this becomes public on Stellar anyway. The passkey itself is never saved.
     report.signature = hexAll({
@@ -82,7 +82,7 @@ try {
     return answer;
   });
   report.signedApproval = approval;
-  step('passkey approved this exact exit');
+  step('passkey approved this exact rescue');
 
   // 4. Three attacks, each really sent to testnet.
   const [oldBefore, ...thievesBefore] = await Promise.all([old.address, ...thieves.map((t) => t.publicKey())].map(balance));
@@ -97,9 +97,9 @@ try {
   await strangerPage.goto(`chrome-extension://${browser.extensionId}/page.html`);
   const stranger = await strangersPasskey(browser.context, strangerPage);
   // The stranger signs correctly, with their own passkey, for a wallet that is not theirs.
-  const strangerApproval = await signExit(server, toThief, { ...old, ...stranger.key }, stranger.ask);
-  const smallApproval = await signExit(server, small, old, ask);
-  const { transaction: good } = await prepareSend(server, approval, { networkPassphrase, exitContract, to });
+  const strangerApproval = await signRescue(server, toThief, { ...old, ...stranger.key }, stranger.ask);
+  const smallApproval = await signRescue(server, small, old, ask);
+  const { transaction: good } = await prepareSend(server, approval, { networkPassphrase, rescueContract, to });
   const room = roomOf(good);
   report.attacks = await Promise.all([
     { name: "Someone else's passkey", approval: strangerApproval, plan: toThief, sender: thief, expected: WRONG_KEY },
@@ -114,10 +114,10 @@ try {
 
   // 5. The rescue. The new wallet signs last.
   const start = { old: await balance(old.address), new: await balance(to) };
-  const ready = await prepareSend(server, approval, { networkPassphrase, exitContract, to });
+  const ready = await prepareSend(server, approval, { networkPassphrase, rescueContract, to });
   const toSign = TransactionBuilder.fromXDR(ready.transaction.toXDR(), networkPassphrase);
   toSign.sign(newKey);
-  const done = await sendExit(server, toSign);
+  const done = await send(server, toSign);
   const end = { old: await balance(old.address), new: await balance(to) };
   must(start.old - end.old === full && end.old === 0n, 'The old wallet did not send the full amount');
   must(end.new === start.new + full - done.cost, 'The new wallet did not receive the full amount minus the cost');

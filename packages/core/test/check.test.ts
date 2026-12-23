@@ -4,7 +4,7 @@ import { KNOWN_TOKENS, candidateWallets, checkWallet, type CheckNetwork, type Wa
 import { memoryPasskey } from './fake-passkey.js';
 
 const place = (n: number) => StrKey.encodeContract(new Uint8Array(32).fill(n));
-const [verifier, exitContract, policy, stranger] = [place(1), place(2), place(3), place(4)];
+const [verifier, rescueContract, policy, stranger] = [place(1), place(2), place(3), place(4)];
 const KNOWN = 'c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1';
 const passkey = memoryPasskey(), second = memoryPasskey();
 const wallet = candidateWallets(passkey.credentialId, Networks.TESTNET)[0]!.address;
@@ -25,10 +25,10 @@ const ruleOf = ({ type = ['Default'], signers, policies = [], until = null }: Ru
 
 interface Chain {
   code?: string; address?: string; rules?: (Rule | undefined)[]; holds?: Record<string, bigint>; noVerifier?: boolean;
-  /** Who must approve a move. */ approvals?: string[]; pays?: bigint; refuses?: string; silent?: string[];
+  /** Who must approve a move. */ approvals?: string[]; refuses?: string; silent?: string[];
 }
 /** A small Stellar that answers like this. The names in `silent` get no answer. */
-function chain({ code = KNOWN, address = wallet, rules = [{ signers: [key(passkey)] }], holds = { [xlm]: 5n }, noVerifier, approvals, pays, refuses, silent = [] }: Chain = {}) {
+function chain({ code = KNOWN, address = wallet, rules = [{ signers: [key(passkey)] }], holds = { [xlm]: 5n }, noVerifier, approvals, refuses, silent = [] }: Chain = {}) {
   const asked: { contract: string; name: string; args: unknown[] }[] = [];
   const answer = (name: string) => { if (silent.includes(name) || silent.includes('all')) throw new Error('queue full'); };
   const server = {
@@ -40,6 +40,7 @@ function chain({ code = KNOWN, address = wallet, rules = [{ signers: [key(passke
       const executable = hash && { type: 'contractExecutableWasm', wasmHash: { toBytes: () => new Uint8Array(Buffer.from(hash, 'hex')) } };
       return { latestLedger: ledger, entries: executable ? [{ val: { type: 'contractData', contractData: { val: { type: 'scvContractInstance', instance: { executable } } } } }] : [] };
     },
+    getLatestLedger: async () => ({ sequence: ledger, closeTime: '1800000000' }),
     simulateTransaction: async (tx: Transaction) => {
       const [op] = tx.operations;
       if (op?.type !== 'invokeHostFunction' || op.func.type !== 'hostFunctionTypeInvokeContract') throw new Error('not a call');
@@ -51,18 +52,16 @@ function chain({ code = KNOWN, address = wallet, rules = [{ signers: [key(passke
       if (name === 'get_context_rules_count') return gives(xdr.ScVal.scvU32(rules.filter(Boolean).length));
       if (name === 'get_context_rule') { const rule = rules[values[0] as number]; return rule ? gives(ruleOf(rule)) : { error: 'Error(Contract, #3000)' }; }
       if (name === 'balance') return gives(nativeToScVal(holds[contract] ?? 0n, { type: 'i128' }));
-      if (name !== 'transfer' && name !== 'exit') throw new Error(`nobody should ask for ${name}`);
+      if (name !== 'transfer' && name !== 'rescue') throw new Error(`nobody should ask for ${name}`);
       if (refuses) return { error: refuses };
-      const to = values[1] as string, auth = (approvals ?? (name === 'exit' ? [address, to] : [address])).map((who) => (
+      const to = values[1] as string, auth = (approvals ?? (name === 'rescue' ? [address, to] : [address])).map((who) => (
         { credentials: { type: 'sorobanCredentialsAddressV2', addressV2: { address: Address.fromString(who).toScAddress() } } }));
-      if (name === 'transfer') return gives(xdr.ScVal.scvVoid(), auth);
-      const [floor] = values[3] as { token: string; min: bigint }[];
-      return gives(xdr.ScVal.scvVec([map({ token: at(floor!.token), amount: nativeToScVal(pays ?? floor!.min, { type: 'i128' }) })]), auth);
+      return gives(xdr.ScVal.scvVoid(), auth);
     },
   };
   return { server: server as unknown as CheckNetwork['server'], asked };
 }
-const testnet = (c: Chain = {}): CheckNetwork => ({ name: 'testnet', passphrase: Networks.TESTNET, exitContract, server: chain(c).server });
+const testnet = (c: Chain = {}): CheckNetwork => ({ name: 'testnet', passphrase: Networks.TESTNET, rescueContract, server: chain(c).server });
 const mainnet = (c: Chain = {}): CheckNetwork => ({ name: 'mainnet', passphrase: Networks.PUBLIC, server: chain(c).server });
 const states = (r: WalletCheck) => Object.fromEntries(r.lines.map((l) => [l.id, l.is]));
 const line = (r: WalletCheck, id: string) => r.lines.find((l) => l.id === id)!;
@@ -74,10 +73,9 @@ test('one passkey and some XLM: users can leave, and a second way in is missing'
   expect(result).toMatchObject({ is: 'yes', network: 'testnet', says: 'Users can leave. 1 thing to fix.' });
   expect(states(result)).toEqual({ found: 'pass', code: 'pass', money: 'pass', cost: 'pass', backup: 'fix' });
   expect(line(result, 'money').why).toMatch(/XLM.*does not test the passkey/s);
-  const trial = asked.find((a) => a.name === 'exit')!;
-  expect(trial.contract).toBe(exitContract);
-  expect(trial.args[2]).toEqual([{ contract: xlm, function: 'transfer', args: [wallet, trial.args[1], 5n], required: true }]);
-  expect(trial.args[3]).toEqual([{ token: xlm, min: 5n }]);
+  const trial = asked.find((a) => a.name === 'rescue')!;
+  expect(trial.contract).toBe(rescueContract);
+  expect(trial.args[2]).toEqual([{ token: xlm, amount: 5n }]);
 });
 
 test('a second passkey with a rule of its own is a second way in', async () => {
@@ -126,7 +124,7 @@ test('a rule that will run out later is something to fix', async () => {
 });
 
 test('no passkey checker, a refused trial, a wrong payout and a third approval are all a no', async () => {
-  for (const broken of [{ noVerifier: true }, { refuses: 'Error(Contract, #11)' }, { pays: 4n }, { approvals: [wallet, stranger] }]) {
+  for (const broken of [{ noVerifier: true }, { refuses: 'Error(Contract, #11)' }, { approvals: [wallet, stranger] }]) {
     const result = await checkWallet(wallet, [testnet(broken)]);
     expect(result).toMatchObject({ is: 'no', says: 'Users cannot leave with Outlive yet. 2 things to fix.' });
     expect(states(result).money).toBe('fail');
@@ -136,7 +134,7 @@ test('no passkey checker, a refused trial, a wrong payout and a third approval a
 test('every token is tried, and one refusal is enough for a no', async () => {
   const { server, asked } = chain({ holds: { [xlm]: 5n, [usdc]: 7n } });
   expect(line(await checkWallet(wallet, [{ ...testnet(), server }]), 'money').why).toContain('XLM and USDC');
-  expect(asked.filter((a) => a.name === 'exit')).toHaveLength(2);
+  expect(asked.filter((a) => a.name === 'rescue')).toHaveLength(2);
 });
 
 test('nothing to try with is not a yes', async () => {
@@ -159,13 +157,13 @@ test('on mainnet it tries the token itself, and says that Outlive does not move 
   const { server, asked } = chain({ address: real, holds: { [token!.contract]: 5n } });
   const result = await checkWallet(real, [testnet({ address: wallet }), { ...mainnet(), server }]);
   expect(result).toMatchObject({ is: 'yes', network: 'mainnet', note: expect.stringContaining('test network only') });
-  expect(asked.filter((a) => ['exit', 'transfer'].includes(a.name)).map((a) => [a.contract, a.name])).toEqual([[token!.contract, 'transfer']]);
+  expect(asked.filter((a) => ['rescue', 'transfer'].includes(a.name)).map((a) => [a.contract, a.name])).toEqual([[token!.contract, 'transfer']]);
 });
 
 test('a connection that does not answer never looks like a yes or a no', async () => {
   for (const [silent, unknown] of [
     ['get_context_rule', ['found', 'money', 'cost', 'backup']], ['get_context_rules_count', ['found', 'money', 'cost', 'backup']],
-    ['balance', ['money']], ['exit', ['money']],
+    ['balance', ['money']], ['rescue', ['money']],
   ] as const) {
     const result = await checkWallet(wallet, [testnet({ silent: [silent] })]);
     expect(result.is).toBe('unknown');

@@ -1,8 +1,8 @@
-import { Asset, Keypair, Networks, StrKey, hash, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Address, Asset, Keypair, Networks, StrKey, hash, nativeToScVal, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
 import { computeEntryAuthDigest } from 'smart-account-kit';
 import { describe, expect, test } from 'vitest';
 import {
-  KNOWN_TOKENS, Stop, approvedCalls, minimumsFromTrial, planExit, readSignedExit, signExit, tryExit,
+  KNOWN_TOKENS, Stop, approvedCalls, minimumsFromTrial, planRescue, readSignedRescue, signRescue, stellarTime, tryRescue,
   type StopCode, type Wallet,
 } from '../src/index.js';
 import { usableSigner } from '../src/wallet.js';
@@ -10,13 +10,13 @@ import { memoryPasskey } from './fake-passkey.js';
 
 const networkPassphrase = Networks.TESTNET;
 const contract = (name: string) => StrKey.encodeContract(hash(new TextEncoder().encode(name)));
-const [exitContract, from, verifier, usdc] = ['exit', 'old wallet', 'verifier', 'usdc'].map(contract) as [string, string, string, string];
+const [rescueContract, from, verifier, usdc] = ['rescue', 'old wallet', 'verifier', 'usdc'].map(contract) as [string, string, string, string];
 const xlm = Asset.native().contractId(networkPassphrase);
 const to = Keypair.random().publicKey();
-const now = 1_800_000_000_000;
+const now = 1_800_000_000;
 const plan = (moves = [{ token: xlm, amount: 100n }, { token: usdc, amount: 7n }]) =>
-  planExit({ networkPassphrase, exitContract, from, to, moves }, now);
-const server = { getLatestLedger: async () => ({ sequence: 1000 }) } as unknown as Parameters<typeof signExit>[0];
+  planRescue({ networkPassphrase, rescueContract, from, to, moves }, now);
+const server = { getLatestLedger: async () => ({ sequence: 1000 }) } as unknown as Parameters<typeof signRescue>[0];
 const stops = (code: StopCode) => expect.objectContaining({ name: 'Stop', code });
 const args = (p = plan()) => {
   const fn = approvedCalls(p).function;
@@ -25,14 +25,14 @@ const args = (p = plan()) => {
 };
 
 describe('the plan', () => {
-  test('a plain move promises the exact amount and requires every step', () => {
-    const [owner, dest, calls, floors, deadline] = args();
-    expect([owner, dest, deadline]).toEqual([from, to, 1_800_000_300n]);
-    expect(calls).toEqual([
-      { contract: xlm, function: 'transfer', args: [from, to, 100n], required: true },
-      { contract: usdc, function: 'transfer', args: [from, to, 7n], required: true },
+  test('a plain move holds the wallets, the tokens in full and a deadline, and nothing else', () => {
+    expect(args()).toEqual([
+      from, to, [{ token: xlm, amount: 100n }, { token: usdc, amount: 7n }], 1_800_000_300n,
     ]);
-    expect(floors).toEqual([{ token: xlm, min: 100n }, { token: usdc, min: 7n }]);
+    const { function: fn, subInvocations } = approvedCalls(plan());
+    if (fn.type !== 'sorobanAuthorizedFunctionTypeContractFn') throw new Error('not a call');
+    expect(String(fn.contractFn.functionName)).toBe('rescue');
+    expect(subInvocations).toHaveLength(2);
   });
 
   test('for apps the minimum is the trial result minus 0.5 percent, rounded down', () => {
@@ -51,8 +51,8 @@ describe('the plan', () => {
       [], [one, one], [{ token: xlm, amount: 0n }], [{ token: xlm, amount: -1n }], [{ token: 'nonsense', amount: 1n }],
       Array.from({ length: 9 }, (_, i) => ({ token: contract(`t${i}`), amount: 1n })),
     ]) expect(() => plan(moves)).toThrow(stops('BAD_PLAN'));
-    for (const change of [{ to: from }, { to: 'nonsense' }, { from: to }, { exitContract: to }]) {
-      expect(() => planExit({ networkPassphrase, exitContract, from, to, moves: [one], ...change })).toThrow(stops('BAD_PLAN'));
+    for (const change of [{ to: from }, { to: 'nonsense' }, { from: to }, { rescueContract: to }, { from: rescueContract }]) {
+      expect(() => planRescue({ networkPassphrase, rescueContract, from, to, moves: [one], ...change }, now)).toThrow(stops('BAD_PLAN'));
     }
   });
 
@@ -69,13 +69,13 @@ describe('the passkey approval', () => {
     address: from, codeHash: '', scheme, ruleId: 0, verifier, publicKey: p.publicKey, credentialId: p.credentialId,
   });
 
-  test.each(['preimage-v1', 'legacy-concat'] as const)('the question is the digest of this exact exit: %s', async (scheme) => {
+  test.each(['preimage-v1', 'legacy-concat'] as const)('the question is the digest of this exact rescue: %s', async (scheme) => {
     const passkey = memoryPasskey();
-    const signed = await signExit(server, plan(), walletOf(passkey, scheme), passkey.ask);
+    const signed = await signRescue(server, plan(), walletOf(passkey, scheme), passkey.ask);
     const { authDigest } = computeEntryAuthDigest(networkPassphrase, signed, 1060, [0, 0, 0], scheme);
     expect(passkey.asked).toHaveLength(1);
     expect(Buffer.from(passkey.asked[0]!)).toEqual(Buffer.from(authDigest));
-    const { entry } = readSignedExit(signed, { networkPassphrase, exitContract, to });
+    const { entry } = readSignedRescue(signed, { networkPassphrase, rescueContract, to });
     if (entry.credentials.type !== 'sorobanCredentialsAddress') throw new Error('wrong type');
     expect(entry.credentials.address.signatureExpirationLedger).toBe(1060);
     const payload = scValToNative(entry.credentials.address.signature) as { context_rule_ids: number[] };
@@ -84,27 +84,38 @@ describe('the passkey approval', () => {
 
   test('another passkey is refused before anything is sent', async () => {
     const [mine, other] = [memoryPasskey(), memoryPasskey()];
-    await expect(signExit(server, plan(), walletOf(mine), other.ask)).rejects.toEqual(stops('WRONG_PASSKEY'));
+    await expect(signRescue(server, plan(), walletOf(mine), other.ask)).rejects.toEqual(stops('WRONG_PASSKEY'));
     // Even when it claims to be the right one.
     const liar = async (c: Uint8Array, id: Uint8Array) => ({ ...await other.ask(c, id), id: mine.credentialId });
-    await expect(signExit(server, plan(), walletOf(mine), liar)).rejects.toEqual(stops('WRONG_PASSKEY'));
+    await expect(signRescue(server, plan(), walletOf(mine), liar)).rejects.toEqual(stops('WRONG_PASSKEY'));
   });
 
   test('an answer to another question is refused', async () => {
     const passkey = memoryPasskey();
     const replay = (_: Uint8Array, id: Uint8Array) => passkey.ask(new Uint8Array(32), id);
-    await expect(signExit(server, plan(), walletOf(passkey), replay)).rejects.toEqual(stops('WRONG_PASSKEY'));
+    await expect(signRescue(server, plan(), walletOf(passkey), replay)).rejects.toEqual(stops('WRONG_PASSKEY'));
   });
 
   test('the website refuses an approval that was changed or is for someone else', async () => {
     const passkey = memoryPasskey();
-    const signed = await signExit(server, plan(), walletOf(passkey), passkey.ask);
-    const expected = { networkPassphrase, exitContract, to };
-    expect(readSignedExit(signed, expected).plan).toEqual(plan());
-    for (const wrong of [{ to: Keypair.random().publicKey() }, { exitContract: contract('fake exit') }]) {
-      expect(() => readSignedExit(signed, { ...expected, ...wrong })).toThrow(stops('BAD_SIGNED_EXIT'));
+    const signed = await signRescue(server, plan(), walletOf(passkey), passkey.ask);
+    const expected = { networkPassphrase, rescueContract, to };
+    expect(readSignedRescue(signed, expected).plan).toEqual(plan());
+    for (const wrong of [{ to: Keypair.random().publicKey() }, { rescueContract: contract('fake contract') }]) {
+      expect(() => readSignedRescue(signed, { ...expected, ...wrong })).toThrow(stops('BAD_APPROVAL'));
     }
-    expect(() => readSignedExit('garbage', expected)).toThrow(stops('BAD_SIGNED_EXIT'));
+    expect(() => readSignedRescue('garbage', expected)).toThrow(stops('BAD_APPROVAL'));
+
+    // The same calls, but approved in the name of another wallet.
+    const { credentials, rootInvocation } = xdr.SorobanAuthorizationEntry.fromXdr(signed, 'base64');
+    if (credentials.type !== 'sorobanCredentialsAddress') throw new Error('wrong type');
+    const { nonce, signatureExpirationLedger, signature } = credentials.address;
+    const byAnother = new xdr.SorobanAuthorizationEntry({
+      rootInvocation, credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
+        address: Address.fromString(contract('another wallet')).toScAddress(), nonce, signatureExpirationLedger, signature,
+      })),
+    });
+    expect(() => readSignedRescue(byAnother.toXdr('base64'), expected)).toThrow(stops('BAD_APPROVAL'));
 
     // One more hidden call next to the promised ones.
     const entry = xdr.SorobanAuthorizationEntry.fromXdr(signed, 'base64');
@@ -115,13 +126,14 @@ describe('the passkey approval', () => {
         function: entry.rootInvocation.function, subInvocations: [...entry.rootInvocation.subInvocations, extra],
       }),
     });
-    expect(() => readSignedExit(sneaky.toXdr('base64'), expected)).toThrow(stops('BAD_SIGNED_EXIT'));
+    expect(() => readSignedRescue(sneaky.toXdr('base64'), expected)).toThrow(stops('BAD_APPROVAL'));
   });
 });
 
 describe('the trial', () => {
   const trialServer = (rootInvocation: xdr.SorobanAuthorizedInvocation) => ({
     getAccount: async (id: string) => new (await import('@stellar/stellar-sdk')).Account(id, '1'),
+    getLedgerEntries: async () => ({ entries: [], latestLedger: 1000 }),
     simulateTransaction: async () => ({
       transactionData: {}, latestLedger: 1000,
       result: {
@@ -129,16 +141,50 @@ describe('the trial', () => {
         auth: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation }],
       },
     }),
-  }) as unknown as Parameters<typeof tryExit>[0];
+  }) as unknown as Parameters<typeof tryRescue>[0];
   const small = plan([{ token: xlm, amount: 100n }]);
 
   test('passes when Stellar needs exactly the calls we planned', async () => {
-    await expect(tryExit(trialServer(approvedCalls(small)), small)).resolves.toEqual({ received: [] });
+    await expect(tryRescue(trialServer(approvedCalls(small)), small, { verifier })).resolves.toEqual({ waking: 0n });
+  });
+
+  test('one token that does not move alone is named, so that the others can go', async () => {
+    const answers = (blocked: string[]) => ({
+      ...trialServer(approvedCalls(plan())),
+      simulateTransaction: async (tx: Transaction) => {
+        const [op] = tx.operations;
+        const call = op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract;
+        if (!call) throw new Error('not a call');
+        if (call.functionName.toString() === 'balance') return { result: { retval: nativeToScVal(0n, { type: 'i128' }) } };
+        const moves = scValToNative(call.args[2]!) as { token: string }[];
+        return moves.some((m) => blocked.includes(m.token)) ? { error: 'frozen' } : { result: { auth: [] } };
+      },
+    }) as never;
+    await expect(tryRescue(answers([usdc]), plan(), { verifier })).rejects.toEqual(expect.objectContaining({ code: 'TOKEN_STUCK', detail: usdc }));
+    await expect(tryRescue(answers([usdc, xlm]), plan(), { verifier })).rejects.toEqual(stops('TRIAL_FAILED'));
+    await expect(tryRescue(answers([xlm]), small, { verifier })).rejects.toEqual(stops('TRIAL_FAILED'));
+  });
+
+  test('the deadline comes from the time on Stellar, not from this computer', async () => {
+    const time = await stellarTime({ getLatestLedger: async () => ({ sequence: 1, closeTime: '1700000000' }) as never });
+    expect(time).toBe(1_700_000_000);
+    expect(planRescue({ networkPassphrase, rescueContract, from, to, moves: [{ token: xlm, amount: 1n }] }, time).deadline).toBe(1_700_000_300n);
+  });
+
+  test('a new wallet that is missing or cannot hold a token stops before the trial', async () => {
+    const never = async () => { throw new Error('The trial must not run'); };
+    const missing = { ...trialServer(approvedCalls(small)), getAccount: async () => { throw new Error('Account not found'); }, simulateTransaction: never };
+    await expect(tryRescue(missing as never, small, { verifier })).rejects.toEqual(stops('NEW_WALLET_MISSING'));
+    // Stellar refuses to give the balance of a token that the wallet has not accepted.
+    let asked = 0;
+    const noTrust = { ...trialServer(approvedCalls(plan())), simulateTransaction: async () => { asked += 1; return { error: 'trustline entry is missing' }; } };
+    await expect(tryRescue(noTrust as never, plan(), { verifier })).rejects.toEqual(expect.objectContaining({ code: 'NEW_WALLET_CANNOT_HOLD', detail: usdc }));
+    expect(asked).toBe(1);
   });
 
   test('stops when a connection asks us to approve anything else', async () => {
     const other = approvedCalls(plan([{ token: xlm, amount: 101n }]));
-    await expect(tryExit(trialServer(other), small)).rejects.toEqual(stops('TRIAL_DIFFERS'));
+    await expect(tryRescue(trialServer(other), small, { verifier })).rejects.toEqual(stops('TRIAL_DIFFERS'));
   });
 });
 

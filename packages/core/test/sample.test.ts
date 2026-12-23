@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { scValToNative, xdr } from '@stellar/stellar-sdk';
 import { computeEntryAuthDigest } from 'smart-account-kit';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { candidateWallets, readSignedExit } from '../src/index.js';
+import { candidateWallets, readSignedRescue } from '../src/index.js';
 import { checkAnswer } from '../src/signature.js';
 import sample from './samples/testnet-rescue.json' with { type: 'json' };
 
@@ -46,9 +46,9 @@ test('our own check accepts it, and refuses it when any one part changes', async
   await expect(checkAnswer(answer, { ...want, challenge: flip(challenge) })).rejects.toThrow('This is not the passkey of this wallet.');
 });
 
-test('the passkey signed exactly this exit: this wallet, this amount, this new address', () => {
-  const { plan } = readSignedExit(sample.signedApproval, {
-    networkPassphrase: sample.network, exitContract: sample.exitContract, to: sample.newWallet,
+test('the passkey signed exactly this rescue: this wallet, this amount, this new address', () => {
+  const { plan } = readSignedRescue(sample.signedApproval, {
+    networkPassphrase: sample.network, rescueContract: sample.rescueContract, to: sample.newWallet,
   });
   expect(plan).toMatchObject({ from: sample.oldWallet, to: sample.newWallet });
   expect(plan.moves.map((m) => String(m.amount))).toEqual([sample.movedStroops]);

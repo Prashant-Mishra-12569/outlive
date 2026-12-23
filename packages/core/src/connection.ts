@@ -6,21 +6,34 @@ import { Stop } from './errors.js';
 /** Any valid address will do for reading: nothing is signed, sent or paid. */
 const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
-/** The first connection that answers. Public connections do fail sometimes. */
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+/** A connection that says nothing for this long counts as broken. */
+async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<never>((_, no) => {
+      timer = setTimeout(() => no(new Error('no answer in time')), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+/** The first connection that answers. A weak line drops a question now and then, so we ask everyone three times. */
 export async function connect(urls: readonly string[]): Promise<rpc.Server> {
-  for (const url of urls) {
-    const server = new rpc.Server(url);
-    try {
-      if ((await server.getHealth()).status === 'healthy') return server;
-    } catch { /* try the next one */ }
+  for (let round = 0; round < 3; round++) {
+    if (round > 0) await pause(700 * round);
+    for (const url of urls) {
+      const server = new rpc.Server(url);
+      try {
+        if ((await inTime(server.getHealth(), 8000)).status === 'healthy') return server;
+      } catch { /* try the next one */ }
+    }
   }
   throw new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
 
-export type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>;
+export type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries' | 'getLatestLedger'>;
 export type Reader = Pick<Line, 'simulateTransaction'>;
 
-/** A connection that says nothing for this long counts as broken. */
 const PATIENCE = 12_000;
 const TRIES = 5;
 
@@ -47,18 +60,14 @@ export function readThrough(connections: readonly (string | Line)[], atOnce = 4)
   const ask = async <T>(question: (server: Line) => Promise<T>): Promise<T> => {
     let last: unknown;
     for (let i = 0; i < TRIES; i++) {
-      if (i > 0) await new Promise((ok) => setTimeout(ok, 250 * i));
+      if (i > 0) await pause(250 * i);
       const line = await free();
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await Promise.race([question(line.server), new Promise<never>((_, no) => {
-          timer = setTimeout(() => no(new Error('no answer in time')), PATIENCE);
-        })]);
+        return await inTime(question(line.server), PATIENCE);
       } catch (e) {
         last = e;
         line.trouble++;
       } finally {
-        clearTimeout(timer);
         line.busy--;
         // Everyone looks again, because the least troubled connection may be another one now.
         waiting.splice(0).forEach((go) => go());
@@ -70,6 +79,7 @@ export function readThrough(connections: readonly (string | Line)[], atOnce = 4)
   return {
     simulateTransaction: (...a) => ask((s) => s.simulateTransaction(...a)),
     getLedgerEntries: (...a) => ask((s) => s.getLedgerEntries(...a)),
+    getLatestLedger: () => ask((s) => s.getLatestLedger()),
   };
 }
 

@@ -1,12 +1,14 @@
 // Builds our contracts and puts them on Stellar testnet, from zero.
 // Run: npm run deploy        Needs: Rust, Stellar CLI 30.1 or newer, internet.
+//      npm run deploy -- rescue    only the rescue contract, from the finished file in deployments/
 //      npm run deploy -- sample    only the sample app, next to the exit contract that is there
 //      npm run deploy -- pool      only the sample pool: Phoenix's own code from mainnet, on testnet
 //
 // 1. build   2. account   3. deploy, and pay to keep the contracts alive
 // 4. one real exit between two throwaway accounts   5. the sample app, with test
 // money in it, and one real exit from it   6. the sample pool
-// 7. every transaction was checked on a second source
+// 7. the rescue contract, one real rescue, and a second copy that is stopped
+// 8. every transaction was checked on a second source
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +33,9 @@ const PHOENIX = {
 };
 /** The share token code that Phoenix's factory uses for new pools. That pool's own share token is older and starts in another way. */
 const PHOENIX_SHARES = '36569aa188be6573d60a3c3e2ebf61d4dfb9790b08d8607af4c09108b73007bd';
-const ACCOUNT = 'outlive-deployer';
+const ACCOUNT = 'outlive-deployer', GUARD = 'outlive-guard';
+/** The finished rescue contract. The tests run this file, and GitHub checks that our source still makes it. */
+const RESCUE = 'deployments/outlive_rescue.wasm';
 const FILE = 'deployments/testnet.json';
 // A new contract on testnet sleeps after 7 days. We pay for 170 days up front.
 const KEEP_LEDGERS = 170 * 17_280;
@@ -73,6 +77,14 @@ async function confirm(what, hash) {
 }
 
 const hashesIn = (log) => [...new Set([...log.matchAll(/(?:\/tx\/|[Tt]ransaction(?: hash)?(?: is)?:? )([0-9a-f]{64})/g)].map((m) => m[1]))];
+
+/** A testnet account whose key the Stellar CLI keeps on this computer. It never holds real money. */
+async function accountOf(name) {
+  if (spawnSync('stellar', ['keys', 'address', name]).status !== 0) stellar('keys', 'generate', name);
+  const address = stellar('keys', 'address', name).out;
+  if (!(await fetch(`${HORIZON}/accounts/${address}`)).ok) await server.fundAddress(address);
+  return address;
+}
 
 /** The same code may already be on testnet. Then there is no upload transaction. */
 async function upload(name, wasmPath) {
@@ -298,18 +310,64 @@ async function samplePool() {
   return { id: made.out, shares, staking, token: sample, asset: `SAMPLE:${issuer.publicKey()}`, aliveUntilLedger: Math.min(...alive), createTx, code: { pool: wasm('pool'), staking: wasm('staking'), shares: wasm('shares') } };
 }
 
+/**
+ * The rescue contract: the same file that the tests run. Then one real rescue
+ * between two throwaway accounts. A second copy is stopped by its guard, to
+ * show that a stopped contract refuses, and that our real one is not touched.
+ */
+async function rescueContract() {
+  const guard = await accountOf(GUARD);
+  const made = await deploy('rescue', RESCUE, '--guard', guard);
+  const [from, to] = [Keypair.random(), Keypair.random()];
+  await Promise.all([from, to].map((k) => server.fundAddress(k.publicKey())));
+  const token = Asset.native().contractId(Networks.TESTNET), amount = 100_0000000n;
+  const balance = async (k) => BigInt((await server.getAccountEntry(k.publicKey())).balance.toString());
+  const plan = async (id, more = {}) => (await clientFor(id, to)).rescue({
+    owner: from.publicKey(), to: to.publicKey(), moves: [{ token, amount }], deadline: BigInt(Math.floor(Date.now() / 1000) + 300), ...more,
+  });
+  /** The number of our own error that the trial gives. */
+  const refusal = async (id, more) => {
+    try { return /Error\(Contract, #(\d+)\)/.exec((await plan(id, more)).simulation?.error ?? '')?.[1] ?? 'it passed'; } catch (e) { return /Error\(Contract, #(\d+)\)/.exec(e.message)?.[1] ?? e.message; }
+  };
+  must(await refusal(made.id, { to: from.publicKey() }) === '4', 'the same wallet twice was not refused with error 4');
+  must(await refusal(made.id, { deadline: BigInt(Math.floor(Date.now() / 1000) + 3600) }) === '3', 'a deadline in an hour was not refused with error 3');
+
+  const before = { from: await balance(from), to: await balance(to) };
+  const tx = await plan(made.id);
+  await tx.signAuthEntries({ address: from.publicKey(), signAuthEntry: contract.basicNodeSigner(from, Networks.TESTNET).signAuthEntry });
+  const sent = await tx.signAndSend();
+  const { hash, feeStroops } = await confirm('one real rescue of 100 XLM', sent.sendTransactionResponse.hash);
+  must(before.from - await balance(from) === amount, 'the old account did not send exactly 100 XLM');
+  must(await balance(to) - before.to === amount - BigInt(feeStroops), 'the new account did not get 100 XLM minus the cost');
+
+  const copy = stellar('contract', 'deploy', '--wasm-hash', made.wasmHash, ...common, '--', '--guard', guard);
+  const [copyTx] = hashesIn(copy.log);
+  await confirm('create a second copy of the rescue contract', copyTx);
+  const stop = stellar('contract', 'invoke', '--id', copy.out, '--source', GUARD, ...CLI_NETWORK, '--send', 'yes', '--', 'stop');
+  const [stopTx] = hashesIn(stop.log);
+  await confirm('the guard stops the second copy', stopTx);
+  must(await refusal(copy.out) === '1', 'the stopped copy did not refuse with error 1');
+  must((await (await clientFor(made.id)).stopped()).result === false, 'the real contract is stopped too');
+  console.log('   ok   the stopped copy refuses a rescue, and the real one still works');
+  return {
+    contract: { ...made, guard },
+    story: {
+      firstRescue: { tx: hash, from: from.publicKey(), to: to.publicKey(), movedStroops: String(amount), signedWith: 'ordinary keys, not a passkey' },
+      stoppedCopy: { id: copy.out, createTx: copyTx, stopTx },
+    },
+  };
+}
+
 const save = (deployment) => {
   mkdirSync('deployments', { recursive: true });
   writeFileSync(FILE, `${JSON.stringify(deployment, null, 2)}\n`);
 };
 
 console.log('1  Building');
-if (process.argv[2] !== 'pool') stellar('contract', 'build');
+if (!['pool', 'rescue'].includes(process.argv[2])) stellar('contract', 'build');
 
 console.log('2  Testnet account');
-if (spawnSync('stellar', ['keys', 'address', ACCOUNT]).status !== 0) stellar('keys', 'generate', ACCOUNT);
-const deployer = stellar('keys', 'address', ACCOUNT).out;
-if (!(await fetch(`${HORIZON}/accounts/${deployer}`)).ok) await server.fundAddress(deployer);
+const deployer = await accountOf(ACCOUNT);
 console.log(`   ${deployer}`);
 
 const release = 'target/wasm32v1-none/release';
@@ -320,6 +378,14 @@ if (process.argv[2] === 'sample') {
   const sample = await sampleApp(known.contracts.exit.id, SAMPLE);
   // An older sample app is replaced, together with its transactions.
   save({ ...known, sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions } });
+  console.log(`4  All ${transactions.length} transactions succeeded. Added to ${FILE}`);
+  process.exit();
+}
+
+if (process.argv[2] === 'rescue') {
+  console.log('3  The rescue contract');
+  const known = JSON.parse(readFileSync(FILE, 'utf8')), { contract: made, story } = await rescueContract();
+  save({ ...known, contracts: { ...known.contracts, rescue: made }, rescue: { ...story, deployedAt: new Date().toISOString(), transactions } });
   console.log(`4  All ${transactions.length} transactions succeeded. Added to ${FILE}`);
   process.exit();
 }
@@ -345,6 +411,10 @@ const second = transactions.splice(0);
 
 console.log('6  The sample pool');
 const pool = await samplePool();
+const third = transactions.splice(0);
+
+console.log('7  The rescue contract');
+const { contract: rescue, story } = await rescueContract();
 
 save({
   network: 'testnet',
@@ -352,10 +422,11 @@ save({
   rpcUrl: RPC,
   deployedAt: new Date().toISOString(),
   deployer,
-  contracts: { exit },
+  contracts: { exit, rescue },
   firstExit: trial,
   transactions: first,
   sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions: second },
-  samplePool: { ...pool, deployedAt: new Date().toISOString(), transactions },
+  samplePool: { ...pool, deployedAt: new Date().toISOString(), transactions: third },
+  rescue: { ...story, deployedAt: new Date().toISOString(), transactions },
 });
-console.log(`7  All ${first.length + second.length + transactions.length} transactions succeeded. Saved ${FILE}`);
+console.log(`8  All ${first.length + second.length + third.length + transactions.length} transactions succeeded. Saved ${FILE}`);

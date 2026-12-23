@@ -51,9 +51,9 @@ async function keepAlive(wallet) {
     Operation.extendFootprintTtl({ extendTo: KEEP_LEDGERS }), new SorobanDataBuilder().setReadOnly([...keys.values()]).build(),
   ));
   longer.sign(payer);
-  const { txHash } = await send(server, longer);
+  const { hash } = await send(server, longer);
   const { entries } = await server.getLedgerEntries(...keys.values());
-  return { keepTx: txHash, aliveUntilLedger: Math.min(...entries.map((e) => e.liveUntilLedgerSeq)) };
+  return { keepTx: hash, aliveUntilLedger: Math.min(...entries.map((e) => e.liveUntilLedgerSeq)) };
 }
 
 const made = await make();

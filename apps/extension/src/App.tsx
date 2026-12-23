@@ -41,7 +41,7 @@ export function App() {
       return (
         <Sheet step={3} title="Your passkey approved it">
           <p className="soft">Nothing has moved yet. Go back to the Outlive page. Your new wallet signs there, and then the tokens move.</p>
-          <p className="soft">The approval works for this one exit, for about 5 minutes.</p>
+          <p className="soft">The approval works for this one rescue, for about 5 minutes.</p>
           {view.gone ? <p className="good">We gave back the permission for {view.site.host}.</p>
             : <p className="warning">Your browser did not take back the permission for {view.site.host}. Open chrome://extensions, choose Outlive, then Details, and remove the site there.</p>}
           <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>

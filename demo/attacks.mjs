@@ -10,7 +10,7 @@ import { must } from './start.mjs';
 // The first means: the wallet ran its own check and refused the passkey. The
 // second: this is not the call that was approved.
 export const WRONG_KEY = { asked: true, says: /failed account authentication/i, plain: 'the wallet checked the passkey and said no' };
-export const OTHER_CALL = { asked: false, says: /Unauthorized function call for address/, plain: 'this is not the exit that was approved' };
+export const OTHER_CALL = { asked: false, says: /Unauthorized function call for address/, plain: 'this is not the rescue that was approved' };
 
 /** A different person with a different passkey for the same site name. */
 export async function strangersPasskey(context, page) {
@@ -33,7 +33,7 @@ export async function strangersPasskey(context, page) {
   };
 }
 
-/** What a good exit may read and write. An attack gets the same, so that this can never be what stops it. */
+/** What a good rescue may read and write. An attack gets the same, so that this can never be what stops it. */
 export const roomOf = (transaction) => new SorobanDataBuilder(transaction.toEnvelope().v1.tx.ext.sorobanData.toXdr('base64'));
 
 const nonceKey = (address, nonce) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
@@ -46,7 +46,7 @@ const nonceKey = (address, nonce) => xdr.LedgerKey.contractData(new xdr.LedgerKe
  * Stellar's trial run would already stop these. To be sure that the network
  * itself refuses too, we skip that advice and send the transaction anyway.
  *
- * The new wallet must approve every exit as well. When it is not the sender,
+ * The new wallet must approve every rescue as well. When it is not the sender,
  * give its key as `newWallet`, so that only the old wallet's approval is wrong.
  */
 export async function attack(server, { name, approval, plan, sender, newWallet, expected, room }) {
@@ -76,7 +76,7 @@ export async function attack(server, { name, approval, plan, sender, newWallet, 
   const advice = await server.simulateTransaction((await build([entry, byNewWallet])).build());
   must(rpc.Api.isSimulationError(advice), `${name}: the trial run did not refuse it`);
 
-  // Give it everything a good exit may read and write, and plenty of fee, so
+  // Give it everything a good rescue may read and write, and plenty of fee, so
   // that only the approval can stop it.
   const guess = await server.simulateTransaction((await build([])).build());
   must(!rpc.Api.isSimulationError(guess), `${name}: could not prepare the attack: ${guess.error}`);

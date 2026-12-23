@@ -62,9 +62,9 @@ async function demo() {
   const { addReader, allowSite, openBrowser, serveFolder } = await import('./browser.mjs');
   const { copyApproval, makeWallet, press, see, seeOrProblem } = await import('./screens.mjs');
   const { OTHER_CALL, WRONG_KEY, attack, roomOf, strangersPasskey } = await import('./attacks.mjs');
-  const { KNOWN_TOKENS, balanceOf, prepareSend, readSignedExit, readWallet, signExit } = await import('@outlive/core');
+  const { KNOWN_TOKENS, balanceOf, prepareSend, readSignedRescue, readWallet, signRescue } = await import('@outlive/core');
   const { contracts } = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, 'utf8'));
-  const networkPassphrase = Networks.TESTNET, exitContract = contracts.exit.id;
+  const networkPassphrase = Networks.TESTNET, rescueContract = contracts.rescue.id;
   const token = KNOWN_TOKENS[networkPassphrase].find((t) => t.code === 'XLM').contract;
   const balance = async (who) => {
     const held = await balanceOf(server, networkPassphrase, token, who);
@@ -168,7 +168,7 @@ async function demo() {
   const tried = () => seeOrProblem(ext, 'We tried it, and nothing moved');
   await tried().catch(() => again(async () => { await press(ext, 'Try again'); await tried(); }, { tries: 3 }));
   await ext.fill('[name=last6]', to.slice(-6));
-  now('Your passkey approves this one exit…');
+  now('Your passkey approves this one rescue…');
   await press(ext, 'Move these tokens');
   await seeOrProblem(ext, 'Your passkey approved it');
   await see(ext, 'We gave back the permission for localhost');
@@ -179,9 +179,9 @@ async function demo() {
   now('Three attacks, sent to Stellar for real…');
   await funded;
   const approval = await copied;
-  const { plan } = readSignedExit(approval, { networkPassphrase, exitContract, to });
+  const { plan } = readSignedRescue(approval, { networkPassphrase, rescueContract, to });
   must(plan.from === old.address && plan.moves.length === 1 && plan.moves[0].amount === full, 'The approval is not for the full amount');
-  const { transaction: good } = await prepareSend(server, approval, { networkPassphrase, exitContract, to });
+  const { transaction: good } = await prepareSend(server, approval, { networkPassphrase, rescueContract, to });
   const strangerPage = await context.newPage();
   await strangerPage.goto(`${ourPage.url}/rescue`);
   const stranger = await strangersPasskey(context, strangerPage);
@@ -190,7 +190,7 @@ async function demo() {
   // things changed, the network could refuse it for the wrong reason.
   const [toThief, toSecondThief] = thieves.map((t) => ({ ...plan, to: t.publicKey() }));
   const lessMoney = { ...plan, moves: [{ token, amount: full / 2n }] };
-  const strangersApproval = await signExit(server, toThief, { ...wallet, ...stranger.key }, stranger.ask);
+  const strangersApproval = await signRescue(server, toThief, { ...wallet, ...stranger.key }, stranger.ask);
   await strangerPage.close();
   // Its key stays in the page and in this memory. It is test money, and nothing saves the key.
   const newKey = Keypair.fromSecret(await web.evaluate(() => sessionStorage.getItem('outlive-test-wallet')));

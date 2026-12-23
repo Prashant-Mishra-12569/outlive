@@ -10,7 +10,8 @@ export { readWallet, walletType, type Wallet, type WalletType } from './wallet.j
 export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';
 export { highestCost, readSigned } from './sending.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
+export { minimumsFromTrial, newWalletAccount, type Move } from './exit.js';
 export {
-  MAX_FLOORS, VALID_LEDGERS, approvedCalls, checkNewWallet, minimumsFromTrial, newWalletAccount, planExit, prepareSend, readSignedExit,
-  send, sendExit, signExit, tryExit, type ExitPlan, type Move,
-} from './exit.js';
+  MAX_MOVES, VALID_LEDGERS, approvedCalls, checkNewWallet, planRescue, prepareSend, readSignedRescue, send, signRescue, stellarTime, tryRescue,
+  type RescuePlan,
+} from './rescue.js';

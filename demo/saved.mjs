@@ -25,11 +25,11 @@ export function claimsInText(text, file) {
 
 /** Every transaction and contract in deployments/testnet.json. All of them must have worked. */
 export function claimsInDeployment(saved, file) {
-  const { contracts, transactions, sampleApp: sample, samplePool: pool, firstExit } = saved;
-  const listed = [...transactions, ...sample.transactions, ...pool.transactions]
+  const { contracts, transactions, sampleApp: sample, samplePool: pool, firstExit, rescue } = saved;
+  const listed = [...transactions, ...sample.transactions, ...pool.transactions, ...rescue.transactions]
     .map((t) => ({ hash: t.hash, what: t.what, from: file, refused: false, ledger: t.ledger, cost: BigInt(t.feeStroops) }));
   const named = [...Object.values(contracts), sample].flatMap((c) => [c.uploadTx, c.createTx])
-    .concat(firstExit.tx, sample.depositTx, sample.exitTx, pool.createTx)
+    .concat(rescue.firstRescue.tx, rescue.stoppedCopy.createTx, rescue.stoppedCopy.stopTx, firstExit.tx, sample.depositTx, sample.exitTx, pool.createTx)
     .filter(Boolean).map((hash) => ({ hash, from: file, refused: false }));
   return {
     claims: [...listed, ...named],
