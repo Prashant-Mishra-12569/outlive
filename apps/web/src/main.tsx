@@ -1,16 +1,17 @@
-import { Suspense, lazy, useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page } from '@outlive/ui';
 import { CODE, EVIDENCE } from './links';
 import { NeedsComputer, isPhone } from './NeedsComputer';
+import { Part, part } from './part';
 
 /** Each page loads only what it needs. The home page starts without the Stellar tools. */
-const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
-const Rescue = lazy(() => import('./Rescue').then((m) => ({ default: m.Rescue })));
-const Try = lazy(() => import('./Try').then((m) => ({ default: m.Try })));
-const GetExtension = lazy(() => import('./GetExtension').then((m) => ({ default: m.GetExtension })));
-const Leave = lazy(() => import('./Leave').then((m) => ({ default: m.Leave })));
-const Check = lazy(() => import('./Check').then((m) => ({ default: m.Check })));
+const Home = part(() => import('./Home').then((m) => m.Home));
+const Rescue = part(() => import('./Rescue').then((m) => m.Rescue));
+const Try = part(() => import('./Try').then((m) => m.Try));
+const GetExtension = part(() => import('./GetExtension').then((m) => m.GetExtension));
+const Leave = part(() => import('./Leave').then((m) => m.Leave));
+const Check = part(() => import('./Check').then((m) => m.Check));
 
 const LINKS = [
   ['Try it', '/try'],
@@ -29,12 +30,12 @@ function RescuePage() {
 }
 
 const path = location.pathname.replace(/\/$/, '');
-const page = path === '/rescue' ? <Page {...top} note="Testnet"><Suspense><RescuePage /></Suspense></Page>
-  : path === '/try' ? <Page {...top} note="Testnet"><Suspense><Try /></Suspense></Page>
-  : path === '/extension' ? <Page {...top}><Suspense><GetExtension /></Suspense></Page>
-  : path === '/phoenix' ? <Page {...top} wide><Suspense><Leave /></Suspense></Page>
-  : path === '/check' ? <Page {...top} wide><Suspense><Check /></Suspense></Page>
-    : <Page {...top} wide><Suspense><Home /></Suspense></Page>;
+const page = path === '/rescue' ? <Page {...top} note="Testnet"><Part><RescuePage /></Part></Page>
+  : path === '/try' ? <Page {...top} note="Testnet"><Part><Try /></Part></Page>
+  : path === '/extension' ? <Page {...top}><Part><GetExtension /></Part></Page>
+  : path === '/phoenix' ? <Page {...top} wide><Part><Leave /></Part></Page>
+  : path === '/check' ? <Page {...top} wide><Part><Check /></Part></Page>
+    : <Page {...top} wide><Part><Home /></Part></Page>;
 if (path === '/rescue') document.title = 'Outlive: rescue a wallet';
 if (path === '/try') document.title = 'Outlive: try a rescue';
 if (path === '/extension') document.title = 'Outlive: get the extension';
