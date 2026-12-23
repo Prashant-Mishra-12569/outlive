@@ -1,17 +1,18 @@
 // Builds our contracts and puts them on Stellar testnet, from zero.
 // Run: npm run deploy        Needs: Rust, Stellar CLI 30.1 or newer, internet.
 //      npm run deploy -- sample    only the sample app, next to the exit contract that is there
+//      npm run deploy -- pool      only the sample pool: Phoenix's own code from mainnet, on testnet
 //
 // 1. build   2. account   3. deploy, and pay to keep the contracts alive
 // 4. publish one guide and read it back   5. one real exit between two throwaway
 // accounts   6. the sample app, with test money in it, and one real exit from it
-// 7. every transaction was checked on a second source
+// 7. the sample pool   8. every transaction was checked on a second source
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  Address, Asset, Contract, Keypair, Networks, contract, nativeToScVal, rpc, xdr,
+  Address, Asset, Contract, Keypair, Networks, Operation, TransactionBuilder, contract, nativeToScVal, rpc, xdr,
 } from '@stellar/stellar-sdk';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
@@ -23,6 +24,13 @@ const MAINNET_RPCS = [
   'https://rpc.lightsail.network',
   'https://soroban-rpc.mainnet.stellar.gateway.fm',
 ];
+/** Phoenix's XLM and USDC pool on mainnet and its staking contract. We copy their public code. */
+const PHOENIX = {
+  pool: 'CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX',
+  staking: 'CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3',
+};
+/** The share token code that Phoenix's factory uses for new pools. That pool's own share token is older and starts in another way. */
+const PHOENIX_SHARES = '36569aa188be6573d60a3c3e2ebf61d4dfb9790b08d8607af4c09108b73007bd';
 const ACCOUNT = 'outlive-deployer';
 const FILE = 'deployments/testnet.json';
 const GUIDE = 'guides/phoenix-xlm-usdc.json';
@@ -30,6 +38,7 @@ const GUIDE = 'guides/phoenix-xlm-usdc.json';
 const KEEP_LEDGERS = 170 * 17_280;
 const CLI_NETWORK = ['--rpc-url', RPC, '--network-passphrase', Networks.TESTNET];
 
+const common = ['--source', ACCOUNT, ...CLI_NETWORK];
 const server = new rpc.Server(RPC);
 const transactions = [];
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -66,37 +75,44 @@ async function confirm(what, hash) {
 
 const hashesIn = (log) => [...new Set([...log.matchAll(/(?:\/tx\/|[Tt]ransaction(?: hash)?(?: is)?:? )([0-9a-f]{64})/g)].map((m) => m[1]))];
 
+/** The same code may already be on testnet. Then there is no upload transaction. */
+async function upload(name, wasmPath) {
+  const up = stellar('contract', 'upload', '--wasm', wasmPath, ...common);
+  must(up.out === sha256(readFileSync(wasmPath)), `${name}: the uploaded code is not the code of this file`);
+  const [uploadTx] = hashesIn(up.log);
+  if (uploadTx) await confirm(`upload ${name} code`, uploadTx);
+  return { hash: up.out, uploadTx: uploadTx ?? null };
+}
+
 async function deploy(name, wasmPath, ...forConstructor) {
   const wasm = readFileSync(wasmPath);
-  const common = ['--source', ACCOUNT, ...CLI_NETWORK];
-  const up = stellar('contract', 'upload', '--wasm', wasmPath, ...common);
-  must(up.out === sha256(wasm), `${name}: the uploaded code is not the code we built`);
-  const made = stellar('contract', 'deploy', '--wasm-hash', up.out, ...common, '--', ...forConstructor);
+  const up = await upload(name, wasmPath);
+  const made = stellar('contract', 'deploy', '--wasm-hash', up.hash, ...common, '--', ...forConstructor);
   must(/^C[A-Z2-7]{55}$/.test(made.out), `${name}: no contract address came back`);
-  // The same code may already be on testnet. Then there is no upload transaction.
-  const [uploadTx] = hashesIn(up.log);
   const [createTx] = hashesIn(made.log);
   must(createTx, `${name}: could not read the transaction from the CLI output`);
-  if (uploadTx) await confirm(`upload ${name} code`, uploadTx);
   await confirm(`create ${name} contract`, createTx);
   const live = Buffer.from(await server.getContractWasmByContractId(made.out));
   must(live.equals(wasm), `${name}: the code on Stellar differs from the code we built`);
+  const aliveUntilLedger = await keepAlive(name, made.out, up.hash);
+  return {
+    id: made.out, wasmHash: up.hash, wasmBytes: wasm.length, aliveUntilLedger, uploadTx: up.uploadTx, createTx,
+  };
+}
 
-  // The address and its code expire separately, so both are extended.
-  for (const [part, target] of [['address', ['--id', made.out]], ['code', ['--wasm-hash', up.out]]]) {
+/** The address and its code expire separately, so both are extended. */
+async function keepAlive(name, id, wasmHash) {
+  for (const [part, target] of [['address', ['--id', id]], ['code', ['--wasm-hash', wasmHash]]]) {
     const longer = stellar('contract', 'extend', ...target, '--ledgers-to-extend', String(KEEP_LEDGERS),
       '--durability', 'persistent', ...common);
     const [extendTx] = hashesIn(longer.log);
     if (extendTx) await confirm(`keep ${name} ${part} alive`, extendTx);
   }
-  const aliveUntilLedger = await firstToExpire(made.out, up.out);
+  const aliveUntilLedger = await firstToExpire(id, wasmHash);
   const { sequence } = await server.getLatestLedger();
   must(aliveUntilLedger - sequence > KEEP_LEDGERS - 17_280, `${name}: it would expire too early`);
   console.log(`   ok   ${name} stays alive until ledger ${aliveUntilLedger}, about ${Math.floor((aliveUntilLedger - sequence) / 17_280)} days`);
-
-  return {
-    id: made.out, wasmHash: up.out, wasmBytes: wasm.length, aliveUntilLedger, uploadTx: uploadTx ?? null, createTx,
-  };
+  return aliveUntilLedger;
 }
 
 /** The contract stops answering when either its address or its code expires. */
@@ -111,15 +127,17 @@ async function firstToExpire(id, wasmHash) {
 
 /** The guide must describe the code that Phoenix runs right now. Read-only. */
 async function checkGuideStillFits({ code, body }) {
-  for (const url of MAINNET_RPCS) {
-    let live;
-    try {
-      live = sha256(await new rpc.Server(url).getContractWasmByContractId(body.contract));
-    } catch { continue; }
-    must(live === code, `${body.app} runs new code (${live}). Rewrite the guide first.`);
-    return;
+  const live = sha256(await mainnetCode(body.contract));
+  must(live === code, `${body.app} runs new code (${live}). Rewrite the guide first.`);
+}
+
+/** Code from mainnet, by the address of a contract or by its fingerprint. Read-only. */
+async function mainnetCode(id) {
+  for (const url of [...MAINNET_RPCS, ...MAINNET_RPCS]) {
+    const mainnet = new rpc.Server(url);
+    try { return Buffer.from(await (id.startsWith('C') ? mainnet.getContractWasmByContractId(id) : mainnet.getContractWasmByHash(id, 'hex'))); } catch { /* try the next one */ }
   }
-  throw new Error('No mainnet connection answered, so the guide could not be checked.');
+  throw new Error('No mainnet connection answered.');
 }
 
 const clientFor = (contractId, keypair) => contract.Client.from({
@@ -226,13 +244,74 @@ async function sampleApp(exitId, wasmPath) {
   return { ...app, token, saver: stays.saver.publicKey(), savedStroops: String(amount), depositTx: stays.hash, exitTx: hash };
 }
 
+/** One operation, signed by an ordinary key. */
+async function sendAs(key, what, operation) {
+  const built = new TransactionBuilder(await server.getAccount(key.publicKey()), { fee: '1000', networkPassphrase: Networks.TESTNET })
+    .addOperation(operation).setTimeout(120).build();
+  const tx = operation.body.type === 'changeTrust' ? built : await server.prepareTransaction(built);
+  tx.sign(key);
+  const sent = await server.sendTransaction(tx);
+  await server.pollTransaction(sent.hash, { attempts: 30 });
+  return confirm(what, sent.hash);
+}
+
+/**
+ * The sample pool runs Phoenix's own code, copied byte for byte from mainnet. It
+ * holds test XLM and a token that we made up. So the whole way out of Phoenix can
+ * be used with real transactions and without real money. Nobody keeps the key of
+ * the account that filled the pool, so its part stays inside.
+ */
+async function samplePool() {
+  mkdirSync('target/phoenix', { recursive: true });
+  const code = {};
+  for (const [name, id] of Object.entries({ ...PHOENIX, shares: PHOENIX_SHARES })) {
+    const file = `target/phoenix/${name}.wasm`;
+    writeFileSync(file, await mainnetCode(id));
+    code[name] = await upload(`Phoenix ${name}`, file);
+  }
+  const [issuer, filler] = [Keypair.random(), Keypair.random()];
+  await Promise.all([issuer, filler].map((k) => server.fundAddress(k.publicKey())));
+  const asset = new Asset('SAMPLE', issuer.publicKey());
+  await sendAs(issuer, 'create the SAMPLE token', Operation.createStellarAssetContract({ asset }));
+  await sendAs(filler, 'the first account accepts SAMPLE', Operation.changeTrust({ asset }));
+  const [sample, native] = [asset, Asset.native()].map((a) => a.contractId(Networks.TESTNET));
+  await sendAs(issuer, 'make 900 SAMPLE', new Contract(sample).call('mint', Address.fromString(filler.publicKey()).toScVal(), nativeToScVal(900_0000000n, { type: 'i128' })));
+
+  const { config } = (await (await contract.Client.from({ contractId: PHOENIX.staking, rpcUrl: MAINNET_RPCS[0], networkPassphrase: Networks.PUBLIC })).query_config()).result;
+  const [token_a, token_b] = [native, sample].sort((a, b) => Buffer.compare(Address.fromString(a).toBuffer(), Address.fromString(b).toBuffer()));
+  const made = stellar('contract', 'deploy', '--wasm-hash', code.pool.hash, ...common, '--',
+    '--stake_wasm_hash', code.staking.hash, '--token_wasm_hash', code.shares.hash,
+    '--lp_init_info', JSON.stringify({
+      admin: filler.publicKey(), fee_recipient: filler.publicKey(), swap_fee_bps: 50, default_slippage_bps: 10000,
+      max_allowed_slippage_bps: 10000, max_allowed_spread_bps: 10000, max_referral_bps: 5000,
+      stake_init_info: { manager: filler.publicKey(), max_complexity: config.max_complexity, min_bond: String(config.min_bond), min_reward: String(config.min_reward) },
+      token_init_info: { token_a, token_b },
+    }),
+    '--factory_addr', filler.publicKey(), '--share_token_name', 'SAMPLE POOL', '--share_token_symbol', 'POOL', '--default_slippage_bps', '10000', '--max_allowed_fee_bps', '10000');
+  const [createTx] = hashesIn(made.log);
+  await confirm('create the sample pool', createTx);
+  const pool = await clientFor(made.out, filler);
+  const [shares, staking] = [(await pool.query_share_token_address()).result, (await pool.query_stake_contract_address()).result];
+  const alive = [await keepAlive('sample pool', made.out, code.pool.hash), await keepAlive('sample staking', staking, code.staking.hash), await keepAlive('sample shares', shares, code.shares.hash)];
+  const token = stellar('contract', 'extend', '--id', sample, '--ledgers-to-extend', String(KEEP_LEDGERS), '--durability', 'persistent', ...common);
+  await confirm('keep the SAMPLE token alive', hashesIn(token.log)[0]);
+
+  const [desired_a, desired_b] = [token_a, token_b].map((t) => (t === native ? 9_000_0000000n : 900_0000000n));
+  const filled = await (await pool.provide_liquidity({
+    sender: filler.publicKey(), desired_a, min_a: undefined, desired_b, min_b: undefined, custom_slippage_bps: undefined, deadline: undefined, auto_stake: false,
+  })).signAndSend();
+  await confirm('put 9,000 XLM and 900 SAMPLE into the pool', filled.sendTransactionResponse.hash);
+  const wasm = (name) => ({ copiedFrom: PHOENIX[name] ?? 'the code for new pools in Phoenix’s factory', wasmHash: code[name].hash });
+  return { id: made.out, shares, staking, token: sample, asset: `SAMPLE:${issuer.publicKey()}`, aliveUntilLedger: Math.min(...alive), createTx, code: { pool: wasm('pool'), staking: wasm('staking'), shares: wasm('shares') } };
+}
+
 const save = (deployment) => {
   mkdirSync('deployments', { recursive: true });
   writeFileSync(FILE, `${JSON.stringify(deployment, null, 2)}\n`);
 };
 
 console.log('1  Building');
-stellar('contract', 'build');
+if (process.argv[2] !== 'pool') stellar('contract', 'build');
 
 console.log('2  Testnet account');
 if (spawnSync('stellar', ['keys', 'address', ACCOUNT]).status !== 0) stellar('keys', 'generate', ACCOUNT);
@@ -248,6 +327,14 @@ if (process.argv[2] === 'sample') {
   const sample = await sampleApp(known.contracts.exit.id, SAMPLE);
   // An older sample app is replaced, together with its transactions.
   save({ ...known, sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions } });
+  console.log(`4  All ${transactions.length} transactions succeeded. Added to ${FILE}`);
+  process.exit();
+}
+
+if (process.argv[2] === 'pool') {
+  console.log('3  The sample pool');
+  const known = JSON.parse(readFileSync(FILE, 'utf8')), pool = await samplePool();
+  save({ ...known, samplePool: { ...pool, deployedAt: new Date().toISOString(), transactions } });
   console.log(`4  All ${transactions.length} transactions succeeded. Added to ${FILE}`);
   process.exit();
 }
@@ -275,6 +362,10 @@ const trial = await tryExit(exit.id);
 console.log('6  The sample app');
 const first = transactions.splice(0);
 const sample = await sampleApp(exit.id, SAMPLE);
+const second = transactions.splice(0);
+
+console.log('7  The sample pool');
+const pool = await samplePool();
 
 save({
   network: 'testnet',
@@ -286,6 +377,7 @@ save({
   guide: { file: GUIDE, author: deployer, code: guide.code, version: 1, bytes: body.length, tx: guideTx },
   firstExit: trial,
   transactions: first,
-  sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions },
+  sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions: second },
+  samplePool: { ...pool, deployedAt: new Date().toISOString(), transactions },
 });
-console.log(`7  All ${first.length + transactions.length} transactions succeeded. Saved ${FILE}`);
+console.log(`8  All ${first.length + second.length + transactions.length} transactions succeeded. Saved ${FILE}`);

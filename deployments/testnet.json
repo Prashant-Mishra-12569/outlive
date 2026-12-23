@@ -144,5 +144,103 @@
         "feeStroops": 11337
       }
     ]
+  },
+  "samplePool": {
+    "id": "CCRRK6UWVLS2BEXAFJFHXHFMHS245SRIJ6ZREBIZBKB53ITKALFBRC7Z",
+    "shares": "CAJ4XJPTD2YJQZZ4RK7L6XYUGGISDKXZR5NX4RGSD3MXXJEOG4Y5O7C5",
+    "staking": "CDXBOIZ7PF3FH2Z62QWY56RTVYUVQI6ZYXAWEHOZDCQ6EGY756JNHZPS",
+    "token": "CAN7U5WRLB2V344ADFPF5Q3YWKHBXMT7PSHAWUWHZJJ5HGDFE4DCWGS5",
+    "asset": "SAMPLE:GB6BYPUSSHHTIMORTCS5FHPC2IW7HRYDCPTMVTI2YI4EIX7MX4JNG2UU",
+    "aliveUntilLedger": 9335826,
+    "createTx": "b517177d627a6129c52c3b96937cc0f30111285e592ed791af661f10ebad46db",
+    "code": {
+      "pool": {
+        "copiedFrom": "CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX",
+        "wasmHash": "167ab414a226427de34c19947ef9c5cf38c6c0ed91ecf9392f7cef3278ff506c"
+      },
+      "staking": {
+        "copiedFrom": "CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3",
+        "wasmHash": "57ba0367fd7f5edd8e01a3a1c432a441d49440fdb229fb3dd835528dfc7a41fd"
+      },
+      "shares": {
+        "copiedFrom": "the code for new pools in Phoenix’s factory",
+        "wasmHash": "36569aa188be6573d60a3c3e2ebf61d4dfb9790b08d8607af4c09108b73007bd"
+      }
+    },
+    "deployedAt": "2026-12-23T08:34:06.809Z",
+    "transactions": [
+      {
+        "what": "create the SAMPLE token",
+        "hash": "8a7cc1e4582e89f612fda96d1a1c5422dfe5db56643773887f3ff51214b9eecb",
+        "ledger": 6398220,
+        "feeStroops": 66561
+      },
+      {
+        "what": "the first account accepts SAMPLE",
+        "hash": "6fb5881f9117463bc1bb61156bca81275a16fc533d648d25af5e947f15fdb684",
+        "ledger": 6398221,
+        "feeStroops": 100
+      },
+      {
+        "what": "make 900 SAMPLE",
+        "hash": "99d312dce9176e7af252599ed971f04c873f59ce839fdbe3f43c3f5f03c6696e",
+        "ledger": 6398222,
+        "feeStroops": 4640
+      },
+      {
+        "what": "create the sample pool",
+        "hash": "b517177d627a6129c52c3b96937cc0f30111285e592ed791af661f10ebad46db",
+        "ledger": 6398224,
+        "feeStroops": 21552174
+      },
+      {
+        "what": "keep sample pool address alive",
+        "hash": "eb3ffc38c659666936ba43b6b8d1db75bcfb9bc8483a337fdbe40c4252920a3a",
+        "ledger": 6398226,
+        "feeStroops": 311628
+      },
+      {
+        "what": "keep sample pool code alive",
+        "hash": "92ad685caaa066b08486961cd8cb48b14acb46c06f11c681a756cb04aba665e8",
+        "ledger": 6398227,
+        "feeStroops": 651684338
+      },
+      {
+        "what": "keep sample staking address alive",
+        "hash": "b0da1c5aeca546ab2f3abe3b457d7a9d42981dbb2a3ab99d7222b363d0673b1a",
+        "ledger": 6398229,
+        "feeStroops": 371079
+      },
+      {
+        "what": "keep sample staking code alive",
+        "hash": "c498f7c9b6cfb203cef5433224506645e984674b6645c2e83d05687c4a1cdd0f",
+        "ledger": 6398231,
+        "feeStroops": 477065051
+      },
+      {
+        "what": "keep sample shares address alive",
+        "hash": "2717411a641820a5ced94208f8a810c912f3389986e1641d45ed1ec2e692a704",
+        "ledger": 6398233,
+        "feeStroops": 858569
+      },
+      {
+        "what": "keep sample shares code alive",
+        "hash": "3d5c63da23543235b2526cbd75a07c956210a13b57845dacbb7d36c407951e65",
+        "ledger": 6398234,
+        "feeStroops": 140244915
+      },
+      {
+        "what": "keep the SAMPLE token alive",
+        "hash": "bfa57f688c3618b0965cace41a657519e0835aa889cd4de4a7b6ec7bd153321b",
+        "ledger": 6398236,
+        "feeStroops": 1453071
+      },
+      {
+        "what": "put 9,000 XLM and 900 SAMPLE into the pool",
+        "hash": "a2673bcc65385edc9ecc4d8c347f846f500cf27a901b7c82d1fba8ea94f7eb38",
+        "ledger": 6398237,
+        "feeStroops": 433669
+      }
+    ]
   }
 }
