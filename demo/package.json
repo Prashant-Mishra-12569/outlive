@@ -8,7 +8,8 @@
     "build:site": "node build-site.mjs",
     "gate-2": "playwright install chromium && node build-site.mjs && node gate-2.mjs",
     "pages": "playwright install chromium && node pages.mjs",
-    "rescue": "playwright install chromium && node build-site.mjs && node rescue.mjs"
+    "rescue": "playwright install chromium && node build-site.mjs && node rescue.mjs",
+    "sample-wallet": "playwright install chromium && node build-site.mjs && node sample-wallet.mjs"
   },
   "devDependencies": {
     "@outlive/core": "0.1.0",
