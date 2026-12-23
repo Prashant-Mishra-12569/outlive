@@ -1,0 +1,113 @@
+# Security
+
+An extension that can use the passkey of another site is powerful. This page says
+what Outlive does with that power, what stops misuse, and what is not done yet.
+Every point links to the code or the test that shows it.
+
+**Not audited.** The rescue of a passkey wallet works on Stellar testnet only. The page for
+leaving Phoenix works with real money, but uses no contract of ours: your own wallet calls
+Phoenix’s contract.
+
+## What we protect
+
+- **The tokens in the old wallet.** The ones you choose go to the one new wallet that you
+  approve, in the full amount, or nothing moves.
+- **Your passkey.** The browser and your device keep it. We only get an answer to one question.
+- **Your access to other sites.** The extension may use a site only after Chrome
+  asks you.
+
+## The rules of the extension
+
+| Rule | Where to check |
+|---|---|
+| It starts with no permission for any site. It asks for one exact address when you type it | [manifest test](apps/extension/test/manifest.test.ts), [address test](apps/extension/test/site.test.ts) |
+| It gives the permission back after the approval, when you type another address, when you close the rescue tab, load it again or go to another page in it, and when Chrome starts. If the browser does not take it back, the screen says so | [tests](apps/extension/test/requests.test.ts), [App.tsx](apps/extension/src/App.tsx), [background.ts](apps/extension/entrypoints/background.ts), [picture from a real rescue](docs/images/real-rescue-permission.png) |
+| It warns when the site still answers. You must type the site's name to go on | [test of the check](apps/extension/test/site.test.ts), [script through the screens](demo/rescue.mjs) |
+| A page may send it one thing: the address of the new wallet. A message with anything more is refused | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
+| Only our website, and the same page on your own computer (`localhost:4180`), may send it a message. All others are refused | [manifest test](apps/extension/test/manifest.test.ts), [origin test](apps/extension/test/requests.test.ts) |
+| It makes the text for the passkey itself. The first time it is random and only finds your wallet. The second time it is the exit on your screen | [App.tsx](apps/extension/src/App.tsx), [exit.ts](packages/core/src/exit.ts) |
+| It tries the exit before it asks for the approval. If the trial fails, it stops | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [exit test](packages/core/test/exit.test.ts) |
+| You type the last 6 characters of your new wallet. They stay hidden until you typed them. Then you see the full address | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [script](demo/rescue.mjs) |
+| It sends no transaction. It gives the approval once, only to the tab that asked | [test](apps/extension/test/requests.test.ts) |
+| It keeps a rescue only in the memory of the browser. Web pages cannot read it | [store.ts](apps/extension/src/store.ts) |
+
+We have no server. The extension talks to the site you typed, to see if it answers, and
+to one public Stellar testnet connection ([its address](deployments/testnet.json)).
+All its code and fonts are inside the package.
+
+## What an approval can do
+
+The passkey signs one exact exit: this old wallet, these amounts, this new wallet
+([test](packages/core/test/sample.test.ts)). The approval stops working after about
+5 minutes ([exit.ts](packages/core/src/exit.ts), and `deadline_is_inclusive_then_closed` in the
+[contract tests](contracts/exit/src/test.rs)). It also needs the new wallet to sign
+([contract test](contracts/exit/src/test.rs), `both_sides_must_sign`). So whoever steals
+an approval cannot send the tokens anywhere else.
+
+## What could someone try?
+
+| Attack | What stops it | Proof |
+|---|---|---|
+| Use somebody else's passkey | The old wallet checks the passkey and refuses | [refused on testnet](EVIDENCE.md#three-attacks-refused) |
+| Change the amount or the new address after the approval | It is no longer what the passkey signed | [refused on testnet](EVIDENCE.md#three-attacks-refused) |
+| A page sends the extension something to sign | Only an address is accepted | [test](apps/extension/test/requests.test.ts) |
+| A page sends its own address as your new wallet | You compare the last 6 characters with your real wallet, and then the full address. This depends on you | [MoveStep.tsx](apps/extension/src/MoveStep.tsx) |
+| Somebody gives our page a changed approval | The page builds the exit again and refuses any difference | [test](packages/core/test/exit.test.ts) |
+| The new wallet's app changes the transaction before it signs (Freighter) | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
+| A bad connection asks for a huge network cost | We stop above 5 XLM | [test](packages/core/test/sending.test.ts) |
+| Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
+| Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
+| The old wallet runs code we do not know | We stop and do not guess | [wallet.ts](packages/core/src/wallet.ts), [script](demo/rescue.mjs) |
+| The old wallet has more signers, limits or special rules | We stop | [test](packages/core/test/exit.test.ts) |
+| A bad connection asks for approval of something else | We sign only the exit that we built ourselves. If the trial wants more, we stop | [test](packages/core/test/exit.test.ts) |
+| A token lies about its name to get into your new wallet | The name must give the same address | [test](packages/core/test/tokens.test.ts) |
+| An app says "paid" and pays nothing, or a little less | The contract compares the balances and undoes everything | [tests](contracts/exit/src/test.rs), `a_lying_app_cannot_fake_a_payout`, `one_stroop_short_moves_nothing` |
+| One step fails halfway | Everything is undone | [test](contracts/exit/src/test.rs), `a_required_failure_undoes_the_steps_before_it` |
+| A stranger starts an exit for you | Both wallets must approve | [tests](contracts/exit/src/test.rs), `a_stranger_cannot_exit_for_you`, `both_sides_must_sign` |
+| Somebody writes a guide in our name | Only the author can write or take back a guide | [test](contracts/registry/src/test.rs), `nobody_can_write_or_withdraw_for_someone_else` |
+
+## The contracts
+
+The [exit contract](contracts/exit/src/lib.rs) stores nothing, has no owner and has no
+function to change its code. It is not made to hold money. The
+[guides contract](contracts/registry/src/lib.rs) has no owner either.
+
+The exit contract refuses 10 functions that a rescue never needs, such as `approve`,
+`upgrade` and `add_signer` ([test](contracts/exit/src/test.rs),
+`every_blocked_function_is_refused`). This list is a safety net. It does not know every
+dangerous function. The real protection is the trial, the clear screen, and the least
+amount that must arrive.
+
+## What is not done, and what we cannot stop
+
+- **No audit.** We broke the contracts on purpose in 69 small ways and the tests noticed
+  all of them ([result](docs/mutation-test.md)). That does not replace an audit.
+- **The rescue is on testnet only.** The [exit contract](deployments/testnet.json) is not on mainnet.
+- **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
+  exits that we link to are on testnet, out of a pool with the same code as Phoenix’s.
+- **Only wallets made with Smart Account Kit**, with one passkey that may approve
+  everything. For passkey-kit wallets we find the address but cannot move the tokens.
+- **We may not see every token.** We check a [known list](packages/core/src/tokens.ts), and you can add more.
+- **The last 6 characters are a check against mistakes.** With a lot of computing, someone
+  could make another address with the same end. Compare the full address too.
+- **A test wallet is weaker.** Its key stays in the browser tab
+  ([new-wallet.ts](apps/web/src/new-wallet.ts)), and you read its address on our own page. If somebody
+  changed that page, the last 6 characters would not help.
+- **Another program on your computer could use `localhost:4180`.** It could ask the extension to open a
+  rescue, but it cannot approve anything. Close a rescue tab that you did not open.
+- **A bad Stellar connection can lie to your eyes.** It can show wrong balances. It cannot
+  change what the passkey signs. The page shows the highest cost before the new wallet signs. You can check a result on another Stellar website.
+- **Somebody could put a strange contract at an address that belongs to a passkey-kit wallet.** The public
+  toolkits share their naming keys. We would then show the wrong wallet, but its signer does not
+  match, so nothing could move.
+- **A changed computer or browser.** If somebody controls it, we cannot protect you.
+
+## Report a problem
+
+Open the [Security tab](https://github.com/Prashant-Mishra-12569/outlive/security) of the repository.
+If you see "Report a vulnerability", use it, because only we can read it. If you do not
+see it, open an [issue](https://github.com/Prashant-Mishra-12569/outlive/issues) that says that you
+found a problem and in which part, but not how to misuse it. We then ask you for a
+private way to talk.
+
+Never send a secret key or a recovery phrase. We never ask for one.
