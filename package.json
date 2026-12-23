@@ -9,20 +9,26 @@
   },
   "workspaces": [
     "packages/*",
+    "apps/*",
     "demo",
     "tests/finder"
   ],
   "scripts": {
-    "build": "npm run build -w @outlive/core",
-    "test": "npm run build && npm test --workspaces --if-present",
+    "build": "npm run build -w @outlive/core && npm run build -w @outlive/extension && npm run build -w @outlive/web",
+    "test": "npm run build -w @outlive/core && npm test --workspaces --if-present",
     "gate-1": "node gate-1/serve.mjs",
-    "gate-2": "npm run build && npm run gate-2 -w @outlive/demo",
-    "deploy": "node scripts/deploy.mjs"
+    "gate-2": "npm run build -w @outlive/core && npm run gate-2 -w @outlive/demo",
+    "deploy": "node scripts/deploy.mjs",
+    "web": "npm run build -w @outlive/core && npm start -w @outlive/web",
+    "build:for-tests": "npm run build -w @outlive/core && npm run build:for-tests -w @outlive/extension && npm run build -w @outlive/web",
+    "test:rescue": "npm run build:for-tests && npm run rescue -w @outlive/demo"
   },
   "devDependencies": {
     "@stellar/stellar-sdk": "17.5.0"
   },
   "overrides": {
-    "axios": "1.23.0"
+    "axios": "1.23.0",
+    "domutils": "4.1.2",
+    "semver@^7.0.0": "7.8.6"
   }
 }
