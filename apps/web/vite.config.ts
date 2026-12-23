@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: { dedupe: ['react', 'react-dom'] },
   plugins: [react()],
   define: { global: 'globalThis' },
+  worker: { format: 'es' },
   build: { chunkSizeWarningLimit: 2000 },
   preview: { host: 'localhost', port: 4180, strictPort: true },
 });

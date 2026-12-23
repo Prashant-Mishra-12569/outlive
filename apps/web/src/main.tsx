@@ -1,16 +1,31 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page } from '@outlive/ui';
+import { CODE, EVIDENCE } from './links';
+import { NeedsComputer, isPhone } from './NeedsComputer';
 
-/** Each page loads only what it needs. The style page does not load the Stellar tools. */
+/** Each page loads only what it needs. The home page starts without the Stellar tools. */
+const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const Rescue = lazy(() => import('./Rescue').then((m) => ({ default: m.Rescue })));
 const Styleguide = lazy(() => import('./Styleguide').then((m) => ({ default: m.Styleguide })));
 
-const style = location.pathname.replace(/\/$/, '') === '/styleguide';
-if (style) document.title = 'Outlive: style page';
+const LINKS = [
+  ['How it works', '/#how'],
+  ['Rescue a wallet', '/rescue'],
+  ['Evidence', EVIDENCE],
+  ['GitHub', CODE],
+] as const;
 
-createRoot(document.getElementById('root')!).render(
-  <Page wide={style} {...(style && { note: 'Style page' })}>
-    <Suspense>{style ? <Styleguide /> : <Rescue />}</Suspense>
-  </Page>,
-);
+function RescuePage() {
+  const [phone, setPhone] = useState(isPhone);
+  return phone ? <NeedsComputer onGoOn={() => setPhone(false)} /> : <Rescue />;
+}
+
+const path = location.pathname.replace(/\/$/, '');
+const page = path === '/rescue' ? <Page note="Testnet"><Suspense><RescuePage /></Suspense></Page>
+  : path === '/styleguide' ? <Page wide note="Style page"><Suspense><Styleguide /></Suspense></Page>
+    : <Page wide links={LINKS}><Suspense><Home /></Suspense></Page>;
+if (path === '/rescue') document.title = 'Outlive: rescue a wallet';
+if (path === '/styleguide') document.title = 'Outlive: style page';
+
+createRoot(document.getElementById('root')!).render(page);

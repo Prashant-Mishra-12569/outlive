@@ -1,0 +1,12 @@
+.lead { font-size: clamp(18px, 1.5vw, 21px); line-height: 1.45; max-width: 30em; text-wrap: pretty; }
+.right { color: var(--exit-press); font-weight: 600; }
+.wrong { color: var(--bad); font-weight: 600; }
+
+.ask { display: grid; gap: 12px; }
+.ask p { font-size: 15px; min-height: 1.5em; }
+@media (min-width: 560px) {
+  .ask { grid-template-columns: 1fr auto; position: relative; }
+  .ask input { grid-area: 1 / 1 / 2 / -1; min-height: 70px; padding-right: 220px; border-radius: 20px; text-overflow: ellipsis; }
+  .ask button { grid-area: 1 / 2; width: auto; min-width: 190px; align-self: center; margin: 0 9px 3px 0; min-height: 50px; }
+  .ask p { grid-column: 1 / -1; }
+}

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import {
   CountUp, FullAddress, NETWORK, Pill, Problem, Reading, Track, Working, type Step,
 } from '@outlive/ui';
+import { AddressBox } from './AddressBox';
 import { Opening } from './scene/Opening';
 import alone from './scene/alone-small.webp';
 import outside from './scene/outside-small.webp';
@@ -13,7 +14,7 @@ export function Styleguide() {
     <>
       <Opening>
         <p className="lead soft">Outlive gets your money out of Stellar wallets and apps whose websites are gone.</p>
-        <AddressBox button="See what is stuck" />
+        <AddressBox button="See what is stuck" onAsk={() => 'This has the form of a Stellar address. The home page looks inside it.'} />
         <p className="soft">This is the style page. It shows every part of the site. Amounts marked “sample” are not real.</p>
       </Opening>
 
@@ -93,22 +94,6 @@ export function Styleguide() {
 
 function Part({ title, about, children }: { title: string; about: string; children: ReactNode }) {
   return <section className="part"><header><h2>{title}</h2><p className="soft">{about}</p></header><div>{children}</div></section>;
-}
-
-const FORM = /^[GC][A-Z2-7]{55}$/;
-function AddressBox({ button }: { button: string }) {
-  const [text, setText] = useState(''), [said, setSaid] = useState<{ right: boolean; text: string }>();
-  return (
-    <form className="ask" noValidate onSubmit={(e) => {
-      e.preventDefault();
-      const right = FORM.test(text.trim());
-      setSaid({ right, text: right ? 'This has the form of a Stellar address. The home page will look inside it.' : 'A Stellar address starts with G or C and has 56 letters and numbers. Copy it again.' });
-    }}>
-      <input aria-label="Stellar address" aria-describedby="said" aria-invalid={said && !said.right ? true : undefined} placeholder="Paste a Stellar address" value={text} autoComplete="off" spellCheck={false} onChange={(e) => { setText(e.target.value); setSaid(undefined); }} />
-      <button className="main">{button}</button>
-      <p id="said" role="status" className={said ? (said.right ? 'right' : 'wrong') : 'soft'}>{said?.text ?? 'Free to look. No sign-in, no wallet needed.'}</p>
-    </form>
-  );
 }
 
 const COLOURS = [

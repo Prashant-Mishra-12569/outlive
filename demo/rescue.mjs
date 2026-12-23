@@ -73,7 +73,7 @@ const preparing = Promise.all([makeSampleToken(), server.fundAddress(payer.publi
 preparing.catch(() => {});
 
 const oldSite = await serveFolder(`${here}dist/wallet-site`, 4173);
-const ourPage = await serveFolder(`${here}../apps/web/dist`, 4180);
+const ourPage = await serveFolder(`${here}../apps/web/dist`, 4180, { onePage: true });
 const browser = await openBrowser(`${here}../apps/extension/dist/chrome-mv3-for-tests`);
 let oldSiteIsUp = true;
 const errors = [];
@@ -95,7 +95,7 @@ try {
 
   // Our page: the new wallet.
   const web = await browser.context.newPage();
-  await web.goto(ourPage.url);
+  await web.goto(`${ourPage.url}/rescue`);
   await see(web, 'Where should your tokens go?');
   await look(web, 'page-new-wallet');
   await press(web, 'Make a test wallet for me');

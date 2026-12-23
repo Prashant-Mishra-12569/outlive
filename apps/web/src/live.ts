@@ -1,0 +1,39 @@
+import type { Holding, Trial, WalletType } from '@outlive/core';
+
+export type { Holding, Trial };
+export interface Part { code: string; amount: bigint }
+export interface Inside { type: WalletType; tokens: Holding[] }
+/** A network that is missing here did not answer. That is not the same as "nothing there". */
+export interface Looked { real?: Inside & { deposits: Part[][] }; test?: Inside }
+export interface FoundToken { net: 'real' | 'test'; token: Holding }
+
+export type Ask = { what: 'phoenix' } | { what: 'inside'; address: string } | { what: 'token'; address: string; token: string };
+export type News = { pools: Part[][]; dollars: bigint } | { pool: number; trial: Trial };
+export type Reply = ({ is: 'news' } & News) | { is: 'done'; value: unknown } | { is: 'failed'; message: string; detail?: string };
+
+export class ReadFailed extends Error { constructor(message: string, readonly detail?: string) { super(message); } }
+
+let reader: Worker | undefined, last = 0;
+/** Asks the thread that reads from Stellar. It starts with the first question. */
+function ask<T>(question: Ask, onNews?: (news: News) => void): Promise<T> {
+  reader ??= new Worker(new URL('./read.worker.ts', import.meta.url), { type: 'module' });
+  const worker = reader, id = ++last;
+  return new Promise<T>((ok, fail) => {
+    const stop = () => { worker.removeEventListener('message', hear); worker.removeEventListener('error', broken); };
+    const broken = () => { stop(); reader = undefined; fail(new ReadFailed('The part of the page that reads from Stellar did not start.')); };
+    const hear = ({ data }: MessageEvent<{ id: number; reply: Reply }>) => {
+      if (data.id !== id) return;
+      const { reply } = data;
+      if (reply.is === 'news') { onNews?.(reply); return; }
+      stop();
+      if (reply.is === 'done') ok(reply.value as T); else fail(new ReadFailed(reply.message, reply.detail));
+    };
+    worker.addEventListener('message', hear);
+    worker.addEventListener('error', broken);
+    worker.postMessage({ id, ask: question });
+  });
+}
+
+export const askPhoenix = (onNews: (news: News) => void) => ask<void>({ what: 'phoenix' }, onNews);
+export const lookInside = (address: string) => ask<Looked | 'mistake'>({ what: 'inside', address });
+export const lookForToken = (address: string, token: string) => ask<FoundToken[]>({ what: 'token', address, token });

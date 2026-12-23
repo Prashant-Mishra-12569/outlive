@@ -55,7 +55,7 @@ function Start() {
   return (
     <Sheet step={1} title="Start with your new wallet">
       <p className="soft">Your tokens need a place to go. Open the Outlive page and connect your new wallet there. That page then opens this screen again.</p>
-      <a className="button main" href="http://localhost:4180/">Open the Outlive page</a>
+      <a className="button main" href="http://localhost:4180/rescue">Open the Outlive page</a>
       <p className="soft">Page does not open? Run <code>npm run web</code> in the Outlive folder to open it on your own computer.</p>
     </Sheet>
   );
