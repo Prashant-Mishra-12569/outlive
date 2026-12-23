@@ -70,7 +70,7 @@ in vec2 vPoint; uniform sampler2D uLight; uniform vec2 uSize; uniform float uNoi
 void main() {
   // The floor is the page itself: we draw only its shadow, so there is never an edge.
   vec2 at = (vPoint - ${vec(FLOOR.slice(0, 2))}) / ${vec(FLOOR.slice(2))};
-  vec2 saved = texture(uLight, vec2(at.x, (at.y * ${LIGHT.floor}. ) / float(textureSize(uLight, 0).y))).rg;
+  vec2 saved = textureLod(uLight, vec2(at.x, (at.y * ${LIGHT.floor}. ) / float(textureSize(uLight, 0).y)), 0.).rg;
   vec2 ball = hidden(vec3(vPoint.x, 0., vPoint.y), vec3(0., 1., 0.));
   float light = SKY * saved.x * (1. - ball.x) + DAY * SUN.y * saved.y * (1. - ball.y);
   float open = SKY + DAY * SUN.y;
@@ -97,7 +97,7 @@ const BALL_F = SHARED + `
 in vec3 vPoint; uniform sampler2D uLight; uniform mat3 uTurn; uniform mat4 uCamera; out vec4 colour;
 vec2 saved(vec2 p) {
   vec2 at = clamp((p - ${vec(FLOOR.slice(0, 2))}) / ${vec(FLOOR.slice(2))}, 0.002, 0.996);
-  return texture(uLight, vec2(at.x, at.y * ${LIGHT.floor}. / float(textureSize(uLight, 0).y))).rg;
+  return textureLod(uLight, vec2(at.x, at.y * ${LIGHT.floor}. / float(textureSize(uLight, 0).y)), 0.).rg;
 }
 // What the shiny skin of the ball sees in one direction: the room, the floor or an arch.
 vec3 mirror(vec3 p, vec3 d) {
