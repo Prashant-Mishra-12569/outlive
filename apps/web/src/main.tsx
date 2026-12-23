@@ -11,7 +11,6 @@ const Try = lazy(() => import('./Try').then((m) => ({ default: m.Try })));
 const GetExtension = lazy(() => import('./GetExtension').then((m) => ({ default: m.GetExtension })));
 const Leave = lazy(() => import('./Leave').then((m) => ({ default: m.Leave })));
 const Check = lazy(() => import('./Check').then((m) => ({ default: m.Check })));
-const Styleguide = lazy(() => import('./Styleguide').then((m) => ({ default: m.Styleguide })));
 
 const LINKS = [
   ['Try it', '/try'],
@@ -35,13 +34,11 @@ const page = path === '/rescue' ? <Page {...top} note="Testnet"><Suspense><Rescu
   : path === '/extension' ? <Page {...top}><Suspense><GetExtension /></Suspense></Page>
   : path === '/phoenix' ? <Page {...top} wide><Suspense><Leave /></Suspense></Page>
   : path === '/check' ? <Page {...top} wide><Suspense><Check /></Suspense></Page>
-  : path === '/styleguide' ? <Page wide note="Style page"><Suspense><Styleguide /></Suspense></Page>
     : <Page {...top} wide><Suspense><Home /></Suspense></Page>;
 if (path === '/rescue') document.title = 'Outlive: rescue a wallet';
 if (path === '/try') document.title = 'Outlive: try a rescue';
 if (path === '/extension') document.title = 'Outlive: get the extension';
 if (path === '/phoenix') document.title = 'Outlive: leave Phoenix';
 if (path === '/check') document.title = 'Outlive: can your users leave?';
-if (path === '/styleguide') document.title = 'Outlive: style page';
 
 createRoot(document.getElementById('root')!).render(page);

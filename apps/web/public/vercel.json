@@ -5,7 +5,7 @@
   "outputDirectory": ".",
   "rewrites": [
     {
-      "source": "/:page(try|rescue|extension|phoenix|check|styleguide)",
+      "source": "/:page(try|rescue|extension|phoenix|check)",
       "destination": "/index.html"
     }
   ],

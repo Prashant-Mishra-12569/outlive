@@ -6,8 +6,6 @@ import './ui.css';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import mark from '../../../design/brand/mark.svg';
 
-import { amount } from './network';
-
 export * from './network';
 
 type Link = readonly [name: string, to: string];
@@ -51,7 +49,7 @@ function Menu({ links, action }: { links: Links; action?: Link | undefined }) {
 export type Step = 1 | 2 | 3;
 let lastStep: Step = 1;
 /** The ball stands at the step you are on. Move it only when a step is really finished. */
-export function Track({ step, names }: { step: Step; names?: readonly [string, string, string] }) {
+export function Track({ step }: { step: Step }) {
   const track = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(lastStep);
   // A new screen starts with the ball where the last screen left it, so that it always rolls and never jumps.
@@ -59,7 +57,6 @@ export function Track({ step, names }: { step: Step; names?: readonly [string, s
   return (
     <div className="track" ref={track} style={{ '--at': (at - 1) / 2 } as CSSProperties}>
       <div className="rail" role="img" aria-label={`Step ${step} of 3`}><i /><i /><i /><b /></div>
-      {names && <ol>{names.map((name, i) => <li key={name} aria-current={i + 1 === step ? 'step' : undefined}>{name}</li>)}</ol>}
     </div>
   );
 }
@@ -76,29 +73,6 @@ export function Sheet({ step, title, children }: { step: Step; title: string; ch
       {children}
     </section>
   );
-}
-
-const COUNT = 500;
-/** An amount that counts up to its real value in half a second. Screen readers hear only the real value. */
-export function CountUp({ value, decimals = 7 }: { value: bigint; decimals?: number }) {
-  const real = amount(value, decimals), shown = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const places = real.split('.')[1]!.length, start = performance.now();
-    let frame = 0;
-    const next = (now: number) => {
-      const t = Math.min(Math.max((now - start) / COUNT, 0), 1);
-      if (!shown.current) return;
-      if (t === 1) { shown.current.textContent = real; return; }
-      const part = value * BigInt(Math.round((1 - (1 - t) ** 3) * 1000)) / 1000n;
-      const [whole, rest = ''] = amount(part, decimals).split('.');
-      shown.current.textContent = `${whole}.${rest.padEnd(places, '0').slice(0, places)}`;
-      frame = requestAnimationFrame(next);
-    };
-    frame = requestAnimationFrame(next);
-    return () => { cancelAnimationFrame(frame); if (shown.current) shown.current.textContent = real; };
-  }, [value, decimals, real]);
-  return <><span className="unseen">{real}</span><span ref={shown} aria-hidden="true">{real}</span></>;
 }
 
 /** The whole address, never shortened, with the last 6 characters easy to see. */
