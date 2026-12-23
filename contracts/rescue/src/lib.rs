@@ -16,7 +16,7 @@ use soroban_sdk::{
 
 /// Keeps one rescue well inside the limits of the network.
 pub const MAX_MOVES: u32 = 8;
-/// A rescue must be used within 10 minutes. This is the longest wait, in seconds.
+/// When a rescue runs, its deadline may be at most 10 minutes away. In seconds.
 pub const MAX_WAIT: u64 = 600;
 
 #[contracterror]

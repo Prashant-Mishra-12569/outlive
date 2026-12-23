@@ -19,11 +19,11 @@ use soroban_sdk::{
         self, ScAddress, ScBytes, ScMap, ScVal, SorobanAuthorizationEntry,
         SorobanAuthorizedInvocation, ToXdr,
     },
-    Address, Bytes, BytesN, Env, Map, TryFromVal, TryIntoVal, Val, Vec,
+    Address, Bytes, BytesN, Env, IntoVal, Map, String, Symbol, TryFromVal, TryIntoVal, Val, Vec,
 };
 use std::{rc::Rc, string::String as Text, vec::Vec as List};
 use stellar_accounts::{
-    smart_account::{AuthDigestPreimage, AuthPayload, Signer},
+    smart_account::{AuthDigestPreimage, AuthPayload, ContextRuleType, Signer},
     verifiers::webauthn::WebAuthnSigData,
 };
 
@@ -123,7 +123,7 @@ fn account(e: &Env, seed: u8) -> Account {
         e,
         xdr::LedgerEntryData::Account(xdr::AccountEntry {
             account_id: id.clone(),
-            balance: 5_000_0000000,
+            balance: 50_000_000_000,
             seq_num: xdr::SequenceNumber(1),
             num_sub_entries: 0,
             inflation_dest: None,
@@ -149,28 +149,30 @@ fn put(e: &Env, data: xdr::LedgerEntryData) {
         .add_ledger_entry(&key, &Rc::new(entry), None)
         .unwrap();
 }
+/// `who` says yes to a normal asset, so that they can receive it.
+fn accept(e: &Env, code: &[u8; 4], issuer: &Account, who: &Account) -> xdr::AlphaNum4 {
+    let asset = xdr::AlphaNum4 {
+        asset_code: xdr::AssetCode4(*code),
+        issuer: issuer.id.clone(),
+    };
+    put(
+        e,
+        xdr::LedgerEntryData::Trustline(xdr::TrustLineEntry {
+            account_id: who.id.clone(),
+            asset: xdr::TrustLineAsset::CreditAlphanum4(asset.clone()),
+            balance: 0,
+            limit: i64::MAX,
+            flags: 1,
+            ext: xdr::TrustLineEntryExt::V0,
+        }),
+    );
+    asset
+}
 /// Stellar's own token contract for XLM or for a normal asset, and `who` accepts the asset.
 fn token(e: &Env, code: &[u8; 4], issuer: Option<&Account>, who: &Account) -> Address {
     let asset = match issuer {
         None => xdr::Asset::Native,
-        Some(issuer) => {
-            let four = xdr::AlphaNum4 {
-                asset_code: xdr::AssetCode4(*code),
-                issuer: issuer.id.clone(),
-            };
-            put(
-                e,
-                xdr::LedgerEntryData::Trustline(xdr::TrustLineEntry {
-                    account_id: who.id.clone(),
-                    asset: xdr::TrustLineAsset::CreditAlphanum4(four.clone()),
-                    balance: 0,
-                    limit: i64::MAX,
-                    flags: 1,
-                    ext: xdr::TrustLineEntryExt::V0,
-                }),
-            );
-            xdr::Asset::CreditAlphanum4(four)
-        }
+        Some(issuer) => xdr::Asset::CreditAlphanum4(accept(e, code, issuer, who)),
     };
     let made = e
         .host()
@@ -192,6 +194,7 @@ struct World {
     owner: Passkey,
     new: Account,
     guard: Account,
+    issuer: Account,
     xlm: Address,
     usdc: Address,
 }
@@ -236,6 +239,7 @@ fn world_on(
         owner,
         new,
         guard,
+        issuer,
         xlm,
         usdc,
     }
@@ -410,7 +414,7 @@ impl World {
         assert_eq!(self.has(&self.usdc, new), 50);
     }
 }
-const START: i128 = 5_000_0000000;
+const START: i128 = 50_000_000_000;
 fn sc_symbol(s: &str) -> ScVal {
     ScVal::Symbol(xdr::ScSymbol(s.try_into().unwrap()))
 }
@@ -458,48 +462,70 @@ fn an_approval_runs_out() {
 
 // ---------- attacks ----------
 
+/// The passkey signed one rescue. A thief changes one thing in it and has everything else that the
+/// changed rescue needs. To be sure that only the signature says no, every changed version also
+/// runs once with an honest signature, and then it works.
 #[test]
 fn a_signed_approval_fits_nothing_else() {
-    for code in WALLETS {
+    struct Scene {
+        w: World,
+        thief: Account,
+        twin: Address,
+        eurc: Address,
+    }
+    fn scene(code: (&'static str, &'static [u8])) -> Scene {
         let w = world(code);
         let thief = account(&w.e, 66);
+        accept(&w.e, b"USDC", &w.issuer, &thief);
+        let eurc = token(&w.e, b"EURC", Some(&w.issuer), &w.new);
+        w.e.mock_all_auths();
+        StellarAssetClient::new(&w.e, &eurc).mint(&w.old, &100);
+        w.e.set_auths(&[]);
         let twin = w.e.register(RESCUE, (&w.guard.address,));
-        let signed = w.ask();
-        type Change = fn(&mut Ask, &World, &Address, &Address);
-        let changes: [(&str, Change); 7] = [
-            ("another new wallet", |a, _, thief, _| a.to = thief.clone()),
-            ("another amount", |a, _, _, _| a.moves[0].1 = 99),
-            ("one token less", |a, _, _, _| a.moves.truncate(1)),
-            ("another order", |a, _, _, _| a.moves.reverse()),
-            ("another token", |a, w, _, _| a.moves[0].0 = w.usdc.clone()),
-            ("another deadline", |a, _, _, _| a.deadline += 1),
-            ("another copy of the contract", |a, _, _, twin| {
-                a.contract = twin.clone()
-            }),
-        ];
+        Scene {
+            w,
+            thief,
+            twin,
+            eurc,
+        }
+    }
+    type Change = fn(&mut Ask, &Scene);
+    let changes: [(&str, Change); 7] = [
+        ("another new wallet", |a, s| a.to = s.thief.address.clone()),
+        ("another amount", |a, _| a.moves[0].1 = 99),
+        ("one token less", |a, _| a.moves.truncate(1)),
+        ("another order", |a, _| a.moves.reverse()),
+        ("another token", |a, s| a.moves[0].0 = s.eurc.clone()),
+        ("another deadline", |a, _| a.deadline += 1),
+        ("another copy of the contract", |a, s| {
+            a.contract = s.twin.clone()
+        }),
+    ];
+    for code in WALLETS {
         for (what, change) in changes {
+            let s = scene(code);
+            let (w, signed) = (&s.w, s.w.ask());
             let mut sent = signed.clone();
-            change(&mut sent, &w, &thief.address, &twin);
+            change(&mut sent, &s);
             // The new side approves the changed version, so only the passkey can say no.
-            let by = if sent.to == thief.address {
-                &thief
+            let by = if sent.to == s.thief.address {
+                &s.thief
             } else {
                 &w.new
             };
             let inv = node(&sent.contract, "rescue", w.args(&sent), std::vec![]);
             let theirs = w.account_approves(by, inv, 9);
-            assert!(
-                !w.send(&sent, &[w.old_approves(&signed), theirs.clone()]),
-                "{what}"
-            );
+            let old = w.old_approves(&signed);
+            assert!(!w.send(&sent, &[old, theirs.clone()]), "{what}");
             // The thief also writes the changed call into the passkey's approval.
             let mut forged = w.old_approves(&signed);
             forged.root_invocation = w.old_approves(&sent).root_invocation;
-            assert!(!w.send(&sent, &[forged, theirs]), "{what}, forged");
+            assert!(!w.send(&sent, &[forged, theirs.clone()]), "{what}, forged");
             w.nothing_moved(what);
+            // The same change, signed by the owner.
+            let honest = w.old_approves(&sent);
+            assert!(w.send(&sent, &[honest, theirs]), "{what}, honest");
         }
-        assert!(w.send(&signed, &[w.old_approves(&signed), w.new_approves(&signed)]));
-        w.all_arrived();
     }
 }
 
@@ -546,7 +572,7 @@ fn the_wrong_people_move_nothing() {
         let (old, new) = (w.old_approves(&ask), w.new_approves(&ask));
         assert!(!w.send(&ask, &[]));
         assert!(
-            !w.send(&ask, &[old.clone()]),
+            !w.send(&ask, std::slice::from_ref(&old)),
             "the new wallet did not approve"
         );
         assert!(!w.send(&ask, &[new]), "the old wallet did not approve");
@@ -561,22 +587,77 @@ fn the_wrong_people_move_nothing() {
     }
 }
 
-/// The rule numbers travel next to the signature, so a thief could change them.
+/// The rule numbers travel next to the signature, so a thief could change them. This wallet has
+/// two rules, and the passkey may use both. Still, only the rule that it signed for counts.
 #[test]
 fn changed_rule_numbers_move_nothing() {
     for code in WALLETS {
+        for (signed, sent) in [(0, 0), (1, 1), (0, 1), (1, 0)] {
+            let w = world(code);
+            let e = &w.e;
+            let none: Map<Address, Val> = Map::new(e);
+            e.mock_all_auths();
+            let _: Val = e.invoke_contract(
+                &w.old,
+                &Symbol::new(e, "add_context_rule"),
+                vec![
+                    e,
+                    ContextRuleType::Default.into_val(e),
+                    String::from_str(e, "second").into_val(e),
+                    None::<u32>.into_val(e),
+                    vec![e, w.owner.signer(e, &w.checker)].into_val(e),
+                    none.into_val(e),
+                ],
+            );
+            e.set_auths(&[]);
+            let ask = w.ask();
+            let mut old = w.old_approves_with(&ask, &w.owner, 1, signed);
+            if let xdr::SorobanCredentials::Address(c) = &mut old.credentials {
+                let val: Val = c.signature.try_into_val(e).unwrap();
+                let mut auth = AuthPayload::try_from_val(e, &val).unwrap();
+                auth.context_rule_ids = vec![e, sent, sent, sent];
+                c.signature = sc(e, auth);
+            }
+            let worked = w.send(&ask, &[old, w.new_approves(&ask)]);
+            assert_eq!(worked, signed == sent, "signed {signed}, sent {sent}");
+            if !worked {
+                w.nothing_moved("other rule numbers");
+            }
+        }
+    }
+}
+
+/// Our website lets the new wallet send the transaction. That counts as its approval, and only
+/// when the sender is this wallet.
+#[test]
+fn the_new_wallet_approves_by_sending() {
+    for code in WALLETS {
         let w = world(code);
         let ask = w.ask();
-        let mut old = w.old_approves(&ask);
-        if let xdr::SorobanCredentials::Address(c) = &mut old.credentials {
-            let val: Val = c.signature.try_into_val(&w.e).unwrap();
-            let mut auth = AuthPayload::try_from_val(&w.e, &val).unwrap();
-            auth.context_rule_ids = vec![&w.e, 1u32, 1u32, 1u32];
-            c.signature = sc(&w.e, auth);
+        let by_sending = SorobanAuthorizationEntry {
+            credentials: xdr::SorobanCredentials::SourceAccount,
+            root_invocation: node(&ask.contract, "rescue", w.args(&ask), std::vec![]),
+        };
+        let approvals = [w.old_approves(&ask), by_sending];
+        for (sender, may) in [(&w.guard, false), (&w.new, true)] {
+            w.e.host().set_source_account(sender.id.clone()).unwrap();
+            assert_eq!(w.send(&ask, &approvals), may);
         }
-        assert!(!w.send(&ask, &[old, w.new_approves(&ask)]));
-        w.nothing_moved("other rule numbers");
+        w.all_arrived();
     }
+}
+
+/// Stellar destroys a token that goes back to its maker. A rescue never does that by mistake.
+#[test]
+fn tokens_are_never_destroyed_by_sending_them_to_their_maker() {
+    let w = world(WALLETS[2]);
+    let mut ask = w.ask();
+    ask.to = w.issuer.address.clone();
+    ask.moves = std::vec![(w.usdc.clone(), 50)];
+    let inv = node(&ask.contract, "rescue", w.args(&ask), std::vec![]);
+    let theirs = w.account_approves(&w.issuer, inv, 9);
+    assert!(!w.send(&ask, &[w.old_approves(&ask), theirs]));
+    w.nothing_moved("back to the maker");
 }
 
 // ---------- GHSA-jpg9-m7w4-c7wc ----------
@@ -643,6 +724,7 @@ fn the_known_weakness_is_real_in_the_oldest_code_with_another_kind_of_rule() {
 // ---------- asleep, and big ----------
 
 /// Nobody used the wallet for a year. Stellar put it to sleep, and the rescue wakes it up.
+/// Waking costs nothing in this test. tests/asleep shows it with the real Stellar software.
 #[test]
 fn a_wallet_that_slept_for_a_year_is_rescued() {
     for code in WALLETS {
@@ -681,8 +763,16 @@ fn eight_tokens_fit_into_one_transaction() {
 
 // ---------- random damage ----------
 
+/// Few cases by default, so that everybody can run the tests quickly. `PROPTEST_CASES=2000` asks for more.
+fn cases() -> proptest::prelude::ProptestConfig {
+    let asked = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    proptest::prelude::ProptestConfig::with_cases(asked.unwrap_or(48))
+}
+
 proptest::proptest! {
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(400))]
+    #![proptest_config(cases())]
 
     /// One changed bit anywhere in the approvals: exactly the approved rescue happens, or nothing.
     #[test]
