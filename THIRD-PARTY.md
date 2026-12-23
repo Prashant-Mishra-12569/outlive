@@ -1,21 +1,17 @@
-# Credits
+# Licences of other people's software
 
-Outlive has the [MIT licence](LICENSE). It stands on the work of these people.
+Outlive's own code has the [MIT licence](LICENSE). This page lists what comes from others,
+because their licences ask for it.
 
-## Thank you
+## Code in this repository that is not ours
 
-- **OpenZeppelin** for the [Stellar account contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT).
-  The wallets that we rescue run on them. [Our rescue test](tests/rescue/src/lib.rs) uses them and
-  repeats two short examples of theirs. Two small [test files](contracts/registry/testdata/README.md) are theirs too.
-- **[Smart Account Kit](https://github.com/stellar/smart-account-kit)** (Apache-2.0), which makes the
-  passkey wallets in our sample sites and helps us build the approval.
-- **[passkey-kit](https://github.com/stellar/passkey-kit)** (MIT). [A test](tests/finder/passkey-kit.test.js)
-  compares our wallet finder with it.
-- **[CopeyBara](https://ethglobal.com/showcase/copeybara-a74m0)**, which showed a fire exit for
-  Ethereum apps before us.
-- **[Phoenix](https://github.com/Phoenix-Protocol-Group/phoenix-contracts)** (GPL-3.0) for keeping its contract
-  code public. Our sample pool on testnet is an unchanged copy of that code. It is ours, it holds
-  test money, and Phoenix has nothing to do with it.
+- [Our rescue test](tests/rescue/src/lib.rs) repeats two short examples from OpenZeppelin's
+  [Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT), and two small
+  [test files](contracts/registry/testdata/README.md) are theirs. They are used in tests only.
+
+Our sample pool on testnet runs an unchanged copy of
+[Phoenix's contracts](https://github.com/Phoenix-Protocol-Group/phoenix-contracts) (GPL-3.0). It is
+ours, it holds test money, and Phoenix has nothing to do with it.
 
 ## Fonts
 

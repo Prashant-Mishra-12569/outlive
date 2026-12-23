@@ -173,7 +173,10 @@ reader, on 23 December 2026, at the size of a phone and of a computer. Each time
 | 375 pixels wide | [fb6fd8d7…](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3) |
 | 1,440 pixels wide | [c940cb40…](https://stellar.expert/explorer/testnet/tx/c940cb40f9748b775c489e63ec2240ebd37caf73112bd9d24e053ba02f1b4c52) |
 
-**What this does not show:** no real finger was used here. The passkey belongs to our own
+**With a real finger:** on 23 December 2026 a person did this on an Android phone and told us that it
+worked. They did not save the transaction, so this is a report and not a proof.
+
+**What this does not show:** the two transactions above used a virtual passkey reader. The passkey belongs to our own
 page, so the page may ask for it. For another site's passkey you need the extension.
 
 ## A person rescues a wallet from a deleted website
