@@ -1,0 +1,68 @@
+// What a person does on the screens, done by a script: press buttons and read what appears.
+import { TransactionBuilder } from '@stellar/stellar-sdk';
+import { addReader } from './browser.mjs';
+import { must } from './start.mjs';
+
+const visible = (page, text) => page.getByText(text, { exact: false }).filter({ visible: true }).first();
+export const see = (page, text) => visible(page, text).waitFor({ timeout: 45_000 });
+export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
+
+/** Waits for a text. When the screen shows a problem first, throws what it says. */
+export async function seeOrProblem(page, text) {
+  const problem = page.locator('.problem').filter({ visible: true });
+  await visible(page, text).or(problem).first().waitFor({ timeout: 60_000 });
+  if (!(await visible(page, text).isVisible())) throw new Error((await problem.first().innerText()).replaceAll('\n', ' '));
+}
+
+/** Watches the questions that a page asks a Stellar connection, and the answers it gets. */
+export function watchStellar(page, rpcUrl, onAnswer) {
+  page.on('response', async (response) => {
+    if (!response.url().startsWith(rpcUrl) || response.request().method() !== 'POST') return;
+    try { onAnswer(response.request().postDataJSON(), (await response.json()).result ?? {}); } catch { /* a broken answer, and the page asks again */ }
+  });
+}
+
+/**
+ * A person makes a wallet on the sample wallet website. Returns its address, its transactions and the passkey.
+ * onSuccess hears about each transaction at the moment the website itself learns that it worked.
+ */
+export async function makeWallet(context, site, { rpcUrl, onSuccess = () => {}, patience = 90_000 } = {}) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (rpcUrl) {
+    const sent = new Set();
+    watchStellar(page, rpcUrl, ({ method, params }, result) => {
+      if (method === 'sendTransaction') sent.add(result.hash);
+      if (method === 'getTransaction' && result.status === 'SUCCESS' && sent.delete(params.hash)) onSuccess(params.hash);
+    });
+  }
+  const reader = await addReader(context, page);
+  await page.goto(site.url);
+  await page.click('#make');
+  const status = () => page.textContent('#status');
+  try {
+    await page.waitForFunction(() => document.getElementById('wallet').dataset.fundTx || /did not work/.test(document.getElementById('status').textContent), null, { timeout: patience });
+  } catch { throw new Error(`The wallet site is too slow. It says: ${await status()} ${errors.join(' ')}`); }
+  const { createTx, fundTx } = await page.evaluate(() => ({ ...document.getElementById('wallet').dataset }));
+  must(createTx && fundTx, `The wallet site failed: ${await status()} ${errors.join(' ')}`);
+  await page.locator('#wallet').waitFor();
+  return { page, address: (await page.textContent('#address')).trim(), createTx, fundTx, passkey: await reader.credentials() };
+}
+
+/**
+ * The approval of the old wallet, as it leaves our page for the trial run. Anyone who watches the connection could
+ * copy it. That is why the attacks use exactly this one.
+ */
+export function copyApproval(page, rpcUrl, networkPassphrase) {
+  return new Promise((found) => {
+    page.on('request', (request) => {
+      if (!request.url().startsWith(rpcUrl) || request.method() !== 'POST') return;
+      const { method, params } = request.postDataJSON();
+      if (method !== 'simulateTransaction') return;
+      const [operation] = TransactionBuilder.fromXDR(params.transaction, networkPassphrase).operations;
+      const signed = (operation.auth ?? []).find(({ credentials: c }) => c.type === 'sorobanCredentialsAddress' && c.address.signature.type !== 'scvVoid');
+      if (signed) found(signed.toXdr('base64'));
+    });
+  });
+}

@@ -10,13 +10,15 @@ import {
   Address, Asset, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc,
 } from '@stellar/stellar-sdk';
 import { addReader, openBrowser, serveFolder } from './browser.mjs';
+import { makeWallet, press, see } from './screens.mjs';
+import { must } from './start.mjs';
+import { txLink } from './stellar.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const { rpcUrl, contracts } = JSON.parse(readFileSync(`${here}../deployments/testnet.json`, 'utf8'));
 const server = new rpc.Server(rpcUrl);
 const started = Date.now();
 const step = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(1).padStart(6)} s  ${text}`);
-const must = (ok, text) => { if (!ok) throw new Error(text); };
 
 const pictures = process.env.PICTURES;
 if (pictures) mkdirSync(pictures, { recursive: true });
@@ -33,8 +35,6 @@ async function look(page, name) {
     if (pictures) await page.screenshot({ path: `${pictures}/${String(count).padStart(2, '0')}-${name}-${width}.png`, fullPage: true });
   }
 }
-const see = (page, text) => page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 45_000 });
-const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 const off = (page, name) => page.getByRole('button', { name, exact: true }).isDisabled();
 
 /** Sends one operation from a testnet account and waits for it. */
@@ -73,6 +73,7 @@ const preparing = Promise.all([makeSampleToken(), server.fundAddress(payer.publi
 preparing.catch(() => {});
 
 const oldSite = await serveFolder(`${here}dist/wallet-site`, 4173);
+const oldName = `localhost:${oldSite.port}`;
 const ourPage = await serveFolder(`${here}../apps/web/dist`, 4180, { onePage: true });
 const browser = await openBrowser(`${here}../apps/extension/dist/chrome-mv3-for-tests`);
 let oldSiteIsUp = true;
@@ -81,14 +82,7 @@ browser.context.on('page', (p) => p.on('pageerror', (e) => errors.push(`${p.url(
 const nextTab = () => browser.context.waitForEvent('page', { timeout: 20_000 });
 try {
   // A person makes a wallet on a website.
-  const old = await browser.context.newPage();
-  const oldReader = await addReader(browser.context, old);
-  await old.goto(oldSite.url);
-  await old.click('#make');
-  await old.waitForFunction(() => /ready|did not work/.test(document.getElementById('status').textContent), null, { timeout: 90_000 });
-  must(/ready/.test(await old.textContent('#status')), await old.textContent('#status'));
-  const oldWallet = await old.textContent('#address');
-  const realPasskey = await oldReader.credentials();
+  const { address: oldWallet, passkey: realPasskey } = await makeWallet(browser.context, oldSite);
   const [sample] = await preparing;
   await sample.give(oldWallet, 25_5000000n);
   step(`old wallet made: ${oldWallet}, with 100 XLM and 25.50 SAMPLE`);
@@ -132,7 +126,7 @@ try {
   await look(ext, 'not-a-site');
 
   // The old website still answers: warning, and the name must be typed.
-  await site('localhost:4173');
+  await site(oldName);
   await see(ext, 'This site still answers');
   must(await off(ext, 'Use your passkey'), 'The button works without typing the name');
   await look(ext, 'site-still-answers');
@@ -143,7 +137,7 @@ try {
   // The website disappears.
   await oldSite.stop();
   oldSiteIsUp = false;
-  await site('localhost:4173 ');
+  await site(`${oldName} `);
   await see(ext, 'This site does not answer');
   await look(ext, 'site-does-not-answer');
 
@@ -243,7 +237,7 @@ try {
   must(newXlm > 10_099_0000000n, 'The XLM did not arrive');
   must((await server.getTransaction(hash)).status === 'SUCCESS', 'The transaction did not succeed');
   must(errors.length === 0, `Errors in the pages:\n${errors.join('\n')}`);
-  step(`rescued: https://stellar.expert/explorer/testnet/tx/${hash}`);
+  step(`rescued: ${txLink(hash)}`);
   mkdirSync(`${here}../.demo`, { recursive: true });
   writeFileSync(`${here}../.demo/rescue.json`, `${JSON.stringify({ ranAt: new Date().toISOString(), oldWallet, newWallet, sample: sample.contract, tx: hash }, null, 2)}\n`);
   step(`RESCUE THROUGH THE EXTENSION: PASS, ${count} screens looked at in two sizes`);

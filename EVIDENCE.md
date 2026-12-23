@@ -74,8 +74,7 @@ real exit has been sent on mainnet, so we do not claim one.
 pool and its staking contract are byte for byte the code of the XLM and USDC pool on
 mainnet. The share token is the code that Phoenix's factory uses for new pools. The
 [sample pool](https://stellar.expert/explorer/testnet/contract/CCRRK6UWVLS2BEXAFJFHXHFMHS245SRIJ6ZREBIZBKB53ITKALFBRC7Z)
-holds test XLM and a token that we made up. The transactions that made it are in
-[testnet.json](deployments/testnet.json), next to the code fingerprints:
+holds test XLM and a token that we made up. Its code:
 
 | Part | Same code as | Fingerprint |
 |---|---|---|
@@ -83,15 +82,82 @@ holds test XLM and a token that we made up. The transactions that made it are in
 | Staking | [`CAF3UJ45…KZKNBJ3`](https://stellar.expert/explorer/public/contract/CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3) on mainnet | `57ba0367fd7f5edd…` |
 | Share token | new pools of Phoenix's factory | `36569aa188be6573…` |
 
+Its staking contract is `CDXBOIZ7PF3FH2Z62QWY56RTVYUVQI6ZYXAWEHOZDCQ6EGY756JNHZPS`, and its share token is `CAJ4XJPTD2YJQZZ4RK7L6XYUGGISDKXZR5NX4RGSD3MXXJEOG4Y5O7C5`.
+All three are paid for until ledger 9,335,826, about 169 days after 23 December 2026.
+
+| What | Network cost | Transaction |
+|---|---|---|
+| Create the SAMPLE token | 0.0066561 XLM | [8a7cc1e4…](https://stellar.expert/explorer/testnet/tx/8a7cc1e4582e89f612fda96d1a1c5422dfe5db56643773887f3ff51214b9eecb) |
+| The first account accepts SAMPLE | 0.0000100 XLM | [6fb5881f…](https://stellar.expert/explorer/testnet/tx/6fb5881f9117463bc1bb61156bca81275a16fc533d648d25af5e947f15fdb684) |
+| Make 900 SAMPLE | 0.0004640 XLM | [99d312dc…](https://stellar.expert/explorer/testnet/tx/99d312dce9176e7af252599ed971f04c873f59ce839fdbe3f43c3f5f03c6696e) |
+| Create the sample pool | 2.1552174 XLM | [b517177d…](https://stellar.expert/explorer/testnet/tx/b517177d627a6129c52c3b96937cc0f30111285e592ed791af661f10ebad46db) |
+| Keep sample pool address alive | 0.0311628 XLM | [eb3ffc38…](https://stellar.expert/explorer/testnet/tx/eb3ffc38c659666936ba43b6b8d1db75bcfb9bc8483a337fdbe40c4252920a3a) |
+| Keep sample pool code alive | 65.1684338 XLM | [92ad685c…](https://stellar.expert/explorer/testnet/tx/92ad685caaa066b08486961cd8cb48b14acb46c06f11c681a756cb04aba665e8) |
+| Keep sample staking address alive | 0.0371079 XLM | [b0da1c5a…](https://stellar.expert/explorer/testnet/tx/b0da1c5aeca546ab2f3abe3b457d7a9d42981dbb2a3ab99d7222b363d0673b1a) |
+| Keep sample staking code alive | 47.7065051 XLM | [c498f7c9…](https://stellar.expert/explorer/testnet/tx/c498f7c9b6cfb203cef5433224506645e984674b6645c2e83d05687c4a1cdd0f) |
+| Keep sample shares address alive | 0.0858569 XLM | [2717411a…](https://stellar.expert/explorer/testnet/tx/2717411a641820a5ced94208f8a810c912f3389986e1641d45ed1ec2e692a704) |
+| Keep sample shares code alive | 14.0244915 XLM | [3d5c63da…](https://stellar.expert/explorer/testnet/tx/3d5c63da23543235b2526cbd75a07c956210a13b57845dacbb7d36c407951e65) |
+| Keep the SAMPLE token alive | 0.1453071 XLM | [bfa57f68…](https://stellar.expert/explorer/testnet/tx/bfa57f688c3618b0965cace41a657519e0835aa889cd4de4a7b6ec7bd153321b) |
+| Put 9,000 XLM and 900 SAMPLE into the pool | 0.0433669 XLM | [a2673bcc…](https://stellar.expert/explorer/testnet/tx/a2673bcc65385edc9ecc4d8c347f846f500cf27a901b7c82d1fba8ea94f7eb38) |
+
 [The script](demo/pages.mjs) used the page like a person: it deposited 100 test XLM and
 the other token, staked them, and left [in one transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a).
 The balances on Stellar rose by at least what the page had promised.
 
 **What this does not show:** the test wallet of our page signed, not Freighter.
 
+## One command shows it all
+
+`npm run demo` does the whole story with the real extension, our real page and a small
+wallet website. This is one run on 23 December 2026. Yours gives new wallets and new links.
+
+| Step | Transaction |
+|---|---|
+| Made a wallet with a passkey | [961f4fdb…](https://stellar.expert/explorer/testnet/tx/961f4fdbe0a9033138520d5a75873a63dff70470018ac674e9bf7d82b8946357) |
+| Put 100 XLM in it | [0e94f872…](https://stellar.expert/explorer/testnet/tx/0e94f8725f070c3a796af54fb52a34c4654fac668f86f7c60b61b2e6bd51273c) |
+| Turned its website off, then rescued it with Outlive | [5abe19f2…](https://stellar.expert/explorer/testnet/tx/5abe19f2dd77d970f474c281f22fcc1e7e2e301140215ce9b5e80ac802160187) |
+
+| | Before | After |
+|---|---|---|
+| Old wallet | 100.0000000 XLM | 0.0000000 XLM |
+| New wallet | 10000.0000000 XLM | 10099.9721428 XLM |
+
+The network cost was 0.0278572 XLM, paid by the new wallet.
+
+### Three attacks in the same run, all refused
+
+They were sent to Stellar just before the money moved, while the old wallet was still full.
+
+| Attack | Transaction |
+|---|---|
+| Someone else's passkey | [f715dda2…](https://stellar.expert/explorer/testnet/tx/f715dda2340350eaacd3d5207d3feb14976179df5043c99689d945a4c892b1ae) |
+| Amount changed after the approval | [4c7d02a9…](https://stellar.expert/explorer/testnet/tx/4c7d02a926064c0ce570501daa82fa657e39fa5a31876819fa61cd6ab0e5cc66) |
+| New address changed after the approval | [ba01b1dd…](https://stellar.expert/explorer/testnet/tx/ba01b1ddac203b9a8316774e7b7b6dc6b8962d53dda91edde0e5bf0cd9683c8d) |
+
+**What this does not show:** the passkey reader is virtual, and a script pressed the buttons
+and allowed the permission that Chrome asks for. A person did it by hand
+[further down](#a-person-rescues-a-wallet-from-a-deleted-website).
+
+## The check for wallet teams
+
+[The check](packages/core/src/check.ts) reads one wallet and says what would still work
+without its website. Our sample wallet for it is a real passkey wallet on testnet with 100 XLM:
+[`CBPIYD3O42SMBJLFMRP4FENURKA6ZZIQXLDUICQKIUMZIALJTGGUQOZQ`](https://stellar.expert/explorer/testnet/contract/CBPIYD3O42SMBJLFMRP4FENURKA6ZZIQXLDUICQKIUMZIALJTGGUQOZQ).
+
+| What | Transaction |
+|---|---|
+| Make the sample wallet | [7861c63c…](https://stellar.expert/explorer/testnet/tx/7861c63cb9c552e57d3d3bf3ff22011125a73dac580826911eb3b3938d241fa9) |
+| Put 100 XLM into it | [35da1a39…](https://stellar.expert/explorer/testnet/tx/35da1a3973f048e48914dac2e10d43785c189b0376c694650576a81201e369c2) |
+| Keep it alive | [73c8764e…](https://stellar.expert/explorer/testnet/tx/73c8764e69a48709df4822c389e069af4890077774efe099c986871fe41edca0) |
+
+The answer is "Users can leave. 1 thing to fix": it has no second key.
+
+**What this does not show:** the passkey reader was virtual and the passkey was not kept.
+We have not run the check on a passkey wallet on mainnet. It never tests the passkey itself.
+
 ## The try page
 
-On <http://localhost:4180/try> anyone can do a real rescue with their own passkey.
+On <https://outlive-stellar.vercel.app/try> anyone can do a real rescue with their own passkey.
 [The script](demo/pages.mjs) did it with a virtual passkey reader on 23 December
 2026, at the size of a phone and of a computer. Each time it checked these things:
 

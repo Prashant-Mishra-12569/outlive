@@ -16,6 +16,8 @@
   "scripts": {
     "build": "npm run build -w @outlive/core && npm run zip -w @outlive/extension && npm run build -w @outlive/web",
     "test": "npm run build -w @outlive/core && npm test --workspaces --if-present",
+    "demo": "node demo/demo.mjs",
+    "verify": "node demo/verify.mjs",
     "check": "node scripts/check.mjs",
     "gate-1": "node gate-1/serve.mjs",
     "gate-2": "npm run build -w @outlive/core && npm run gate-2 -w @outlive/demo",
