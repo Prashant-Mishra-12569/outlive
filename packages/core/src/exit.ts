@@ -73,19 +73,27 @@ function invocation(args: xdr.InvokeContractArgs, subInvocations: xdr.SorobanAut
 
 const transferArgs = (plan: ExitPlan, m: Move) => [address(plan.from), address(plan.to), i128(m.amount)];
 
-function exitCall(plan: ExitPlan): xdr.InvokeContractArgs {
-  return call(plan.exitContract, 'exit', [
-    address(plan.from),
-    address(plan.to),
-    xdr.ScVal.scvVec(plan.moves.map((m) => struct({
-      contract: address(m.token),
-      function: symbol('transfer'),
-      args: xdr.ScVal.scvVec(transferArgs(plan, m)),
+interface Step { contract: string; name: string; args: xdr.ScVal[] }
+/** The arguments of our exit contract. Every step is required, and every token has a least amount. */
+export function exitArgs(from: string, to: string, steps: readonly Step[], least: readonly Move[], deadline: bigint): xdr.ScVal[] {
+  return [
+    address(from),
+    address(to),
+    xdr.ScVal.scvVec(steps.map((s) => struct({
+      contract: address(s.contract),
+      function: symbol(s.name),
+      args: xdr.ScVal.scvVec(s.args),
       required: xdr.ScVal.scvBool(true),
     }))),
-    xdr.ScVal.scvVec(plan.moves.map((m) => struct({ token: address(m.token), min: i128(m.amount) }))),
-    nativeToScVal(plan.deadline, { type: 'u64' }),
-  ]);
+    xdr.ScVal.scvVec(least.map((m) => struct({ token: address(m.token), min: i128(m.amount) }))),
+    nativeToScVal(deadline, { type: 'u64' }),
+  ];
+}
+
+function exitCall(plan: ExitPlan): xdr.InvokeContractArgs {
+  return call(plan.exitContract, 'exit', exitArgs(
+    plan.from, plan.to, plan.moves.map((m) => ({ contract: m.token, name: 'transfer', args: transferArgs(plan, m) })), plan.moves, plan.deadline,
+  ));
 }
 
 /** Exactly what the old wallet approves: this exit and these transfers. */
