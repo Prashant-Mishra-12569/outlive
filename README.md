@@ -5,13 +5,17 @@
 <h1>Outlive</h1>
 
 **Gets your money out of a Stellar wallet or app after its website is gone.**<br>
-Your passkey is enough. Nothing has to be prepared before.
+Other recovery wallets need a setup before something goes wrong. Outlive needs none, only your passkey.
+
+**Built for Stellar Hacks: Full Orbit**
 
 [![Tests](https://github.com/Prashant-Mishra-12569/outlive/actions/workflows/tests.yml/badge.svg)](https://github.com/Prashant-Mishra-12569/outlive/actions/workflows/tests.yml)
 
 ### [Open Outlive](https://outlive-stellar.vercel.app) &nbsp;&nbsp; [Try a rescue in one minute](https://outlive-stellar.vercel.app/try)
 
-[Get the extension](https://outlive-stellar.vercel.app/extension) &nbsp;|&nbsp; [Every transaction](EVIDENCE.md) &nbsp;|&nbsp; [Security](SECURITY.md)
+<!-- VIDEO: replace this line with the link. --> Video: coming soon
+
+[Test it yourself](#test-it-yourself) &nbsp;|&nbsp; [Get the extension](https://outlive-stellar.vercel.app/extension) &nbsp;|&nbsp; [Every transaction](EVIDENCE.md) &nbsp;|&nbsp; [Security](SECURITY.md)
 
 </div>
 
@@ -114,26 +118,57 @@ The passkey reader is virtual here, and a script presses the buttons.
 
 GitHub runs the tests, and the demo on Linux, from a fresh clone on every push: [tests.yml](.github/workflows/tests.yml)
 
-## Try it with your own passkey
+## Test it yourself
 
-**In one minute, on a computer or a phone:** open
-<https://outlive-stellar.vercel.app/try>. You make a real passkey wallet with 100 test
-XLM. Then its website disappears: the page loads again and knows nothing about the
-wallet. You get the money out with the passkey alone. There is nothing to install,
-because this passkey belongs to our own page.
+All money in these tests is test money. The wallets, passkeys and transactions are real.
 
-**A wallet of another website** needs our Chrome extension and a computer, because a browser
-gives a passkey only to the site that made it. If your passkey is on your phone, turn on
-Bluetooth on both.
+| Test | You need | Shows |
+|---|---|---|
+| [1. A rescue on our own page](#test-1-a-rescue-on-our-own-page) | A phone or computer with a finger, a face or a PIN | The passkey alone gets the money out |
+| [2. A wallet of another website](#test-2-a-wallet-of-another-website) | Chrome on a computer. The passkey can be on your phone | The real case, with the extension |
+| [`npm run demo`](#run-the-whole-story-with-one-command) | Node | The same as test 2 by itself, and three attacks |
 
-1. Make a wallet on our small sample site, <https://tea-caddy-wallet.vercel.app>. Its money is not real.
-2. Add the extension: <https://outlive-stellar.vercel.app/extension> shows how. Every page has
-   this link at the top.
-3. Go to <https://outlive-stellar.vercel.app/rescue> and follow the steps. The sample site is
-   still there, so Outlive warns you first.
+No passkey at all? Press "Try the sample app" on [the first page](https://outlive-stellar.vercel.app).
+
+### Test 1: a rescue on our own page
+
+Nothing to install, and no wallet app needed.
+
+| | Do this | You see |
+|---|---|---|
+| 1 | Open <https://outlive-stellar.vercel.app/try> and press "Make a wallet with my passkey" | "Your wallet is ready", with 100.00 XLM. Remember the last 6 characters of its address |
+| 2 | Press "Make the website disappear" | The page starts from zero. It no longer knows the wallet |
+| 3 | Press "Use your passkey". If you see more than one, choose the newest "Test wallet" | "We found your wallet", with the same last 6 characters |
+| 4 | Press "Move these tokens" and use the same passkey | "Your tokens are out". The old wallet has 0.00 XLM, the new one has 100 more, minus the network cost |
+| 5 | Press "See the transaction" | The same on a Stellar website that is not ours |
+
+### Test 2: a wallet of another website
+
+A browser gives a passkey only to the site that made it. So this test needs our Chrome
+extension. If you use your phone for the passkey, turn on Bluetooth on the phone and the computer.
+
+| | Do this | You see |
+|---|---|---|
+| 1 | Open <https://outlive-stellar.vercel.app/extension> and follow its three steps. Choose the unpacked folder with the file `manifest.json` in it | After "I added it, look again": "The Outlive extension is ready" |
+| 2 | Open our sample wallet site, <https://tea-caddy-wallet.vercel.app>, and press "Make my wallet" | 100 XLM "in your caddy". Close this tab |
+| 3 | Open <https://outlive-stellar.vercel.app/rescue> and press "Make a test wallet for me". Or connect Varial (formerly Freighter), set to its test network | "Your new wallet is connected" |
+| 4 | Press "Use this wallet", then "Start the rescue" | A new tab: "Which site made your wallet?" |
+| 5 | Type `tea-caddy-wallet.vercel.app`, press "Check this site" and allow it in Chrome | "This site still answers". That is right, we keep it online for you. Type the name again |
+| 6 | Press "Use your passkey" and choose the passkey from step 2 | "We found your wallet", with 100 XLM, and "We tried it, and nothing moved" |
+| 7 | Type the last 6 characters of your new wallet. A test wallet shows them on the Outlive page. Press "Move these tokens" and use the passkey again | "Your passkey approved it". Nothing has moved yet |
+| 8 | Go back to the Outlive page and press "Move these tokens" | "Your tokens are out", with a link to the transaction |
+
+Afterwards you can remove the extension in `chrome://extensions`.
+
+**If something is different:**
+
+- **The computer asks for a PIN, not for a finger on the phone.** Your phone may share its passkeys with Chrome on
+  the computer. It is the same passkey, so both are fine.
+- **The code on the screen does not reach your phone.** Turn on Bluetooth on both and keep them close.
+- **Chrome does not accept the folder.** Choose the folder one level deeper, with `manifest.json` in it.
 
 To use the extension from this repository: `npm ci && npm run build`, then load the
-folder `apps/extension/dist/chrome-mv3` in `chrome://extensions` with Developer mode on.
+folder `apps/extension/dist/chrome-mv3` in the same way.
 
 ## If you make a wallet: can your users leave?
 
@@ -151,24 +186,25 @@ State on 23 December 2026.
 | Part | State | Proof |
 |---|---|---|
 | A person rescues a wallet from a deleted website | Works on testnet. A finger on a phone found the wallet, and a laptop PIN approved the exit | [transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc), [the full story](EVIDENCE.md#a-person-rescues-a-wallet-from-a-deleted-website) |
+| The same, into the person's own Varial (formerly Freighter) wallet, with everything online | Works on testnet. The website was still there, so the extension warned first | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [the full story](EVIDENCE.md#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
 | One-command demo | Works on testnet with the real extension and a virtual passkey reader | [one run](EVIDENCE.md#one-command-shows-it-all), [script](demo/demo.mjs) |
 | Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [transactions](EVIDENCE.md#three-attacks-in-the-same-run-all-refused) |
 | Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/39b05d8b8da1927707fed8f7de6501003bf01827c9441fc8bd8a51ba8175401d), [script](demo/rescue.mjs), [tests](apps/extension/test) |
 | Only a browser: our page online, the extension from its download button, and a wallet of another website | Works on testnet with a virtual passkey reader | [transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd), [script](demo/online.mjs) |
-| Try page: make a wallet, lose its website, rescue it | Works on testnet with a virtual passkey reader. A person also did it with a finger on an Android phone, [without a saved transaction](EVIDENCE.md#the-try-page-a-rescue-that-anyone-can-do) | [transaction](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3), [script](demo/pages.mjs) |
+| Try page: make a wallet, lose its website, rescue it | Works on testnet with a virtual passkey reader. A person also did it with a finger on an Android phone, [without a saved transaction](EVIDENCE.md#the-try-page) | [transaction](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3), [script](demo/pages.mjs) |
 | Leaving Phoenix with your own wallet | On mainnet we ran trials only and sent no real exit yet. On testnet a full exit works, stake included, in a pool that runs Phoenix's own code | [transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a), [the full story](EVIDENCE.md#leaving-phoenix), [tests](packages/core/test/phoenix-exit.test.ts) |
 | Home page: looks inside an address, tries an exit from every Phoenix pool | Works. It reads live from Stellar mainnet and moves nothing | [script](demo/pages.mjs), [tests](packages/core/test/phoenix.test.ts) |
 | Sample app: a savings app of our own that never had a website | On testnet. Anyone can try the exit on our home page without a wallet | [real exit](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e), [address](EVIDENCE.md#the-sample-app), [tests](contracts/sample-app/src/test.rs) |
 | Check for wallet teams | Works on testnet. It reads mainnet too, but we have not run it on a mainnet passkey wallet. It does not test the passkey itself | [our sample wallet](EVIDENCE.md#the-check-for-wallet-teams), [tests](packages/core/test/check.test.ts) |
-| Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/gate-2.mjs) |
-| Exit contract and guides contract | On testnet. The guides contract holds one guide | [exit tests](contracts/exit/src/test.rs), [guides tests](contracts/registry/src/test.rs), [addresses](EVIDENCE.md#contracts) |
+| Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/rescue-without-screens.mjs) |
+| Exit contract | On testnet | [tests](contracts/exit/src/test.rs), [addresses](EVIDENCE.md#contracts) |
 | Every page works for a screen reader and with the Tab key alone | Tested by a script at two sizes, not yet by a person who needs it | [script](demo/pages.mjs) |
 | Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
 | The rescue of another site's passkey on a phone | Not possible. Phone browsers do not run our extension | |
 | Rescue of wallets on mainnet | Not yet. Our exit contract is on testnet only, until experts have checked it | |
 | Security audit | Not done | [what we did instead](SECURITY.md) |
 
-We broke the contracts on purpose in 69 small ways, and the tests noticed all 69:
+We broke the contracts on purpose in 52 small ways, and the tests noticed all 52:
 [docs/mutation-test.md](docs/mutation-test.md)
 
 ## For developers
@@ -182,7 +218,7 @@ We broke the contracts on purpose in 69 small ways, and the tests noticed all 69
 | [apps/extension](apps/extension) | The Chrome extension |
 | [packages/core](packages/core) | Finds wallets, tries exits, builds and checks the approval. No screens |
 | [packages/ui](packages/ui) | The parts that the website and the extension share |
-| [contracts](contracts) | The exit contract, the guides contract and the sample app, in Rust |
+| [contracts](contracts) | The exit contract and the sample app, in Rust |
 | [demo](demo) | The demo, the browser tests and the sample wallet site |
 | [deployments](deployments) | Every address on testnet |
 
@@ -196,7 +232,8 @@ We broke the contracts on purpose in 69 small ways, and the tests noticed all 69
     npm run test:live      the same pages with the real Stellar. It does whole rescues on testnet
     npm run test:rescue    every screen of the extension, with every problem that we can cause
     npm run test:online    our page online, the extension it offers, a wallet of another site online
-    npm run gate-2         a rescue without the screens, and three attacks
+    npm run test:no-screens    a rescue without the screens, and three attacks
+    npm run test:dead-site     by hand: does your own passkey work when its website is off?
 
 </details>
 
