@@ -1,0 +1,5 @@
+{
+  "extends": "../../packages/ui/tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": ["entrypoints", "src", "test", "wxt.config.ts"]
+}

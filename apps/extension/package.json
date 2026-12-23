@@ -1,0 +1,29 @@
+{
+  "name": "@outlive/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "wxt build",
+    "build:for-tests": "wxt build --mode for-tests",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "@outlive/core": "0.1.0",
+    "@outlive/ui": "0.1.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@wxt-dev/module-react": "1.2.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
+  }
+}
