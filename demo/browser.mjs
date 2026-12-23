@@ -6,12 +6,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, normalize } from 'node:path';
 
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
 
-/** Serves a folder on localhost until stop() is called. */
-export async function serveFolder(folder, port) {
+/** Serves a folder on localhost until stop() is called. With onePage, every address without a file gets index.html. */
+export async function serveFolder(folder, port, { onePage = false } = {}) {
   const server = createServer(async (req, res) => {
-    const path = normalize(new URL(req.url, 'http://x').pathname).replace(/^[/\\]+/, '') || 'index.html';
+    let path = normalize(new URL(req.url, 'http://x').pathname).replace(/^[/\\]+/, '') || 'index.html';
+    if (onePage && !path.includes('.')) path = 'index.html';
     try {
       const body = await readFile(join(folder, path));
       res.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] ?? 'application/octet-stream' }).end(body);
