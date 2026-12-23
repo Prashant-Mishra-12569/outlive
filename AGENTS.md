@@ -27,8 +27,8 @@ Where things are:
 
 | Folder | What is in it |
 |---|---|
-| `contracts/` | The exit contract and a sample app |
-| `packages/core/` | Finds a wallet, tries an exit, builds and checks the approval |
+| `contracts/` | The rescue contract, an older exit contract and a sample app |
+| `packages/core/` | Finds a wallet, tries a rescue, builds and checks the approval |
 | `apps/extension/` | The Chrome extension that uses the passkey of the old site |
 | `apps/web/` | The website, where the new wallet signs |
 | `demo/` | The scripts, and a sample wallet site of its own |

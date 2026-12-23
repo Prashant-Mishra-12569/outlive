@@ -7,6 +7,8 @@ because their licences ask for it.
 
 - [Our rescue test](tests/rescue/src/lib.rs) repeats two short examples from OpenZeppelin's
   [Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT). They are used in that test only.
+- [The wallet codes](tests/rescue/wallet-codes) are copies from Stellar, built from the same project (MIT).
+  They are used in tests only.
 
 Our sample pool on testnet runs an unchanged copy of
 [Phoenix's contracts](https://github.com/Phoenix-Protocol-Group/phoenix-contracts) (GPL-3.0). It is
@@ -55,6 +57,7 @@ Only the first one is part of the contracts. The others are used in tests.
 | [soroban-sdk](https://github.com/stellar/rs-soroban-sdk) | 30.1.0 | Apache-2.0 |
 | [stellar-accounts](https://github.com/OpenZeppelin/stellar-contracts) | 0.8.0, commit `fccc8857` | MIT |
 | [proptest](https://github.com/proptest-rs/proptest) | 1.12.0 | MIT or Apache-2.0 |
+| [ed25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) | 2.2.0 | BSD-3-Clause |
 | [p256](https://github.com/RustCrypto/elliptic-curves) | 0.13.2 | Apache-2.0 or MIT |
 | [sha2](https://github.com/RustCrypto/hashes) | 0.10.9 | MIT or Apache-2.0 |
 | [base64](https://github.com/marshallpierce/rust-base64) | 0.22.1 | MIT or Apache-2.0 |
