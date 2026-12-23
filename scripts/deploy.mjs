@@ -1,9 +1,11 @@
-// Builds both contracts and puts them on Stellar testnet, from zero.
+// Builds our contracts and puts them on Stellar testnet, from zero.
 // Run: npm run deploy        Needs: Rust, Stellar CLI 30.1 or newer, internet.
+//      npm run deploy -- sample    only the sample app, next to the exit contract that is there
 //
-// 1. build   2. account   3. deploy, and pay to keep both contracts alive
+// 1. build   2. account   3. deploy, and pay to keep the contracts alive
 // 4. publish one guide and read it back   5. one real exit between two throwaway
-// accounts   6. every transaction was checked on a second source
+// accounts   6. the sample app, with test money in it, and one real exit from it
+// 7. every transaction was checked on a second source
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +24,7 @@ const MAINNET_RPCS = [
   'https://soroban-rpc.mainnet.stellar.gateway.fm',
 ];
 const ACCOUNT = 'outlive-deployer';
+const FILE = 'deployments/testnet.json';
 const GUIDE = 'guides/phoenix-xlm-usdc.json';
 // A new contract on testnet sleeps after 7 days. We pay for 170 days up front.
 const KEEP_LEDGERS = 170 * 17_280;
@@ -63,12 +66,12 @@ async function confirm(what, hash) {
 
 const hashesIn = (log) => [...new Set([...log.matchAll(/(?:\/tx\/|[Tt]ransaction(?: hash)?(?: is)?:? )([0-9a-f]{64})/g)].map((m) => m[1]))];
 
-async function deploy(name, wasmPath) {
+async function deploy(name, wasmPath, ...forConstructor) {
   const wasm = readFileSync(wasmPath);
   const common = ['--source', ACCOUNT, ...CLI_NETWORK];
   const up = stellar('contract', 'upload', '--wasm', wasmPath, ...common);
   must(up.out === sha256(wasm), `${name}: the uploaded code is not the code we built`);
-  const made = stellar('contract', 'deploy', '--wasm-hash', up.out, ...common);
+  const made = stellar('contract', 'deploy', '--wasm-hash', up.out, ...common, '--', ...forConstructor);
   must(/^C[A-Z2-7]{55}$/.test(made.out), `${name}: no contract address came back`);
   // The same code may already be on testnet. Then there is no upload transaction.
   const [uploadTx] = hashesIn(up.log);
@@ -181,6 +184,53 @@ async function tryExit(exitId) {
   return { tx: hash, from: from.publicKey(), to: to.publicKey(), movedStroops: String(amount), signedWith: 'ordinary keys, not a passkey' };
 }
 
+/**
+ * The sample app gets 100 XLM of test money from a throwaway account. Nobody
+ * keeps the key of that account, so the money stays there for the page to look
+ * at. A second account does the same and then really leaves, through our exit.
+ */
+async function sampleApp(exitId, wasmPath) {
+  const token = Asset.native().contractId(Networks.TESTNET);
+  const app = await deploy('sample app', wasmPath, '--token', token);
+  const amount = 100_0000000n;
+  const put = async (what) => {
+    const saver = Keypair.random();
+    await server.fundAddress(saver.publicKey());
+    const box = await clientFor(app.id, saver);
+    const sent = await (await box.deposit({ owner: saver.publicKey(), amount })).signAndSend();
+    const { hash } = await confirm(what, sent.sendTransactionResponse.hash);
+    must((await box.saved({ owner: saver.publicKey() })).result === amount, 'the box did not keep exactly 100 XLM');
+    return { saver, box, hash };
+  };
+  const stays = await put('put 100 XLM into the sample app');
+  const leaves = await put('put 100 XLM into the sample app, to leave again');
+  const owner = leaves.saver.publicKey();
+  const balance = async () => BigInt((await server.getAccountEntry(owner)).balance.toString());
+  const before = await balance();
+  const exit = await clientFor(exitId, leaves.saver);
+  const sent = await (await exit.exit({
+    owner,
+    to: owner,
+    calls: [{
+      contract: app.id, function: 'withdraw', required: true,
+      args: [Address.fromString(owner).toScVal(), nativeToScVal(amount, { type: 'i128' })],
+    }],
+    floors: [{ token, min: amount * 995n / 1000n }],
+    deadline: BigInt(Math.floor(Date.now() / 1000) + 300),
+  })).signAndSend();
+  const { hash, feeStroops } = await confirm('one real exit from the sample app', sent.sendTransactionResponse.hash);
+  must(await balance() - before === amount - BigInt(feeStroops), 'the account did not get 100 XLM minus the cost');
+  must((await leaves.box.saved({ owner })).result === 0n, 'the box still holds money for the account that left');
+  must((await stays.box.saved({ owner: stays.saver.publicKey() })).result === amount, 'the exit touched the money of someone else');
+  console.log(`   ok   ${xlm(amount)} XLM came out, cost ${xlm(feeStroops)} XLM. The money of the other account is still there`);
+  return { ...app, token, saver: stays.saver.publicKey(), savedStroops: String(amount), depositTx: stays.hash, exitTx: hash };
+}
+
+const save = (deployment) => {
+  mkdirSync('deployments', { recursive: true });
+  writeFileSync(FILE, `${JSON.stringify(deployment, null, 2)}\n`);
+};
+
 console.log('1  Building');
 stellar('contract', 'build');
 
@@ -190,8 +240,19 @@ const deployer = stellar('keys', 'address', ACCOUNT).out;
 if (!(await fetch(`${HORIZON}/accounts/${deployer}`)).ok) await server.fundAddress(deployer);
 console.log(`   ${deployer}`);
 
-console.log('3  Contracts');
 const release = 'target/wasm32v1-none/release';
+const SAMPLE = `${release}/outlive_sample_app.wasm`;
+if (process.argv[2] === 'sample') {
+  console.log('3  The sample app');
+  const known = JSON.parse(readFileSync(FILE, 'utf8'));
+  const sample = await sampleApp(known.contracts.exit.id, SAMPLE);
+  // An older sample app is replaced, together with its transactions.
+  save({ ...known, sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions } });
+  console.log(`4  All ${transactions.length} transactions succeeded. Added to ${FILE}`);
+  process.exit();
+}
+
+console.log('3  Contracts');
 const exit = await deploy('exit', `${release}/outlive_exit.wasm`);
 const guides = await deploy('guides', `${release}/outlive_registry.wasm`);
 
@@ -211,8 +272,11 @@ console.log(`   ok   read back from Stellar, all ${body.length} bytes are the sa
 console.log('5  One real exit');
 const trial = await tryExit(exit.id);
 
-mkdirSync('deployments', { recursive: true });
-writeFileSync('deployments/testnet.json', `${JSON.stringify({
+console.log('6  The sample app');
+const first = transactions.splice(0);
+const sample = await sampleApp(exit.id, SAMPLE);
+
+save({
   network: 'testnet',
   networkPassphrase: Networks.TESTNET,
   rpcUrl: RPC,
@@ -221,6 +285,7 @@ writeFileSync('deployments/testnet.json', `${JSON.stringify({
   contracts: { exit, guides },
   guide: { file: GUIDE, author: deployer, code: guide.code, version: 1, bytes: body.length, tx: guideTx },
   firstExit: trial,
-  transactions,
-}, null, 2)}\n`);
-console.log(`6  All ${transactions.length} transactions succeeded. Saved deployments/testnet.json`);
+  transactions: first,
+  sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions },
+});
+console.log(`7  All ${first.length + transactions.length} transactions succeeded. Saved ${FILE}`);

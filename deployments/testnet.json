@@ -86,5 +86,63 @@
       "ledger": 6388542,
       "feeStroops": 15099
     }
-  ]
+  ],
+  "sampleApp": {
+    "id": "CAD272LPSISC6AYC6GOAELJUIBZJAQBEVWUOUWTPUZULZP6JNVVEEYLV",
+    "wasmHash": "b763e022026965b0409b46d6a82ff025ca3c296f7e1606e2af032ee0c9a089e6",
+    "wasmBytes": 2581,
+    "aliveUntilLedger": 9335465,
+    "uploadTx": "bc41b3ef41095a201d465bc0183fdf70a8b670b34a14c77f087a4dad056b55eb",
+    "createTx": "674dbe25c25e7c075fdc6f1bef4c9e35c17203becbd0c1f92cfb63e588d6b6a9",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "saver": "GAIFLJYRM76M3RBCJTQQ7NUPV6VYPNXDYWG3WNMQXQ5TWQZ2Y76TSFGE",
+    "savedStroops": "1000000000",
+    "depositTx": "0bbc4c197399112195103d14665dbe034d1e1076888a030f53554391de4e0756",
+    "exitTx": "c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e",
+    "deployedAt": "2026-12-23T08:03:53.322Z",
+    "transactions": [
+      {
+        "what": "upload sample app code",
+        "hash": "bc41b3ef41095a201d465bc0183fdf70a8b670b34a14c77f087a4dad056b55eb",
+        "ledger": 6397862,
+        "feeStroops": 3607352
+      },
+      {
+        "what": "create sample app contract",
+        "hash": "674dbe25c25e7c075fdc6f1bef4c9e35c17203becbd0c1f92cfb63e588d6b6a9",
+        "ledger": 6397863,
+        "feeStroops": 27270
+      },
+      {
+        "what": "keep sample app address alive",
+        "hash": "b3ace845147313af4adcde6cfe9f1ac1fe542cfc08f67c82c1cf1f12dc91e991",
+        "ledger": 6397865,
+        "feeStroops": 522858
+      },
+      {
+        "what": "keep sample app code alive",
+        "hash": "c1d93c5e88dfa445732dedc6ba8449bc7f2c178ece2d7fdaec7f6235189045cf",
+        "ledger": 6397867,
+        "feeStroops": 83732685
+      },
+      {
+        "what": "put 100 XLM into the sample app",
+        "hash": "0bbc4c197399112195103d14665dbe034d1e1076888a030f53554391de4e0756",
+        "ledger": 6397870,
+        "feeStroops": 589180
+      },
+      {
+        "what": "put 100 XLM into the sample app, to leave again",
+        "hash": "bc18946c08b8e5fdbda9dfdcb2b9142947348c9092241c8ef5ddea5b4826c9dd",
+        "ledger": 6397872,
+        "feeStroops": 466022
+      },
+      {
+        "what": "one real exit from the sample app",
+        "hash": "c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e",
+        "ledger": 6397874,
+        "feeStroops": 11337
+      }
+    ]
+  }
 }
