@@ -2,33 +2,35 @@
 // Stellar does not answer in these checks, so they never depend on the internet. With "live" it asks Stellar for real.
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
-import { Keypair } from '@stellar/stellar-sdk';
+import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import { chromium, devices } from 'playwright';
-import { serveFolder } from './browser.mjs';
+import { addReader, serveFolder } from './browser.mjs';
 
 const site = await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), 4181, { onePage: true });
 const browser = await chromium.launch();
 
-const STELLAR = /^https:\/\/(mainnet\.sorobanrpc\.com|rpc\.lightsail\.network|soroban-rpc\.mainnet\.stellar\.gateway\.fm|soroban-testnet\.stellar\.org)\//;
+const STELLAR = /^https:\/\/(mainnet\.sorobanrpc\.com|rpc\.lightsail\.network|soroban-rpc\.mainnet\.stellar\.gateway\.fm|soroban-testnet\.stellar\.org|friendbot\.stellar\.org)\//;
+const isLive = process.argv[2] === 'live';
 /** Every public connection says that it is too busy. */
 const silent = (page) => page.route(STELLAR, (route) => route.fulfill({
   headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
   json: { jsonrpc: '2.0', id: 1, error: { code: -32004, message: 'preflight queue full; retry later' } },
 }));
 
-/** Opens a page and collects everything that goes wrong on it. Only the home page may ask Stellar, and no page may ask anyone else. */
+/** Opens a page and collects everything that goes wrong on it. Only the home page and the try page may ask Stellar, and no page may ask anyone else. */
 async function open(options, { path = '/styleguide', before } = {}) {
   const context = await browser.newContext(options);
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', (e) => wrong.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
+  // A public connection may drop a question. The page then asks again, so only its answer on the screen counts.
+  page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
   // Leaving a page cancels its open questions to Stellar. That is no fault.
-  page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && r.failure()?.errorText === 'net::ERR_ABORTED')) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(path === '/' && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && (isLive || r.failure()?.errorText === 'net::ERR_ABORTED'))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   if (before) await before(page);
   await page.goto(site.url + path);
-  if (path !== '/rescue') await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
-  return { page, done: async () => { assert.deepEqual(wrong, []); await context.close(); } };
+  if (['/', '/styleguide'].includes(path)) await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
+  return { context, page, done: async () => { assert.deepEqual(wrong, []); await context.close(); } };
 }
 /** A test computer has no graphics chip, and the page would keep its picture. This lets it draw anyway. */
 const allow3D = (page) => page.route('**/worker*.js', async (route) => {
@@ -105,6 +107,9 @@ const checks = {
     await field(page).fill(Keypair.random().publicKey()); await look(page);
     await page.locator('.found').getByText('we cannot say what is inside').waitFor({ timeout: 25_000 });
     assert.equal(await page.getByText('We found nothing').count(), 0, 'no answer is shown as "nothing"');
+    await page.getByRole('button', { name: 'Try the sample' }).click();
+    await page.getByText('The trial did not work this time').waitFor({ timeout: 25_000 });
+    assert.doesNotMatch(await page.locator('.leave').textContent(), /Contract works|\d XLM/);
     await done();
   },
   'the address box helps with the usual mistakes, and throws a secret key away': async () => {
@@ -125,6 +130,20 @@ const checks = {
     await page.getByText('There is a typing mistake').waitFor();
     await done();
   },
+  'the try page: a person who cancels, and a Stellar that does not answer': async () => {
+    const { context, page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/try', before: silent });
+    await page.getByText('Rescue a wallet yourself').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await addReader(context, page);
+    await page.getByRole('button', { name: 'Make a wallet with my passkey' }).click();
+    await page.getByText('That did not work this time').waitFor({ timeout: 25_000 });
+    assert.equal(await page.getByText('Your wallet is ready').count(), 0);
+    await page.goto(`${site.url}/try?gone`);
+    await page.evaluate(() => { navigator.credentials.get = async () => { throw new DOMException('cancelled', 'NotAllowedError'); }; });
+    await page.getByRole('button', { name: 'Use your passkey' }).click();
+    await page.getByText('The passkey was not used').waitFor();
+    await done();
+  },
   'on a phone: the menu opens, and the rescue says that it needs a computer': async () => {
     const { page, done } = await open(devices['Pixel 7'], { path: '/', before: silent });
     await page.getByRole('button', { name: 'Menu' }).click();
@@ -137,8 +156,66 @@ const checks = {
   },
 };
 
-/** These ask Stellar mainnet for real. */
+const testnet = new rpc.Server('https://soroban-testnet.stellar.org');
+/** Reads an XLM balance straight from testnet, not from any screen. */
+async function xlm(who, asker) {
+  const tx = new TransactionBuilder(await testnet.getAccount(asker), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(new Contract(Asset.native().contractId(Networks.TESTNET)).call('balance', Address.fromString(who).toScVal())).setTimeout(30).build();
+  const { hi, lo } = (await testnet.simulateTransaction(tx)).result.retval.i128;
+  return (BigInt(hi) << 64n) + BigInt(lo);
+}
+/** A picture of every step, when PICTURES names a folder. */
+const picture = async (page, name) => { if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.png`, fullPage: true }); };
+
+/** These ask Stellar for real: Phoenix on mainnet, our sample app on testnet. */
 const live = {
+  ...Object.fromEntries([375, 1440].map((width) => [`the sample app at ${width} pixels: a live trial exit, and no wallet is needed`, async () => {
+    const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/' });
+    await page.getByRole('button', { name: 'Try the sample' }).click();
+    const sample = page.locator('.leave');
+    await sample.getByText('Yes, all of it').waitFor({ timeout: 40_000 });
+    const text = await sample.textContent();
+    for (const part of ['Sample, not real money', 'The trial paid100.00 XLM', 'You receive at least99.50 XLM', 'A trial moves nothing']) assert.ok(text.includes(part), `"${part}" is missing in: ${text}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await sample.getByRole('button', { name: 'Look inside my own address' }).click();
+    assert.equal(await field(page).evaluate((e) => e === document.activeElement), true);
+    await done();
+  }])),
+  ...Object.fromEntries([375, 1440].map((width) => [`the try page at ${width} pixels: a real wallet, its website gone, and a real rescue with the passkey alone`, async () => {
+    const { context, page, done } = await open({ viewport: { width, height: 850 } }, { path: '/try' });
+    await addReader(context, page);
+    const started = Date.now(), step = async (title, name) => {
+      await page.getByRole('heading', { name: title }).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      await picture(page, `try-${name}-${width}`);
+    };
+    await step('Rescue a wallet yourself', '1');
+    await page.getByRole('button', { name: 'Make a wallet with my passkey' }).click();
+    await step('Your wallet is ready', '2');
+    const old = (await page.locator('.address code').textContent()).trim();
+    await page.getByRole('button', { name: 'Make the website disappear' }).click();
+    await step('The website is gone', '3');
+    // The page must have nothing left: no address on the screen, and nothing kept in the browser.
+    const kept = await page.evaluate(async () => JSON.stringify([document.body.textContent, { ...localStorage }, { ...sessionStorage }, await indexedDB.databases(), document.cookie, location.href]));
+    assert.equal(kept.includes(old), false, 'the page still knows the old wallet');
+    assert.ok(kept.includes(',{},{},[],"",'), `the page kept something: ${kept}`);
+    await page.getByRole('button', { name: 'Use your passkey' }).click();
+    await step('We found your wallet', '4');
+    const [found, to] = (await page.locator('.address code').allTextContents()).map((a) => a.trim());
+    assert.equal(found, old);
+    const before = await xlm(to, to);
+    assert.equal(await xlm(old, to), 100_0000000n, 'something moved before the approval');
+    await page.getByRole('button', { name: 'Move these tokens' }).click();
+    await step('Your tokens are out', '5');
+    const hash = (await page.getByRole('link', { name: 'See the transaction' }).getAttribute('href')).split('/').pop();
+    const sent = await testnet.getTransaction(hash);
+    assert.equal(sent.status, 'SUCCESS');
+    assert.equal(await xlm(old, to), 0n);
+    assert.equal(await xlm(to, to), before + 100_0000000n - BigInt(sent.resultXdr.feeCharged.toString()));
+    console.log(`  read   rescued in ${((Date.now() - started) / 1000).toFixed(0)} s: https://stellar.expert/explorer/testnet/tx/${hash}`);
+    await done();
+  }])),
   'Phoenix: live numbers, and an answer from every pool': async () => {
     const { page, done } = await open({}, { path: '/' });
     const phoenix = page.locator('.phoenix');
@@ -162,7 +239,7 @@ const live = {
 
 let failed = 0;
 try {
-  await Promise.all(Object.entries(process.argv[2] === 'live' ? live : checks).map(async ([name, check]) => {
+  await Promise.all(Object.entries(isLive ? live : checks).map(async ([name, check]) => {
     try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
   }));
 } finally { await browser.close(); await site.stop(); }
