@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/exit", "contracts/registry", "contracts/sample-app", "tests/rescue"]
+members = ["contracts/exit", "contracts/sample-app", "tests/rescue"]
 
 [workspace.package]
 version = "0.1.0"

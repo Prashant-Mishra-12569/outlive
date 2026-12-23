@@ -4,9 +4,9 @@
 //      npm run deploy -- pool      only the sample pool: Phoenix's own code from mainnet, on testnet
 //
 // 1. build   2. account   3. deploy, and pay to keep the contracts alive
-// 4. publish one guide and read it back   5. one real exit between two throwaway
-// accounts   6. the sample app, with test money in it, and one real exit from it
-// 7. the sample pool   8. every transaction was checked on a second source
+// 4. one real exit between two throwaway accounts   5. the sample app, with test
+// money in it, and one real exit from it   6. the sample pool
+// 7. every transaction was checked on a second source
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +33,6 @@ const PHOENIX = {
 const PHOENIX_SHARES = '36569aa188be6573d60a3c3e2ebf61d4dfb9790b08d8607af4c09108b73007bd';
 const ACCOUNT = 'outlive-deployer';
 const FILE = 'deployments/testnet.json';
-const GUIDE = 'guides/phoenix-xlm-usdc.json';
 // A new contract on testnet sleeps after 7 days. We pay for 170 days up front.
 const KEEP_LEDGERS = 170 * 17_280;
 const CLI_NETWORK = ['--rpc-url', RPC, '--network-passphrase', Networks.TESTNET];
@@ -123,12 +122,6 @@ async function firstToExpire(id, wasmHash) {
   );
   must(entries.length === 2, 'Stellar did not return both the contract and its code');
   return Math.min(...entries.map((e) => e.liveUntilLedgerSeq));
-}
-
-/** The guide must describe the code that Phoenix runs right now. Read-only. */
-async function checkGuideStillFits({ code, body }) {
-  const live = sha256(await mainnetCode(body.contract));
-  must(live === code, `${body.app} runs new code (${live}). Rewrite the guide first.`);
 }
 
 /** Code from mainnet, by the address of a contract or by its fingerprint. Read-only. */
@@ -339,32 +332,18 @@ if (process.argv[2] === 'pool') {
   process.exit();
 }
 
-console.log('3  Contracts');
+console.log('3  The exit contract');
 const exit = await deploy('exit', `${release}/outlive_exit.wasm`);
-const guides = await deploy('guides', `${release}/outlive_registry.wasm`);
 
-console.log('4  One guide');
-const guide = JSON.parse(readFileSync(GUIDE, 'utf8'));
-await checkGuideStillFits(guide);
-const body = Buffer.from(JSON.stringify(guide.body));
-const published = stellar('contract', 'invoke', '--id', guides.id, '--source', ACCOUNT, ...CLI_NETWORK, '--send', 'yes',
-  '--', 'publish', '--author', deployer, '--code', guide.code, '--version', '1', '--body', body.toString('hex'));
-const [guideTx] = hashesIn(published.log);
-must(guideTx, 'could not read the guide transaction from the CLI output');
-await confirm('publish the Phoenix guide', guideTx);
-const { result: stored } = await (await clientFor(guides.id)).get({ author: deployer, code: Buffer.from(guide.code, 'hex') });
-must(stored.version === 1 && Buffer.from(stored.body).equals(body), 'the guide we read back is different');
-console.log(`   ok   read back from Stellar, all ${body.length} bytes are the same`);
-
-console.log('5  One real exit');
+console.log('4  One real exit');
 const trial = await tryExit(exit.id);
 
-console.log('6  The sample app');
+console.log('5  The sample app');
 const first = transactions.splice(0);
 const sample = await sampleApp(exit.id, SAMPLE);
 const second = transactions.splice(0);
 
-console.log('7  The sample pool');
+console.log('6  The sample pool');
 const pool = await samplePool();
 
 save({
@@ -373,11 +352,10 @@ save({
   rpcUrl: RPC,
   deployedAt: new Date().toISOString(),
   deployer,
-  contracts: { exit, guides },
-  guide: { file: GUIDE, author: deployer, code: guide.code, version: 1, bytes: body.length, tx: guideTx },
+  contracts: { exit },
   firstExit: trial,
   transactions: first,
   sampleApp: { ...sample, deployedAt: new Date().toISOString(), transactions: second },
   samplePool: { ...pool, deployedAt: new Date().toISOString(), transactions },
 });
-console.log(`8  All ${first.length + second.length + transactions.length} transactions succeeded. Saved ${FILE}`);
+console.log(`7  All ${first.length + second.length + transactions.length} transactions succeeded. Saved ${FILE}`);

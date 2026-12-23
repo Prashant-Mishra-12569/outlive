@@ -99,6 +99,6 @@ test('our own files: every transaction of testnet.json is in EVIDENCE.md, and th
   const written = new Set(evidence.map((c) => c.hash));
   assert.deepEqual(claims.filter((c) => !written.has(c.hash)), []);
   assert.ok(evidence.filter((c) => c.refused).length >= 3);
-  assert.equal(contracts.length, 6);
+  assert.equal(contracts.length, 5);
   for (const c of contracts) assert.ok(read('EVIDENCE.md').includes(c.id) && read('EVIDENCE.md').includes(c.wasmHash.slice(0, 16)));
 });

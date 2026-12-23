@@ -1361,13 +1361,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "outlive-registry"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk",
-]
-
-[[package]]
 name = "outlive-rescue-test"
 version = "0.1.0"
 dependencies = [
