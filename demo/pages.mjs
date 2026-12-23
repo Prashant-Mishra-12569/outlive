@@ -27,8 +27,8 @@ async function open(options, { path = '/styleguide', before } = {}) {
   page.on('pageerror', (e) => wrong.push(String(e)));
   // A public connection may drop a question. The page then asks again, so only its answer on the screen counts.
   page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
-  // Leaving a page cancels its open questions to Stellar. That is no fault.
-  page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && (isLive || r.failure()?.errorText === 'net::ERR_ABORTED'))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
+  // Leaving a page cancels everything that it still loads. That is no fault. A missing or a blocked file has another error.
+  page.on('requestfailed', (r) => { if (r.failure()?.errorText !== 'net::ERR_ABORTED' && !(isLive && STELLAR.test(r.url()))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
   page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/rescue', '/phoenix', '/phoenix?sample', '/check'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   await context.route(/^https:\/\/(mainnet|rpc\.lightsail|soroban-rpc\.mainnet)/, (route) => {
     if (!route.request().postData()?.includes('"sendTransaction"')) return route.fallback();
@@ -416,9 +416,11 @@ const live = {
   },
 };
 
+const chosen = Object.entries(isLive ? live : checks).filter(([name]) => name.includes(process.env.ONLY ?? ''));
 let failed = 0;
 try {
-  await Promise.all(Object.entries(isLive ? live : checks).filter(([name]) => name.includes(process.env.ONLY ?? '')).map(async ([name, check]) => {
+  if (!chosen.length) throw new Error(`No check has "${process.env.ONLY}" in its name`);
+  await Promise.all(chosen.map(async ([name, check]) => {
     try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
   }));
 } finally { await browser.close(); await site.stop(); }
