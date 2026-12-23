@@ -1,4 +1,5 @@
-import { Stop, type AskPasskey } from '@outlive/core';
+import { Stop } from './errors.js';
+import type { AskPasskey } from './signature.js';
 
 /** The browser does not say why: cancelled, too late, or no passkey for this site. */
 export class NoPasskey extends Error {}

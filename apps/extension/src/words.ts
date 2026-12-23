@@ -1,6 +1,5 @@
-import { Stop, type StopCode } from '@outlive/core';
+import { BadSiteName, NoPasskey, Stop, type StopCode } from '@outlive/core';
 import type { Message } from '@outlive/ui';
-import { BadSiteName, NoPasskey } from './passkey';
 
 /** Nothing is ever sent from this extension, so "nothing moved" is always true here. */
 export const STOPS: Record<StopCode, Message> = {

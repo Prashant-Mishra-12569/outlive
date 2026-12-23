@@ -1,6 +1,6 @@
 import { Stop, type StopCode } from '@outlive/core';
 import { expect, test } from 'vitest';
-import { BadSiteName, NoPasskey } from '../src/passkey';
+import { BadSiteName, NoPasskey } from '@outlive/core';
 import { NOT_ALLOWED, NOT_A_SITE, STOPS, explain } from '../src/words';
 
 const all = [

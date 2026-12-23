@@ -4,6 +4,7 @@ export { connect, readThrough, type Reader } from './connection.js';
 export { PHOENIX, phoenixDeposits, phoenixPools, phoenixTotal, tryLeavingPhoenix, type Deposit, type Pool, type Trial } from './phoenix.js';
 export { KNOWN_TOKENS, acceptToken, balanceOf, holdings, readToken, type Holding, type Token } from './tokens.js';
 export { readWallet, walletType, type Wallet, type WalletType } from './wallet.js';
+export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
 export {
   MAX_FLOORS, VALID_LEDGERS, approvedCalls, checkNewWallet, minimumsFromTrial, planExit, prepareSend, readSignedExit,

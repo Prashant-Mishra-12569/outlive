@@ -10,7 +10,7 @@ export interface PasskeyAnswer {
   signature: Uint8Array;
 }
 
-/** Asks for the passkey. The browser part lives outside this package. */
+/** Asks for the passkey. passkey.ts has the browser part. */
 export type AskPasskey = (challenge: Uint8Array, credentialId: Uint8Array) => Promise<PasskeyAnswer>;
 
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;

@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, MAX_FLOORS, Stop, balanceOf, connect, holdings, planExit, readToken, signExit, tryExit,
+  KNOWN_TOKENS, MAX_FLOORS, Stop, balanceOf, connect, holdings, passkeyOf, planExit, readToken, signExit, tryExit,
   type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
-import { passkeyOf } from './passkey';
 import type { Rescue } from './requests';
 import type { Site } from './site';
 import { store } from './store';

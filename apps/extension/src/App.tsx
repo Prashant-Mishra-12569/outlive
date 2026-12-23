@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
-import { Stop, connect, findWallet, readWallet, type Wallet } from '@outlive/core';
+import { Stop, connect, findWallet, passkeyOf, readWallet, type Wallet } from '@outlive/core';
 import { NETWORK, Problem, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
-import { passkeyOf } from './passkey';
 import type { Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, store } from './store';
