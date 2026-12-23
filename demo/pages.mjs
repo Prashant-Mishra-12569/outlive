@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
+import axe from 'axe-core';
 import { chromium, devices } from 'playwright';
 import { addReader, serveFolder } from './browser.mjs';
 
@@ -64,6 +65,33 @@ const checks = {
     });
     assert.equal(side, 0, 'the page scrolls to the side');
     assert.deepEqual(small, []); assert.deepEqual(unnamed, []);
+    await done();
+  }]))),
+  ...Object.fromEntries(['/', '/try', '/rescue', '/phoenix', '/check', '/styleguide'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
+    // Without movement, so that nothing is measured while it fades in.
+    const { page, done } = await open({ viewport: { width, height: 850 }, reducedMotion: 'reduce' }, { path, before: silent });
+    await page.locator('h1').first().waitFor();
+    await page.addStyleTag({ content: '.part { content-visibility: visible !important; }' });
+    await page.evaluate(axe.source);
+    const found = await page.evaluate(async () => (await window.axe.run()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`));
+    assert.deepEqual(found, []);
+    // Every button, link and field gets the focus, one after the other, and you can see where it is.
+    const all = await page.evaluate(() => [...document.querySelectorAll('button, a[href], input, summary')].filter((e) => e.checkVisibility() && !e.disabled && e.tabIndex >= 0).length);
+    const seen = new Set();
+    // Some pages start on their title. One more round then reaches what stands before it.
+    for (let i = 0; i <= all; i++) {
+      await page.keyboard.press('Tab');
+      const now = await page.evaluate(() => {
+        const e = document.activeElement;
+        if (e === document.body) return undefined;
+        const look = getComputedStyle(e), around = getComputedStyle(e.parentElement);
+        return { name: `${e.tagName} ${e.textContent || e.name} ${[...document.querySelectorAll('*')].indexOf(e)}`, shown: [look, around].some((s) => s.outlineStyle !== 'none' && s.outlineWidth !== '0px') };
+      });
+      if (!now) continue;
+      assert.ok(now.shown, `you cannot see the focus on: ${now.name}`);
+      seen.add(now.name);
+    }
+    assert.equal(seen.size, all, 'the Tab key does not reach everything');
     await done();
   }]))),
   'the 3D object starts and the ball rolls out': async () => {

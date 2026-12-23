@@ -45,6 +45,7 @@ These are the ones we chose ourselves. Each brings packages of its own, all list
 | vitest | 5.1.2 | MIT |
 | esbuild | 0.28.2 | MIT |
 | playwright | 1.66.1 | Apache-2.0 |
+| axe-core (test only) | 4.14.1 | MPL-2.0 |
 | typescript | 7.1.2 | Apache-2.0 |
 | @types/node | 24.19.5 | MIT |
 | @types/react | 19.3.4 | MIT |
