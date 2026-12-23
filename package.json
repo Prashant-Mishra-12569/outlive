@@ -14,12 +14,12 @@
     "tests/finder"
   ],
   "scripts": {
-    "build": "npm run build -w @outlive/core && npm run build -w @outlive/extension && npm run build -w @outlive/web",
+    "build": "npm run build -w @outlive/core && npm run zip -w @outlive/extension && npm run build -w @outlive/web",
     "test": "npm run build -w @outlive/core && npm test --workspaces --if-present",
     "gate-1": "node gate-1/serve.mjs",
     "gate-2": "npm run build -w @outlive/core && npm run gate-2 -w @outlive/demo",
     "deploy": "node scripts/deploy.mjs",
-    "web": "npm run build -w @outlive/core && npm start -w @outlive/web",
+    "web": "npm run build -w @outlive/core && npm run zip -w @outlive/extension && npm start -w @outlive/web",
     "build:for-tests": "npm run build -w @outlive/core && npm run build:for-tests -w @outlive/extension && npm run build -w @outlive/web",
     "test:pages": "npm run build -w @outlive/core && npm run build -w @outlive/web && npm run pages -w @outlive/demo",
     "test:live": "npm run build -w @outlive/core && npm run build -w @outlive/web && npm run pages -w @outlive/demo -- live",

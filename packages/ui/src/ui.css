@@ -118,4 +118,7 @@ main.wide { max-width: 1320px; padding: 0 clamp(16px, 4vw, 40px) 96px; }
 .computer { display: grid; gap: 22px; padding-top: 12px; }
 ol.rows { counter-reset: n; }
 ol.rows > li { counter-increment: n; justify-content: flex-start; padding: 12px 0; }
+ol.rows li .button.small { display: flex; width: max-content; margin: 12px 0 4px; }
+.copy-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 12px; padding: 8px 8px 11px 16px; border-radius: var(--r-control); background: var(--mist); }
+.copy-line code { font: 500 15px/1.5 var(--mono); }
 ol.rows > li::before { content: counter(n); flex: none; width: 1.2em; font: 640 20px/1.2 var(--display); color: var(--exit); }

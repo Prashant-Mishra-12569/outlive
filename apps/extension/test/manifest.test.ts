@@ -6,7 +6,7 @@ import config from '../wxt.config';
 const manifest = (mode: string) => (config.manifest as (env: { mode: string }) => Record<string, unknown>)({ mode });
 
 test('the real extension starts with no permission for any site', () => {
-  expect(manifest('production')).toMatchObject({ name: 'Outlive', permissions: ['storage'], externally_connectable: { matches: ['http://localhost/*'] } });
+  expect(manifest('production')).toMatchObject({ name: 'Outlive', permissions: ['storage'], externally_connectable: { matches: ['https://outlive-stellar.vercel.app/*', 'http://localhost/*'] } });
   expect(manifest('production')).not.toHaveProperty('host_permissions');
   expect(manifest('production')).not.toHaveProperty('content_scripts');
 });

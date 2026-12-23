@@ -6,6 +6,7 @@
   "license": "MIT",
   "scripts": {
     "build": "wxt build",
+    "zip": "wxt zip",
     "build:for-tests": "wxt build --mode for-tests",
     "test": "tsc -p tsconfig.json && vitest run"
   },

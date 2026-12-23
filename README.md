@@ -79,6 +79,9 @@ It makes its own free testnet account. It replaces `deployments/testnet.json`.
 2. Press "Load unpacked" and choose `apps/extension/dist/chrome-mv3`.
 3. Go to http://localhost:4180/rescue and follow the steps.
 
+Without this repository: the same page online has a button that downloads the
+extension, and shows these steps.
+
 It works in Chrome, on Stellar testnet only.
 
 To let a script click through every screen: `npm run test:rescue`

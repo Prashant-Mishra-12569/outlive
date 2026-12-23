@@ -1,7 +1,8 @@
 import { StrKey } from '@stellar/stellar-sdk';
+import { SITE } from '../../../packages/ui/src/network';
 
-/** The only pages that may talk to this extension. */
-export const PAGES = ['http://localhost/*'];
+/** The only pages that may talk to this extension: ours, and the same page on the person's own computer. */
+export const PAGES = [`${SITE}/*`, 'http://localhost/*'];
 
 /** One rescue. The address and the page that asked never change after the start. */
 export interface Rescue {

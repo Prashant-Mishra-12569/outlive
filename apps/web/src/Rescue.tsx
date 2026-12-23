@@ -16,6 +16,7 @@ function explain(e: unknown): Message {
   if (e instanceof Stop) return { title: 'We stopped', text: e.message, ...(e.detail && { detail: `${e.code}: ${e.detail}` }) };
   return { title: 'That did not work', text: e instanceof Error ? e.message : String(e) };
 }
+const NO_EXTENSION = 'We cannot find the Outlive extension';
 /** An approval that waited too long cannot be used, so start again. */
 const START_AGAIN = 'The approval works for about 5 minutes. If it ran out, start again. Nothing moved.';
 
@@ -43,7 +44,7 @@ export function Rescue() {
         on = false;
         setView({ at: 'extension', waiting: false });
         setProblem({
-          missing: { title: 'We cannot find the Outlive extension', text: 'Add it to Chrome on this computer, then reload this page. The steps are below.' },
+          missing: { title: NO_EXTENSION, text: 'Add it to Chrome on this computer. The three steps are below.' },
           closed: { title: 'The rescue tab was closed', text: 'Nothing moved. Start again when you are ready.' },
           refused: { title: 'The extension did not accept this page', text: 'Nothing moved. Reload this page and try again.' },
         }[reply.state]);
@@ -132,7 +133,7 @@ export function Rescue() {
         {!view.waiting && (
           <button className="main" disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: true }); }}>Start the rescue</button>
         )}
-        {!view.waiting && <Install />}
+        {!view.waiting && <Install open={problem?.title === NO_EXTENSION} />}
       </Sheet>
     );
   }
@@ -163,15 +164,26 @@ function TokenName({ contract }: { contract: string }) {
   return <><p>{code ? `Token: ${code}` : 'Reading the token name…'}</p><FullAddress value={contract} /></>;
 }
 
-function Install() {
+function Install({ open }: { open: boolean }) {
   return (
-    <details>
-      <summary>How to add the extension</summary>
-      <ol className="soft">
-        <li>In the Outlive folder, run <code>npm run build</code>.</li>
-        <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
-        <li>Press "Load unpacked" and choose <code>apps/extension/dist/chrome-mv3</code>.</li>
+    <details open={open}>
+      <summary>Add the Outlive extension first, in three steps</summary>
+      <ol className="rows">
+        <li><span>Download it, then unpack the file. On Windows: right-click it, then "Extract all".<a className="button small" href="/outlive-extension.zip" download>Download the extension</a></span></li>
+        <li><span>Open a new tab in Chrome and go to this address. Turn on "Developer mode" at the top right.<CopyLine text="chrome://extensions" /></span></li>
+        <li><span>Press "Load unpacked" and choose the folder that you just unpacked. Then come back here and reload this page.</span></li>
       </ol>
+      <p className="soft">It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
     </details>
+  );
+}
+
+/** Chrome does not let a page link to its own settings, so the person pastes the address. */
+function CopyLine({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="copy-line"><code>{text}</code><button type="button" className="small" onClick={() => {
+      void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+    }}>{copied ? 'Copied' : 'Copy'}</button></span>
   );
 }

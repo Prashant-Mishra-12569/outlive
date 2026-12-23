@@ -1,5 +1,8 @@
 import deployment from '../../../deployments/testnet.json';
 
+/** Where our page is online. The extension also accepts the same page on localhost, in case this one is gone. */
+export const SITE = 'https://outlive-stellar.vercel.app';
+
 /** The exit contract is on testnet only, so everything here is testnet only. */
 export const NETWORK = {
   name: 'Stellar testnet',
