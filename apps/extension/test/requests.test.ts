@@ -32,7 +32,7 @@ describe('what a page may send', () => {
 
   test('anything else opens nothing and saves nothing', async () => {
     for (const message of [{ to, challenge: 'AAAA' }, { sign: 'this' }]) expect(await ask(message)).toEqual({ state: 'refused' });
-    for (const sender of [{}, { ...page, frameId: 3 }, { ...page, tab: {} }, { frameId: 0, tab: { id: 5 } }, { ...page, origin: 'http://localhost:9999' }, { ...page, origin: 'https://outlive-stellar.vercel.app.evil.com' }]) {
+    for (const sender of [{}, { ...page, frameId: 3 }, { ...page, tab: {} }, { frameId: 0, tab: { id: 5 } }, { ...page, origin: 'http://localhost:9999' }, { ...page, origin: 'http://localhost:41801' }, { ...page, origin: 'http://localhost' }, { ...page, origin: 'https://outlive-stellar.vercel.app.evil.com' }]) {
       expect(await ask({ to }, sender)).toEqual({ state: 'refused' });
     }
     expect(open).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe('one rescue', () => {
   test('the approval goes once, and only to the page that asked', async () => {
     await ask();
     await store.put({ ...only(), state: 'approved', approval: 'signed' });
-    for (const other of [{ ...page, tab: { id: 6 } }, { ...page, origin: 'https://outlive-stellar.vercel.app' }]) {
+    for (const other of [{ ...page, tab: { id: 6 } }, { ...page, origin: 'http://localhost:4183' }, { ...page, origin: 'https://outlive-stellar.vercel.app' }]) {
       expect(await ask({ to }, other)).toEqual({ state: 'waiting' });
     }
     expect(await ask()).toEqual({ state: 'approved', approval: 'signed' });

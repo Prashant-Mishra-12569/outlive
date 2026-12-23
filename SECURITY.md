@@ -24,7 +24,7 @@ Phoenix’s contract.
 | It gives the permission back after the approval, when you type another address, when you close the rescue tab, load it again or go to another page in it, and when Chrome starts. If the browser does not take it back, the screen says so | [tests](apps/extension/test/requests.test.ts), [App.tsx](apps/extension/src/App.tsx), [background.ts](apps/extension/entrypoints/background.ts), [picture from a real rescue](docs/images/real-rescue-permission.png) |
 | It warns when the site still answers. You must type the site's name to go on | [test of the check](apps/extension/test/site.test.ts), [script through the screens](demo/rescue.mjs) |
 | A page may send it one thing: the address of the new wallet. A message with anything more is refused | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
-| Only our website, and the same page on your own computer (`localhost:4180`), may send it a message. All others are refused | [manifest test](apps/extension/test/manifest.test.ts), [origin test](apps/extension/test/requests.test.ts) |
+| Only our website, and the same page on your own computer (`localhost`, ports 4180 to 4189), may send it a message. All others are refused | [manifest test](apps/extension/test/manifest.test.ts), [origin test](apps/extension/test/requests.test.ts) |
 | It makes the text for the passkey itself. The first time it is random and only finds your wallet. The second time it is the exit on your screen | [App.tsx](apps/extension/src/App.tsx), [exit.ts](packages/core/src/exit.ts) |
 | It tries the exit before it asks for the approval. If the trial fails, it stops | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [exit test](packages/core/test/exit.test.ts) |
 | You type the last 6 characters of your new wallet. They stay hidden until you typed them. Then you see the full address | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [script](demo/rescue.mjs) |
@@ -93,7 +93,7 @@ amount that must arrive.
 - **A test wallet is weaker.** Its key stays in the browser tab
   ([new-wallet.ts](apps/web/src/new-wallet.ts)), and you read its address on our own page. If somebody
   changed that page, the last 6 characters would not help.
-- **Another program on your computer could use `localhost:4180`.** It could ask the extension to open a
+- **Another program on your computer could use one of these ports.** It could ask the extension to open a
   rescue, but it cannot approve anything. Close a rescue tab that you did not open.
 - **A bad Stellar connection can lie to your eyes.** It can show wrong balances. It cannot
   change what the passkey signs. The page shows the highest cost before the new wallet signs. You can check a result on another Stellar website.

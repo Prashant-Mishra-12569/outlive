@@ -3,8 +3,8 @@ import { SITE } from '../../../packages/ui/src/network';
 
 /** The only pages that may talk to this extension: ours, and the same page on the person's own computer. */
 export const PAGES = [`${SITE}/*`, 'http://localhost/*'];
-/** Chrome lets every page on localhost through, so we look at the exact origin again. */
-const ORIGINS = [SITE, 'http://localhost:4180'];
+/** Chrome lets every page on localhost through, so we look again. Our page uses port 4180, or one of the next nine when that is taken. */
+const isOurs = (origin: string) => origin === SITE || /^http:\/\/localhost:418\d$/.test(origin);
 
 /** One rescue. The address and the page that asked never change after the start. */
 export interface Rescue {
@@ -51,7 +51,7 @@ export async function answer(
 ): Promise<Reply> {
   const to = readAddress(message);
   const siteTab = sender.tab?.id;
-  if (!to || !sender.origin || !ORIGINS.includes(sender.origin) || siteTab === undefined || sender.frameId !== 0) return { state: 'refused' };
+  if (!to || !sender.origin || !isOurs(sender.origin) || siteTab === undefined || sender.frameId !== 0) return { state: 'refused' };
 
   const mine = (await store.all()).find((r) => r.to === to && r.siteTab === siteTab && r.origin === sender.origin);
   if (!mine) {
