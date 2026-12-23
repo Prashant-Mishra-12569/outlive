@@ -1,7 +1,7 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE, SAMPLE_POOL } from '@outlive/ui/network';
@@ -83,6 +83,12 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n };
 }
 
+/** "If you shut down, can your users leave?" Finds out by itself which network the wallet is on. */
+const checkOne = (address: string) => checkWallet(address, [
+  { name: 'testnet', passphrase: NETWORK.passphrase, server: testnet, exitContract: NETWORK.exitContract },
+  { name: 'mainnet', passphrase: MAINNET.passphrase, server: mainnet },
+]);
+
 const page = self as unknown as { postMessage(answer: { id: number; reply: Reply }): void; onmessage: (e: { data: { id: number; ask: Ask } }) => void };
 page.onmessage = ({ data: { id, ask } }) => {
   const say = (reply: Reply) => page.postMessage({ id, reply });
@@ -92,6 +98,7 @@ page.onmessage = ({ data: { id, ask } }) => {
     token: (a: Ask & { what: 'token' }) => lookForToken(a.address, a.token),
     sample: () => trySample(say),
     leaving: (a: Ask & { what: 'leaving' }) => askLeaving(a.address, a.sample, say),
+    check: (a: Ask & { what: 'check' }) => checkOne(a.address),
   }[ask.what](ask as never) as Promise<unknown>;
   work.then((value) => say({ is: 'done', value }), (e: unknown) => say({
     is: 'failed', message: e instanceof Error ? e.message : 'That did not work. Try again.', ...(e instanceof Stop && e.detail && { detail: e.detail }),

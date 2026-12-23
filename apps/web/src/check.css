@@ -1,0 +1,35 @@
+/* The page for wallet teams: the question on the left, the answer on the right. */
+.check { display: grid; gap: 40px; margin-top: clamp(20px, 4vw, 56px); }
+.check > * { min-width: 0; align-self: start; }
+.check header { display: grid; gap: 22px; }
+.check header > button { justify-self: start; }
+.check h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.04; letter-spacing: -0.04em; }
+.place { scroll-margin-top: 16px; }
+.place:focus { outline: none; }
+.check .sheet h2 { font-size: clamp(24px, 2.4vw, 30px); letter-spacing: -0.03em; line-height: 1.15; }
+.check .pills { display: flex; flex-wrap: wrap; gap: 10px; }
+.check .pills:empty { display: none; }
+.checks > li { align-items: flex-start; padding: 16px 0; }
+.checks > li > div { display: grid; gap: 4px; min-width: 0; }
+.checks h3 { margin: 0; font: 600 17px/1.35 var(--body); }
+.checks p { font-size: 15px; line-height: 1.45; }
+.checks .pill { flex: none; }
+.checks details { margin-bottom: -10px; }
+
+.command, .limits { display: grid; gap: 28px; margin-top: clamp(64px, 9vw, 120px); }
+.command header, .run { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.command h2, .limits h2 { font-size: clamp(26px, 3vw, 38px); line-height: 1.08; letter-spacing: -0.035em; }
+.command header a { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.command header code { font: 500 15px/1.5 var(--mono); }
+.command .address { background: var(--well); }
+.command code { font-variant-ligatures: none; }
+.run > p { font-size: 15px; }
+.command .rows b { font-size: 17px; }
+.limits ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 18px 48px; color: var(--soft); }
+.limits .button { justify-self: start; }
+@media (max-width: 480px) { .checks > li { flex-direction: column-reverse; gap: 10px; } }
+@media (min-width: 900px) { .limits ul { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1100px) {
+  .check { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; }
+  .command { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; }
+}

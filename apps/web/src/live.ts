@@ -1,4 +1,4 @@
-import type { AppTrial, Holding, PhoenixPart, PhoenixPlan, StopCode, Trial, WalletType } from '@outlive/core';
+import type { AppTrial, Holding, PhoenixPart, PhoenixPlan, StopCode, Trial, WalletCheck, WalletType } from '@outlive/core';
 
 export type { AppTrial, Holding, Trial };
 export interface Part { code: string; amount: bigint }
@@ -12,7 +12,7 @@ export interface Exit { part: PhoenixPart; names: [string, string]; plan?: Phoen
 export interface Leaving { deposits: Part[][]; exits: Exit[]; xlm: bigint }
 
 export type Ask = { what: 'phoenix' } | { what: 'inside'; address: string } | { what: 'token'; address: string; token: string } | { what: 'sample' }
-  | { what: 'leaving'; address: string; sample: boolean };
+  | { what: 'leaving'; address: string; sample: boolean } | { what: 'check'; address: string };
 export type News = { pools: Part[][]; dollars: bigint } | { pool: number; trial: Trial } | { inside: bigint } | { deposits: Part[][] };
 export type Reply = ({ is: 'news' } & News) | { is: 'done'; value: unknown } | { is: 'failed'; message: string; detail?: string };
 
@@ -44,3 +44,4 @@ export const lookInside = (address: string) => ask<Looked | 'mistake'>({ what: '
 export const lookForToken = (address: string, token: string) => ask<FoundToken[]>({ what: 'token', address, token });
 export const trySample = (onNews: (news: News) => void) => ask<AppTrial>({ what: 'sample' }, onNews);
 export const askLeaving = (address: string, sample: boolean, onNews: (news: News) => void) => ask<Leaving | 'mistake'>({ what: 'leaving', address, sample }, onNews);
+export const checkOne = (address: string) => ask<WalletCheck>({ what: 'check', address });

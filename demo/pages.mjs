@@ -28,7 +28,7 @@ async function open(options, { path = '/styleguide', before } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
   // Leaving a page cancels its open questions to Stellar. That is no fault.
   page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && (isLive || r.failure()?.errorText === 'net::ERR_ABORTED'))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/phoenix', '/phoenix?sample'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/phoenix', '/phoenix?sample', '/check'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   await context.route(/^https:\/\/(mainnet|rpc\.lightsail|soroban-rpc\.mainnet)/, (route) => {
     if (!route.request().postData()?.includes('"sendTransaction"')) return route.fallback();
     wrong.push('tried to send something to mainnet');
@@ -150,6 +150,20 @@ const checks = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await done();
   },
+  'the page for wallet teams: mistakes get help, and no answer is never a yes': async () => {
+    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/check', before: silent });
+    const ask = async (text) => { await field(page).fill(text); await page.getByRole('button', { name: 'Check this wallet' }).click(); };
+    await ask('my-wallet.app');
+    await page.getByText('We need the address of one wallet').waitFor();
+    await ask(Keypair.random().publicKey());
+    await page.getByText('An address that starts with G is not a passkey wallet').waitFor();
+    await page.getByRole('button', { name: 'Try it with our sample wallet' }).click();
+    await page.getByText('did not answer, so we could not check').waitFor({ timeout: 25_000 });
+    await page.getByRole('button', { name: 'Try again' }).waitFor();
+    assert.equal(await page.getByText(/Users can(not)? leave( with|\.)/).count(), 0, 'no answer is shown as a yes or a no');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await done();
+  },
   'the try page: a person who cancels, and a Stellar that does not answer': async () => {
     const { context, page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/try', before: silent });
     await page.getByText('Rescue a wallet yourself').waitFor();
@@ -234,6 +248,16 @@ const live = {
     assert.equal(await xlm(old, to), 0n);
     assert.equal(await xlm(to, to), before + 100_0000000n - BigInt(sent.resultXdr.feeCharged.toString()));
     console.log(`  read   rescued in ${((Date.now() - started) / 1000).toFixed(0)} s: https://stellar.expert/explorer/testnet/tx/${hash}`);
+    await done();
+  }])),
+  ...Object.fromEntries([375, 1440].map((width) => [`the page for wallet teams at ${width} pixels: our sample wallet passes, with one thing to fix`, async () => {
+    const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/check' }), answer = page.locator('.place');
+    await picture(page, `check-1-${width}`);
+    await page.getByRole('button', { name: 'Try it with our sample wallet' }).click();
+    await answer.getByRole('heading', { name: 'Users can leave. 1 thing to fix.' }).waitFor({ timeout: 40_000 });
+    assert.deepEqual((await answer.locator('.checks .pill').allTextContents()).map((t) => t.trim()), ['Pass', 'Pass', 'Pass', 'Pass', 'Fix this']);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await picture(page, `check-2-${width}`);
     await done();
   }])),
   // One after the other: every visitor uses the same pool, and a deposit moves its price.
