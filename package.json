@@ -19,6 +19,7 @@
     "demo": "node demo/demo.mjs",
     "verify": "node demo/verify.mjs",
     "check": "node scripts/check.mjs",
+    "test:asleep": "npm run build -w @outlive/core && node tests/asleep/run.mjs",
     "test:dead-site": "node tests/dead-site/serve.mjs",
     "test:no-screens": "npm run build -w @outlive/core && npm run no-screens -w @outlive/demo",
     "deploy": "node scripts/deploy.mjs",
