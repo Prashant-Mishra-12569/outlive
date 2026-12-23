@@ -7,6 +7,7 @@
 //! key in memory, not a fingerprint reader.
 #![cfg(test)]
 extern crate std;
+mod real;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use outlive_exit::{Call, Floor, OutliveExit, OutliveExitClient};

@@ -1373,8 +1373,11 @@ name = "outlive-rescue-test"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "ed25519-dalek",
  "outlive-exit",
+ "outlive-rescue",
  "p256",
+ "proptest",
  "sha2",
  "soroban-sdk",
  "stellar-accounts",
