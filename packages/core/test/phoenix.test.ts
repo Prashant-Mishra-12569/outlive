@@ -69,8 +69,8 @@ test('a trial exit uses the shares of Phoenix’s staking contract, and says wha
 
 test('a deposit counts free and staked shares together', async () => {
   const [, main] = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
-  const { server } = answering({ balance: whole(10n), query_staked: nativeToScVal({ last_reward_time: 0n, stakes: [], total_stake: 30n }) });
-  expect(await phoenixDeposits(server, [main!], STAKING)).toEqual([{ pool: main, shares: 10n, staked: 30n, worth: [100n, 10n] }]);
+  const { server } = answering({ balance: whole(10n), query_staked: nativeToScVal({ last_reward_time: 0n, stakes: [{ stake: 10n, stake_timestamp: 5n }, { stake: 20n, stake_timestamp: 6n }], total_stake: 30n }) });
+  expect(await phoenixDeposits(server, [main!], STAKING)).toEqual([{ pool: main, shares: 10n, stakes: [{ shares: 10n, since: 5n }, { shares: 20n, since: 6n }], worth: [100n, 10n] }]);
   const none = answering({ balance: whole(0n), query_staked: 'refused' });
   expect(await phoenixDeposits(none.server, [main!], STAKING)).toEqual([]);
 });

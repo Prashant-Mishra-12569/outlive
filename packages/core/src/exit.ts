@@ -29,7 +29,7 @@ const symbol = (s: string) => xdr.ScVal.scvSymbol(s);
 const i128 = (n: bigint) => nativeToScVal(n, { type: 'i128' });
 const address = (a: string) => Address.fromString(a).toScVal();
 /** Stellar reads a struct as a map with its field names in alphabetical order. */
-const struct = (fields: Record<string, xdr.ScVal>) =>
+export const struct = (fields: Record<string, xdr.ScVal>) =>
   xdr.ScVal.scvMap(Object.keys(fields).sort().map((k) => new xdr.ScMapEntry({ key: symbol(k), val: fields[k]! })));
 
 /**
@@ -59,13 +59,13 @@ export function minimumsFromTrial(received: readonly Move[]): Move[] {
   });
 }
 
-function call(contract: string, name: string, args: xdr.ScVal[]): xdr.InvokeContractArgs {
+export function call(contract: string, name: string, args: xdr.ScVal[]): xdr.InvokeContractArgs {
   return new xdr.InvokeContractArgs({
     contractAddress: Address.fromString(contract).toScAddress(), functionName: name, args,
   });
 }
 
-function invocation(args: xdr.InvokeContractArgs, subInvocations: xdr.SorobanAuthorizedInvocation[] = []) {
+export function invocation(args: xdr.InvokeContractArgs, subInvocations: xdr.SorobanAuthorizedInvocation[] = []) {
   return new xdr.SorobanAuthorizedInvocation({
     function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(args), subInvocations,
   });
@@ -112,7 +112,7 @@ function exitTransaction(
     .build();
 }
 
-async function newWalletAccount(server: Server, to: string): Promise<Account> {
+export async function newWalletAccount(server: Pick<rpc.Server, 'getAccount'>, to: string): Promise<Account> {
   try {
     return await server.getAccount(to);
   } catch (e) {

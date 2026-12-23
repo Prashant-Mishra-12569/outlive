@@ -82,12 +82,12 @@ const question = (networkPassphrase: string, contract: string, method: string, a
 /** Tries a call without sending it. Says if it works, what it gives and what it costs. */
 export async function tryCall(
   server: Reader, networkPassphrase: string, contract: string, method: string, ...args: xdr.ScVal[]
-): Promise<{ gives: unknown; cost: bigint } | { refused: string }> {
+): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[] } | { refused: string }> {
   const sim = await server.simulateTransaction(question(networkPassphrase, contract, method, args));
   if (rpc.Api.isSimulationError(sim)) return { refused: sim.error };
   if (!sim.result) return { refused: 'no result' };
   const waking = rpc.Api.isSimulationRestore(sim) ? BigInt(sim.restorePreamble.minResourceFee) : 0n;
-  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n };
+  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n, auth: sim.result.auth };
 }
 
 /**

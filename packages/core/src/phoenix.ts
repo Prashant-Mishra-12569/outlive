@@ -15,22 +15,31 @@ export interface Pool {
   staking: string;
 }
 
-const NETWORK = Networks.PUBLIC;
+const NETWORK: string = Networks.PUBLIC;
 const contractOf = (code: string) => KNOWN_TOKENS[NETWORK]!.find((t) => t.code === code)!.contract;
 const asset = (value: unknown) => {
   const { address, amount } = value as { address: string; amount: bigint };
   return { token: address, amount };
 };
 
+function readPool(entry: unknown): Pool {
+  const { pool_address: address, pool_response: r } = entry as { pool_address: string; pool_response: Record<string, unknown> };
+  const share = asset(r.asset_lp_share);
+  return { address, holds: [asset(r.asset_a), asset(r.asset_b)], shareToken: share.token, shares: share.amount, staking: r.stake_address as string };
+}
+
+/** One pool by its address, also on testnet, where our sample pool runs the same code. */
+export async function phoenixPool(server: Reader, networkPassphrase: string, address: string): Promise<Pool> {
+  const answer = await view(server, networkPassphrase, address, 'query_pool_info_for_factory');
+  if (!answer) throw new Stop('NO_CONNECTION', 'The pool did not answer. Try again in a minute.');
+  return readPool(answer);
+}
+
 /** Every pool that still holds money, the biggest first. */
 export async function phoenixPools(server: Reader): Promise<Pool[]> {
   const answer = await view(server, NETWORK, PHOENIX.factory, 'query_all_pools_details');
   if (!Array.isArray(answer)) throw new Stop('NO_CONNECTION', 'Phoenix’s contract did not give its list of pools. Try again in a minute.');
-  const pools = answer.map((entry): Pool => {
-    const { pool_address: address, pool_response: r } = entry as { pool_address: string; pool_response: Record<string, unknown> };
-    const share = asset(r.asset_lp_share);
-    return { address, holds: [asset(r.asset_a), asset(r.asset_b)], shareToken: share.token, shares: share.amount, staking: r.stake_address as string };
-  }).filter((p) => p.shares > 0n && p.holds.every((h) => h.amount > 0n));
+  const pools = answer.map(readPool).filter((p) => p.shares > 0n && p.holds.every((h) => h.amount > 0n));
   const value = pricer(pools);
   return pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p);
 }
@@ -79,21 +88,23 @@ export async function tryLeavingPhoenix(server: Reader, pool: Pool): Promise<Tri
   return paid ? { worked: true, cost: answer.cost, seconds } : { worked: false, seconds, why: 'The pool paid nothing.' };
 }
 
-export interface Deposit { pool: Pool; shares: bigint; staked: bigint; worth: readonly [bigint, bigint] }
+export interface Stake { shares: bigint; since: bigint }
+export interface Deposit { pool: Pool; shares: bigint; stakes: Stake[]; worth: readonly [bigint, bigint] }
 
 /** What one address has inside Phoenix, and how much of each token that is right now. */
-export async function phoenixDeposits(server: Reader, pools: readonly Pool[], owner: string): Promise<Deposit[]> {
+export async function phoenixDeposits(server: Reader, pools: readonly Pool[], owner: string, networkPassphrase = NETWORK): Promise<Deposit[]> {
   const who = Address.fromString(owner).toScVal();
   const found = await Promise.all(pools.map(async (pool): Promise<Deposit> => {
     const [free, stake] = await Promise.all([
-      view(server, NETWORK, pool.shareToken, 'balance', who),
-      view(server, NETWORK, pool.staking, 'query_staked', who),
+      view(server, networkPassphrase, pool.shareToken, 'balance', who),
+      view(server, networkPassphrase, pool.staking, 'query_staked', who),
     ]);
     const shares = typeof free === 'bigint' ? free : 0n;
-    const { total_stake: total } = (stake ?? {}) as { total_stake?: unknown };
-    const staked = typeof total === 'bigint' ? total : 0n;
-    const part = (amount: bigint) => amount * (shares + staked) / pool.shares;
-    return { pool, shares, staked, worth: [part(pool.holds[0].amount), part(pool.holds[1].amount)] };
+    const { stakes: list = [] } = (stake ?? {}) as { stakes?: { stake: bigint; stake_timestamp: bigint }[] };
+    const stakes = list.map((s): Stake => ({ shares: s.stake, since: s.stake_timestamp })).filter((s) => s.shares > 0n);
+    const all = stakes.reduce((sum, s) => sum + s.shares, shares);
+    const part = (amount: bigint) => amount * all / pool.shares;
+    return { pool, shares, stakes, worth: [part(pool.holds[0].amount), part(pool.holds[1].amount)] };
   }));
-  return found.filter((d) => d.shares + d.staked > 0n);
+  return found.filter((d) => d.shares > 0n || d.stakes.length > 0);
 }
