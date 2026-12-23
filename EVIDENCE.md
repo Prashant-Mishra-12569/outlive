@@ -158,8 +158,8 @@ We have not run the check on a passkey wallet on mainnet. It never tests the pas
 ## The try page
 
 On <https://outlive-stellar.vercel.app/try> anyone can do a real rescue with their own passkey.
-[The script](demo/pages.mjs) did it with a virtual passkey reader on 23 December
-2026, at the size of a phone and of a computer. Each time it checked these things:
+[The script](demo/pages.mjs) did it on that same online page, with a virtual passkey
+reader, on 23 December 2026, at the size of a phone and of a computer. Each time it checked these things:
 
 - After the website is "gone", the page has nothing left: no address on the screen
   or in the link, and nothing kept in the browser.
@@ -170,8 +170,8 @@ On <https://outlive-stellar.vercel.app/try> anyone can do a real rescue with the
 
 | Size | Transaction |
 |---|---|
-| 375 pixels wide | [abc2e1c5…](https://stellar.expert/explorer/testnet/tx/abc2e1c510952c1387460aaccefa5d46b1a3869d7274553fec12f7fc9dd62e42) |
-| 1,440 pixels wide | [46d2e2bc…](https://stellar.expert/explorer/testnet/tx/46d2e2bcd5ba5283a5b89f733812b9948628885762a6ca8b108466dbb48fa635) |
+| 375 pixels wide | [fb6fd8d7…](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3) |
+| 1,440 pixels wide | [c940cb40…](https://stellar.expert/explorer/testnet/tx/c940cb40f9748b775c489e63ec2240ebd37caf73112bd9d24e053ba02f1b4c52) |
 
 **What this does not show:** no real finger was used here. The passkey belongs to our own
 page, so the page may ask for it. For another site's passkey you need the extension.
@@ -267,7 +267,7 @@ the extension. The extension found the old wallet, tried the exit, asked for the
 passkey and gave the approval back. Then the new wallet signed on our page.
 
 It moved 100 XLM and 25.50 SAMPLE, a token of our own, in
-[one transaction](https://stellar.expert/explorer/testnet/tx/e37a7081ad1dd98d25012a9bd6a939dfc1736ed71e9c43fd29c4664f3183d142).
+[one transaction](https://stellar.expert/explorer/testnet/tx/39b05d8b8da1927707fed8f7de6501003bf01827c9441fc8bd8a51ba8175401d).
 The script read the balances from Stellar itself, not from the screen.
 
 On the way it caused these problems for real, and each one stopped the rescue
