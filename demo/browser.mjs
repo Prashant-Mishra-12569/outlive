@@ -49,8 +49,12 @@ export async function addReader(context, page, credentials = []) {
       isUserVerified: true, automaticPresenceSimulation: true,
     },
   });
-  for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
-  return { credentials: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials };
+  const put = async (list) => {
+    await cdp.send('WebAuthn.clearCredentials', { authenticatorId });
+    for (const credential of list) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+  };
+  await put(credentials);
+  return { put, credentials: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials };
 }
 
 /** Uses the passkey of `site` from the given page, like the extension will. */

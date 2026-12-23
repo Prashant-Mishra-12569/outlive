@@ -6,7 +6,8 @@
   "license": "MIT",
   "scripts": {
     "build:site": "node build-site.mjs",
-    "gate-2": "playwright install chromium && node build-site.mjs && node gate-2.mjs"
+    "gate-2": "playwright install chromium && node build-site.mjs && node gate-2.mjs",
+    "rescue": "playwright install chromium && node build-site.mjs && node rescue.mjs"
   },
   "devDependencies": {
     "@outlive/core": "0.1.0",
