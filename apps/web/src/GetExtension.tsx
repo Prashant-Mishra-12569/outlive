@@ -38,10 +38,11 @@ export function GetExtension() {
               <button onClick={() => location.reload()}>I added it, look again</button>
             </>
           )}
-          <p className="soft">Only want to see how a rescue works? <a href="/try">Try one with a test wallet</a>. It needs no extension.</p>
+          <a className="button quiet" href="/try">Try a rescue without the extension</a>
         </>
       )}
-      <p className="soft">It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards. <a href={SECURITY}>How we keep it safe</a></p>
+      <p className="soft">It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
+      <a className="button quiet" href={SECURITY}>How we keep it safe</a>
     </section>
   );
 }

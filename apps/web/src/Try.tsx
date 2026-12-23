@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KNOWN_TOKENS, NoPasskey, Stop, connect, findWallet, holdings, passkeyOf, planExit, readWallet, signExit, tryExit,
   type ExitPlan, type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
 import { Finished } from './Finished';
+import { isPhone } from './NeedsComputer';
 import { makeReady, moveTokens, type Done } from './move';
 import { keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
 import { makeSampleWallet, type SampleWallet } from './sample-wallet';
@@ -23,6 +24,7 @@ export function Try() {
   const [view, setView] = useState<View>(() => ({ at: new URLSearchParams(location.search).has('gone') ? 'gone' : 'start' }));
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
+  const ready = usePasskeyHere();
   const newWallet = useRef<Promise<NewWallet>>(undefined);
 
   const run = async (doing: string, work: () => Promise<void>) => {
@@ -128,7 +130,7 @@ export function Try() {
     );
   }
 
-  const canUsePasskeys = 'PublicKeyCredential' in window;
+  const here = `${location.host}/try`;
   return (
     <Sheet step={1} title="Rescue a wallet yourself">
       <p className="soft">It takes about a minute, with nothing to install. The wallet, the passkey and the transactions are real. Only the money is test money.</p>
@@ -138,12 +140,29 @@ export function Try() {
         <li>You get the money out with nothing but your passkey.</li>
       </ol>
       {below}
-      {canUsePasskeys
+      {ready === 'phone only' && (
+        <div className="warning">
+          <h2>This device has no passkey ready</h2>
+          {isPhone() ? <p>Set up a screen lock on this phone first, then load this page again.</p>
+            : <p>Open this page on your phone: <b>{here}</b>. Or stay here: press the button below and scan the code with your phone. Turn on Bluetooth on both.</p>}
+        </div>
+      )}
+      {ready !== 'no'
         ? <button className="main" disabled={!!busy} onClick={() => void make()}>Make a wallet with my passkey</button>
-        : <Problem title="This browser has no passkeys" text="Open this page in Chrome, Safari or Edge. Or try the sample app on our first page. It needs no passkey." />}
+        : <Problem title="This browser has no passkeys" text={`Open this page on your phone: ${here}. Or open it here in Chrome, Safari or Edge.`} />}
       <p className="soft">Your browser asks for your finger, your face or a PIN. The new passkey is only for this test, and you can delete it afterwards.</p>
     </Sheet>
   );
+}
+
+/** Can this device use a passkey by itself? If not, a phone can still help. We say nothing until the browser answers. */
+function usePasskeyHere(): 'yes' | 'phone only' | 'no' {
+  const has = 'PublicKeyCredential' in window;
+  const [own, setOwn] = useState(true);
+  useEffect(() => {
+    if (has) void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(setOwn, () => undefined);
+  }, [has]);
+  return !has ? 'no' : own ? 'yes' : 'phone only';
 }
 
 const planOf = (wallet: Wallet, tokens: Holding[], to: NewWallet) => planExit({

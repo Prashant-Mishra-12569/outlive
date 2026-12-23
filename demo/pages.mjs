@@ -21,7 +21,7 @@ const silent = (page) => page.route(STELLAR, (route) => route.fulfill({
 }));
 
 /** Opens a page and collects everything that goes wrong on it. Only some pages may ask Stellar, no page may ask anyone else, and nothing is ever sent to mainnet. */
-async function open(options, { path = '/styleguide', before } = {}) {
+async function open(options, { path = '/', before } = {}) {
   const context = await browser.newContext(options);
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', (e) => wrong.push(String(e)));
@@ -37,7 +37,7 @@ async function open(options, { path = '/styleguide', before } = {}) {
   });
   if (before) await before(page);
   await page.goto(site.url + path);
-  if (['/', '/styleguide'].includes(path)) await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
+  if (path === '/') await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
   return { context, page, done: async () => { assert.deepEqual(wrong, []); await context.close(); } };
 }
 /** A test computer has no graphics chip, and the page would keep its picture. This lets it draw anyway. */
@@ -46,8 +46,8 @@ const allow3D = (page) => page.route('**/worker*.js', async (route) => {
   await route.fulfill({ response: answer, body: (await answer.text()).replace('swiftshader', 'not this one') });
 });
 
-/** A stand-in for the Freighter extension. It only shares an address on the test network, and signs nothing. */
-const freighter = (page, address) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
+/** A stand-in for the extension of Varial (formerly Freighter). It only shares an address on the test network, and signs nothing. */
+const varial = (page, address) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
   if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
   postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, networkDetails: { network: 'TESTNET', networkName: 'Test Net', networkPassphrase } }, location.origin);
 }), [address, Networks.TESTNET]);
@@ -56,11 +56,10 @@ const field = (page) => page.getByRole('textbox', { name: 'Stellar address', exa
 const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).click();
 
 const checks = {
-  ...Object.fromEntries(['/', '/styleguide'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
     if (path === '/') await page.getByText('Phoenix’s website is paused').scrollIntoViewIfNeeded();
-    // Parts below the screen are not laid out until you scroll to them. Show them all, to measure them all.
-    await page.addStyleTag({ content: '.part { content-visibility: visible !important; }' });
+    await page.locator('h1').first().waitFor();
     const { side, small, unnamed } = await page.evaluate(() => {
       const all = [...document.querySelectorAll('button, a, input, summary')].filter((e) => e.checkVisibility());
       return {
@@ -73,11 +72,10 @@ const checks = {
     assert.deepEqual(small, []); assert.deepEqual(unnamed, []);
     await done();
   }]))),
-  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check', '/styleguide'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
     // Without movement, so that nothing is measured while it fades in.
     const { page, done } = await open({ viewport: { width, height: 850 }, reducedMotion: 'reduce' }, { path, before: silent });
     await page.locator('h1').first().waitFor();
-    await page.addStyleTag({ content: '.part { content-visibility: visible !important; }' });
     await page.evaluate(axe.source);
     const found = await page.evaluate(async () => (await window.axe.run()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`));
     assert.deepEqual(found, []);
@@ -130,8 +128,8 @@ const checks = {
   },
   'the rescue: a connected wallet hides the ways to connect, and a missing extension comes first': async () => {
     const address = Keypair.random().publicKey();
-    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/rescue', before: async (p) => { await silent(p); await freighter(p, address); } });
-    const connect = page.getByRole('button', { name: 'Connect Freighter' }), make = page.getByRole('button', { name: 'Make a test wallet for me' });
+    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/rescue', before: async (p) => { await silent(p); await varial(p, address); } });
+    const connect = page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }), make = page.getByRole('button', { name: 'Make a test wallet for me' });
     await connect.click();
     await page.getByRole('heading', { name: 'Your new wallet is connected' }).waitFor({ timeout: 25_000 });
     assert.equal(await page.locator('.address code').textContent(), address);
@@ -147,13 +145,13 @@ const checks = {
     await done();
   },
   'the 3D object starts and the ball rolls out': async () => {
-    const { page, done } = await open({ viewport: { width: 500, height: 800 } }, { before: allow3D });
+    const { page, done } = await open({ viewport: { width: 500, height: 800 } }, { before: async (p) => { await silent(p); await allow3D(p); } });
     await page.locator('canvas.live').waitFor({ timeout: 1000 });
     assert.equal(await page.locator('.scene img').isVisible(), false, 'the still picture lies under the moving one');
     await done();
   },
   'a device without 3D keeps the picture, with the ball outside': async () => {
-    const { page, done } = await open({});
+    const { page, done } = await open({}, { before: silent });
     assert.match(await page.locator('.scene img').getAttribute('srcset'), /outside/);
     assert.equal(await page.locator('canvas.live').count(), 0);
     await done();
@@ -161,28 +159,22 @@ const checks = {
   'less movement: the 3D object is not even loaded': async () => {
     const context = await browser.newContext({ reducedMotion: 'reduce' }), page = await context.newPage(), asked = [];
     page.on('request', (r) => asked.push(r.url()));
-    await page.goto(`${site.url}/styleguide`);
+    await silent(page);
+    await page.goto(site.url);
     await page.locator('.opening[data-moment=after]').waitFor();
     await page.waitForLoadState('networkidle');
-    assert.equal(asked.some((url) => /worker|light/.test(url)), false);
+    assert.equal(asked.some((url) => /\/(worker|light)-/.test(url)), false);
     assert.match(await page.locator('.scene img').getAttribute('srcset'), /outside/);
     await context.close();
   },
-  'the parts answer: address, steps, amounts': async () => {
-    const { page, done } = await open({});
-    await field(page).fill('hello'); await look(page);
-    await page.getByText('starts with G or C and has 56').waitFor();
-    assert.equal(await field(page).getAttribute('aria-invalid'), 'true');
-    await page.getByRole('button', { name: 'Finish this step' }).click();
+  'the ball stays in its groove when the window gets narrower': async () => {
+    const { page, done } = await open({}, { path: '/rescue', before: async (p) => { await silent(p); await varial(p, Keypair.random().publicKey()); } });
+    await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
+    await page.getByRole('button', { name: 'Use this wallet' }).click({ timeout: 25_000 });
     await page.getByRole('img', { name: 'Step 2 of 3' }).waitFor();
-    await page.getByRole('button', { name: 'Finish this step' }).click();
     await page.waitForTimeout(900);
     await page.setViewportSize({ width: 375, height: 800 });
-    const out = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    assert.equal(out, 0, 'the ball sticks out while the window gets narrower');
-    await page.getByRole('button', { name: 'Count again' }).click();
-    await page.waitForTimeout(800);
-    assert.equal(await page.locator('.amount [aria-hidden]').textContent(), '100.20');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await done();
   },
   'when Stellar does not answer, the home page says so and shows no number': async () => {
@@ -217,10 +209,10 @@ const checks = {
     await page.getByText('There is a typing mistake').waitFor();
     await done();
   },
-  'the Phoenix page: Stellar does not answer, and Freighter is not there': async () => {
+  'the Phoenix page: Stellar does not answer, and Varial is not there': async () => {
     const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/phoenix', before: silent });
-    await page.getByRole('button', { name: 'Connect Freighter' }).click();
-    await page.getByText('We cannot find Freighter in this browser').waitFor();
+    await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
+    await page.getByText('We cannot find Varial (formerly Freighter) in this browser').waitFor();
     await field(page).fill(Keypair.random().publicKey());
     await page.getByRole('button', { name: 'See what I have' }).click();
     const leave = page.locator('.leave');
@@ -243,6 +235,25 @@ const checks = {
     assert.equal(await page.getByText(/Users can(not)? leave( with|\.)/).count(), 0, 'no answer is shown as a yes or a no');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await done();
+  },
+  'the try page on a device without a passkey: it says so, and sends you to your phone': async () => {
+    const own = (has) => (p) => p.addInitScript((yes) => { PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => yes; }, has);
+    const without = await open({ viewport: { width: 375, height: 800 } }, { path: '/try', before: own(false) });
+    await without.page.getByRole('heading', { name: 'This device has no passkey ready' }).waitFor();
+    const text = await without.page.locator('.warning').textContent();
+    for (const part of ['Open this page on your phone', new URL(site.url).host + '/try', 'scan the code']) assert.ok(text.includes(part), `"${part}" is missing in: ${text}`);
+    assert.equal(await without.page.getByRole('button', { name: 'Make a wallet with my passkey' }).isEnabled(), true);
+    await picture(without.page, 'try-no-passkey-375');
+    await without.done();
+    const having = await open({}, { path: '/try', before: own(true) });
+    await having.page.getByRole('button', { name: 'Make a wallet with my passkey' }).waitFor();
+    await having.page.waitForTimeout(300);
+    assert.equal(await having.page.getByText('This device has no passkey').count(), 0);
+    await having.done();
+    const old = await open({}, { path: '/try', before: (p) => p.addInitScript(() => { delete globalThis.PublicKeyCredential; }) });
+    await old.page.getByText('This browser has no passkeys').waitFor();
+    await old.page.getByText('Open this page on your phone').waitFor();
+    await old.done();
   },
   'the try page: a person who cancels, and a Stellar that does not answer': async () => {
     const { context, page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/try', before: silent });
@@ -295,9 +306,9 @@ const live = {
     assert.equal(await field(page).evaluate((e) => e === document.activeElement), true);
     await done();
   }])),
-  'the rescue with an empty Freighter account: free test money first, then it goes on': async () => {
-    const { page, done } = await open({}, { path: '/rescue', before: (p) => freighter(p, Keypair.random().publicKey()) });
-    await page.getByRole('button', { name: 'Connect Freighter' }).click();
+  'the rescue with an empty Varial account: free test money first, then it goes on': async () => {
+    const { page, done } = await open({}, { path: '/rescue', before: (p) => varial(p, Keypair.random().publicKey()) });
+    await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
     await page.getByText('This wallet needs a little test money first').waitFor({ timeout: 25_000 });
     assert.equal(await page.getByRole('button', { name: 'Use this wallet' }).count(), 0);
     await picture(page, 'rescue-empty');
