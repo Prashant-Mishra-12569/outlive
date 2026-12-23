@@ -63,4 +63,6 @@ It works in Chrome, on Stellar testnet only.
 
 To let a script click through every screen: `npm run test:rescue`
 
+Every part of the site stands on one page, <http://localhost:4180/styleguide>. `npm run test:pages` opens it at three sizes, on a device without 3D, and for a person who asked for less movement
+
 MIT licence
