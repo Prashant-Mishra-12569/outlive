@@ -6,18 +6,19 @@ import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuild
 import { chromium, devices } from 'playwright';
 import { addReader, serveFolder } from './browser.mjs';
 
-const site = await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), 4181, { onePage: true });
+const isLive = process.argv[2] === 'live';
+// Two ports, so that both kinds of checks can run at the same time.
+const site = await serveFolder(fileURLToPath(new URL('../apps/web/dist', import.meta.url)), isLive ? 4182 : 4181, { onePage: true });
 const browser = await chromium.launch();
 
 const STELLAR = /^https:\/\/(mainnet\.sorobanrpc\.com|rpc\.lightsail\.network|soroban-rpc\.mainnet\.stellar\.gateway\.fm|soroban-testnet\.stellar\.org|friendbot\.stellar\.org)\//;
-const isLive = process.argv[2] === 'live';
 /** Every public connection says that it is too busy. */
 const silent = (page) => page.route(STELLAR, (route) => route.fulfill({
   headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
   json: { jsonrpc: '2.0', id: 1, error: { code: -32004, message: 'preflight queue full; retry later' } },
 }));
 
-/** Opens a page and collects everything that goes wrong on it. Only the home page and the try page may ask Stellar, and no page may ask anyone else. */
+/** Opens a page and collects everything that goes wrong on it. Only some pages may ask Stellar, no page may ask anyone else, and nothing is ever sent to mainnet. */
 async function open(options, { path = '/styleguide', before } = {}) {
   const context = await browser.newContext(options);
   const page = await context.newPage(), wrong = [];
@@ -26,7 +27,12 @@ async function open(options, { path = '/styleguide', before } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
   // Leaving a page cancels its open questions to Stellar. That is no fault.
   page.on('requestfailed', (r) => { if (!(STELLAR.test(r.url()) && (isLive || r.failure()?.errorText === 'net::ERR_ABORTED'))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/phoenix', '/phoenix?sample'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  await context.route(/^https:\/\/(mainnet|rpc\.lightsail|soroban-rpc\.mainnet)/, (route) => {
+    if (!route.request().postData()?.includes('"sendTransaction"')) return route.fallback();
+    wrong.push('tried to send something to mainnet');
+    return route.abort();
+  });
   if (before) await before(page);
   await page.goto(site.url + path);
   if (['/', '/styleguide'].includes(path)) await page.locator('.opening[data-moment=after]').waitFor({ timeout: 25_000 });
@@ -130,6 +136,19 @@ const checks = {
     await page.getByText('There is a typing mistake').waitFor();
     await done();
   },
+  'the Phoenix page: Stellar does not answer, and Freighter is not there': async () => {
+    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/phoenix', before: silent });
+    await page.getByRole('button', { name: 'Connect Freighter' }).click();
+    await page.getByText('We cannot find Freighter in this browser').waitFor();
+    await field(page).fill(Keypair.random().publicKey());
+    await page.getByRole('button', { name: 'See what I have' }).click();
+    const leave = page.locator('.leave');
+    await leave.getByText('we cannot say what is inside').waitFor({ timeout: 25_000 });
+    assert.equal(await page.getByText('We see nothing of yours').count(), 0, 'no answer is shown as "nothing"');
+    assert.equal(await page.getByRole('button', { name: 'Take my money out' }).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await done();
+  },
   'the try page: a person who cancels, and a Stellar that does not answer': async () => {
     const { context, page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/try', before: silent });
     await page.getByText('Rescue a wallet yourself').waitFor();
@@ -216,6 +235,40 @@ const live = {
     console.log(`  read   rescued in ${((Date.now() - started) / 1000).toFixed(0)} s: https://stellar.expert/explorer/testnet/tx/${hash}`);
     await done();
   }])),
+  ...Object.fromEntries([375, 1440].map((width) => [`leaving Phoenix at ${width} pixels: a real deposit in our sample pool, staked, and a real way out`, async () => {
+    const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/phoenix?sample' });
+    await page.getByText('Sample, not real money').waitFor();
+    await picture(page, `phoenix-1-${width}`);
+    await page.getByRole('button', { name: 'Put test money in the pool' }).click();
+    const leave = page.locator('.leave');
+    await leave.getByText('You can leave').waitFor({ timeout: 90_000 });
+    await picture(page, `phoenix-2-${width}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    const me = (await leave.locator('.address code').textContent()).trim();
+    const least = Number(/at least([\d.,]+) XLM/.exec(await leave.textContent())[1]), before = await xlm(me, me);
+    assert.ok(least > 90 && least < 110, `the least is ${least} XLM`);
+    await page.getByRole('button', { name: 'Take my money out' }).click();
+    await leave.getByText('Your money is out').waitFor({ timeout: 60_000 });
+    await picture(page, `phoenix-3-${width}`);
+    const hash = (await page.getByRole('link', { name: 'See the transaction' }).getAttribute('href')).split('/').pop();
+    const sent = await testnet.getTransaction(hash), cost = BigInt(sent.resultXdr.feeCharged.toString());
+    assert.equal(sent.status, 'SUCCESS');
+    assert.ok(await xlm(me, me) - before + cost >= BigInt(Math.round(least * 1e7)), 'less arrived than promised');
+    console.log(`  read   left the sample pool: https://stellar.expert/explorer/testnet/tx/${hash}`);
+    await done();
+  }])),
+  'leaving the real Phoenix: a trial on mainnet, and an address with nothing': async () => {
+    const { page, done } = await open({}, { path: '/phoenix' });
+    const leave = page.locator('.leave'), ask = async (address) => { await field(page).fill(address); await page.getByRole('button', { name: 'See what I have' }).click(); };
+    // Phoenix's own staking contract, so no person's address stands here.
+    await ask('CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3');
+    await leave.getByText('You can leave').waitFor({ timeout: 40_000 });
+    await picture(page, 'phoenix-mainnet');
+    assert.match(await leave.textContent(), /at least[\d.,]+ XLM.*at least[\d.,]+ USDC.*This address is a contract/);
+    await ask(Keypair.random().publicKey());
+    await leave.getByText('We see nothing of yours in Phoenix').waitFor({ timeout: 40_000 });
+    await done();
+  },
   'Phoenix: live numbers, and an answer from every pool': async () => {
     const { page, done } = await open({}, { path: '/' });
     const phoenix = page.locator('.phoenix');
@@ -239,7 +292,7 @@ const live = {
 
 let failed = 0;
 try {
-  await Promise.all(Object.entries(isLive ? live : checks).map(async ([name, check]) => {
+  await Promise.all(Object.entries(isLive ? live : checks).filter(([name]) => name.includes(process.env.ONLY ?? '')).map(async ([name, check]) => {
     try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
   }));
 } finally { await browser.close(); await site.stop(); }
