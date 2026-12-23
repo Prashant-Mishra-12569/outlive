@@ -4,6 +4,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { signAuthEntryWithSigners } from 'smart-account-kit';
 import { Stop } from './errors.js';
+import { highestCost } from './sending.js';
 import { checkAnswer, encodeAnswer, type AskPasskey } from './signature.js';
 import { balanceOf } from './tokens.js';
 import type { Wallet } from './wallet.js';
@@ -242,7 +243,7 @@ export async function prepareSend(
     throw new Stop('TRIAL_FAILED', 'We tried the exit and it did not work, so we stopped. Nothing moved.', sim.error);
   }
   const transaction = rpc.assembleTransaction(tx, sim).build();
-  return { transaction, plan, maxCost: BigInt(transaction.fee) };
+  return { transaction, plan, maxCost: highestCost(transaction) };
 }
 
 /** Sends a finished transaction and waits until Stellar says it is final. */

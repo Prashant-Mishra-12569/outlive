@@ -3,6 +3,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { tryCall, type Reader } from './connection.js';
 import { Stop } from './errors.js';
+import { highestCost } from './sending.js';
 import { call, invocation, minimumsFromTrial, newWalletAccount, struct } from './exit.js';
 import type { Deposit, Pool } from './phoenix.js';
 import { balanceOf } from './tokens.js';
@@ -101,5 +102,5 @@ export async function preparePhoenixExit(
   const paid = readPaid(scValToNative(sim.result.retval));
   if (paid.some((n, i) => n < plan.atLeast[i]!)) throw failed('the pool pays less now');
   const transaction = rpc.assembleTransaction(built, sim).build();
-  return { transaction, maxCost: BigInt(transaction.fee) };
+  return { transaction, maxCost: highestCost(transaction) };
 }

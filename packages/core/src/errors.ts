@@ -9,6 +9,7 @@ export type StopCode =
   | 'TRIAL_FAILED'
   | 'TRIAL_DIFFERS'
   | 'PRICE_MOVED'
+  | 'COST_TOO_HIGH'
   | 'WRONG_PASSKEY'
   | 'BAD_SIGNED_EXIT'
   | 'SEND_FAILED'
