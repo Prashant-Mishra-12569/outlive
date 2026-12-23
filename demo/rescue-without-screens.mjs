@@ -1,4 +1,5 @@
-// Gate 2: a real passkey wallet on testnet is rescued after its website is off.
+// A real passkey wallet on testnet is rescued after its website is off, without our screens.
+// Run: npm run test:no-screens
 // Everything is real except the passkey reader, which is virtual.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -132,8 +133,8 @@ try {
   report.rescue = { tx: done.hash, ledger: done.ledger, newWallet: to, before: text(start), after: text(end), movedStroops: String(full), costStroops: String(done.cost) };
 
   mkdirSync(`${here}../.demo`, { recursive: true });
-  writeFileSync(`${here}../.demo/gate-2.json`, `${JSON.stringify(report, null, 2)}\n`);
-  step('GATE 2: PASS');
+  writeFileSync(`${here}../.demo/rescue-without-screens.json`, `${JSON.stringify(report, null, 2)}\n`);
+  step('RESCUE WITHOUT THE SCREENS: PASS');
 } finally {
   if (siteIsUp) await site.stop();
   await browser.close();

@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Outlive gate 1",
+  "name": "Outlive dead website test",
   "version": "0.1.0",
   "description": "Checks that a passkey still signs after its website is gone.",
   "minimum_chrome_version": "122",
   "optional_host_permissions": ["https://*/*", "http://localhost/*"],
-  "action": { "default_title": "Open Outlive gate 1" },
+  "action": { "default_title": "Open the Outlive dead website test" },
   "background": { "service_worker": "background.js" }
 }

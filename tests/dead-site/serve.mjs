@@ -1,4 +1,6 @@
-// A tiny "wallet website" that you will switch off. Run: node gate-1/serve.mjs
+// Does a passkey still work when its website is off? A test by hand, with a real finger or PIN.
+// 1. Run: npm run test:dead-site, open the address and make a passkey. 2. Stop it with Ctrl+C.
+// 3. Load the folder "extension" next to this file in chrome://extensions, open it and press its two buttons.
 import { createServer } from 'node:http';
 
 const page = `<!doctype html><meta charset="utf-8"><title>Wallet that will die</title>
