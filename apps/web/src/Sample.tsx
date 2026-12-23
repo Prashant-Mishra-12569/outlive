@@ -42,7 +42,7 @@ export function Sample({ onAgain, onOwn }: { onAgain: () => void; onOwn: () => v
         <div className="sheet" aria-busy={!trial}>
           {trial ? (
             <>
-              <h3 role="status">Yes, all of it</h3>
+              <div role="status"><h3>Yes, all of it</h3></div>
               <ul className="rows">
                 <li>The trial paid<b>{amount(trial.receives)} XLM</b></li>
                 <li>You receive at least<b>{amount(trial.atLeast)} XLM</b></li>

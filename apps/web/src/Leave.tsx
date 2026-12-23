@@ -178,7 +178,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   const poor = !passkey && xlm < plan.cost + 1_0000000n;
   return (
     <div className="sheet">
-      <h3 role="status">You can leave</h3>
+      <div role="status"><h3>You can leave</h3></div>
       <p className="soft">{names.join(' and ')} pool. {since(exit)}.</p>
       <ul className="rows">
         {names.map((n, i) => <li key={n}>You receive at least<b>{amount(plan.atLeast[i]!)} {n}<small>the trial paid {amount(plan.receives[i]!)}</small></b></li>)}
@@ -208,7 +208,7 @@ function Out({ exit, left, sample, more, onNext }: { exit: Exit; left: Left; sam
   useEffect(() => { title.current?.scrollIntoView({ block: 'center' }); }, []);
   return (
     <div className="sheet">
-      <h3 role="status" ref={title}>Your money is out</h3>
+      <div role="status"><h3 ref={title}>Your money is out</h3></div>
       <ul className="rows" aria-label="Balances">
         {exit.names.map((n, i) => <li key={n}>{n} in your wallet<b>{amount(left.lines[i]!.after)}<small>before {amount(left.lines[i]!.before)}</small></b></li>)}
         <li>Network cost<b>{amount(left.cost)} XLM</b></li>
