@@ -8,10 +8,13 @@ $('allow').onclick = async () => {
   say(ok ? 'Allowed. Now press 2.' : 'Not allowed. Nothing was read.');
 };
 
-$('touch').onclick = async () => {
+$('use').onclick = async () => {
   const site = $('site').value.trim();
-  const alive = await fetch(origin(site).replace('/*', site === 'localhost' ? ':4173/' : '/'))
-    .then(() => true, () => false);
+  // A deleted site can still get an answer from its host, such as 404. Only a
+  // page that really loads means that the site is alive.
+  const answer = await fetch(origin(site).replace('/*', site === 'localhost' ? ':4173/' : '/'), { cache: 'no-store' })
+    .then((r) => r, () => undefined);
+  const alive = answer?.ok === true;
   try {
     const c = await navigator.credentials.get({
       publicKey: {
@@ -26,7 +29,7 @@ $('touch').onclick = async () => {
     const verified = (auth[32] & 4) === 4;
     say([
       right && verified && !alive ? 'PASS' : 'FAIL',
-      `site answers: ${alive ? 'yes, stop it first' : 'no'}`,
+      `site is up: ${alive ? 'yes, stop it first' : `no, ${answer ? `its host answers ${answer.status}` : 'nothing answers'}`}`,
       `signed for the dead site: ${right ? 'yes' : 'no'}`,
       `finger or PIN checked: ${verified ? 'yes' : 'no'}`,
       `signed from: ${JSON.parse(new TextDecoder().decode(c.response.clientDataJSON)).origin}`,
