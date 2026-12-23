@@ -112,21 +112,10 @@ Then it read the guide back from testnet: all 694 bytes were the same.
 
 ## A real finger, 23 December 2026
 
-A passkey was made on `localhost` with an Android phone. Then the site was
-switched off. The test extension in `gate-1/` asked for the passkey, a real
-finger touched the phone, and the same passkey signed for the dead site.
-
-![Result of the test: PASS](docs/images/gate-1-pass.png)
-
-This test checks who the answer is for and that the person was verified. It does
+Three tests, each with its own passkey. They check who the answer is for and that the person was verified. They do
 not check the signature itself, and no money moved.
 
-The same test also passed on the laptop with a passkey made there and a Windows
-Hello PIN. It was a different passkey from the phone one.
-
-![Result with a Windows Hello PIN: PASS](docs/images/laptop-pin-pass.png)
-
-### The same on a real web address
+### 1. A real web address, deleted, with a finger on a phone
 
 The sample wallet website was put on `outlive-sample-wallet.vercel.app`. A real
 finger on an Android phone made a wallet there, with 100 XLM of test money. Then
@@ -141,3 +130,18 @@ It is the same address that the website showed before it was deleted.
 [A test](packages/core/test/passkey.test.ts) repeats this without internet.
 
 The money is still in that wallet. Moving it with a real finger is the next step.
+
+### 2. The first try, on `localhost`, with a finger on a phone
+
+A passkey was made on `localhost` with an Android phone. Then the site was
+switched off. The test extension in `gate-1/` asked for the passkey, a real
+finger touched the phone, and the same passkey signed for the dead site.
+
+![Result of the test: PASS](docs/images/gate-1-pass.png)
+
+### 3. On `localhost`, with a Windows Hello PIN on the laptop
+
+The same test passed on the laptop with a passkey made there and a Windows
+Hello PIN. It was a different passkey from the phone one.
+
+![Result with a Windows Hello PIN: PASS](docs/images/laptop-pin-pass.png)
