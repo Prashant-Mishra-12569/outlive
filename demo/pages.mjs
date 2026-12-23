@@ -98,6 +98,23 @@ const checks = {
     assert.equal(seen.size, all, 'the Tab key does not reach everything');
     await done();
   }]))),
+  'a weak line: a part of the page that breaks off twice is asked for again': async () => {
+    let asked = 0;
+    const { context, page } = await open({}, { path: '/try', before: (p) => p.route('**/assets/Try-*.js', (route) => (++asked < 3 ? route.abort('connectionreset') : route.fallback())) });
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    assert.equal(asked, 3);
+    await context.close();
+  },
+  'a part of the page that never comes: the page says so and is not empty': async () => {
+    const { context, page } = await open({ viewport: { width: 375, height: 850 } }, { path: '/try', before: (p) => p.route('**/assets/Try-*.js', (route) => route.abort('connectionreset')) });
+    await page.getByRole('alert').getByRole('heading', { name: 'This page did not load completely' }).waitFor();
+    assert.ok(await page.getByRole('link', { name: 'Outlive', exact: true }).isVisible(), 'the top of the page is gone');
+    await picture(page, 'did-not-load');
+    await page.unroute('**/assets/Try-*.js');
+    await page.getByRole('button', { name: 'Load it again' }).click();
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    await context.close();
+  },
   ...Object.fromEntries(['/', '/try', '/rescue', '/phoenix', '/check'].flatMap((path) => [375, 768, 1121, 1440].map((width) => [`${path} at ${width} pixels: you find the extension at the top, and the download works`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
     const top = page.locator('header.top');
@@ -431,8 +448,12 @@ const chosen = Object.entries(isLive ? live : checks).filter(([name]) => name.in
 let failed = 0;
 try {
   if (!chosen.length) throw new Error(`No check has "${process.env.ONLY}" in its name`);
-  await Promise.all(chosen.map(async ([name, check]) => {
-    try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
+  // Eight pages at a time. More of them only slow each other down, and then a slow computer looks like a fault.
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let next = chosen.shift(); next; next = chosen.shift()) {
+      const [name, check] = next;
+      try { await check(); console.log(`  pass   ${name}`); } catch (e) { failed++; console.log(`  FAIL   ${name}\n${e.message}`); }
+    }
   }));
 } finally { await browser.close(); await site.stop(); }
 console.log(failed ? `\n${failed} checks failed` : '\nAll checks passed');
