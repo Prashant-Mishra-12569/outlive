@@ -21,6 +21,14 @@ test('testnet and mainnet addresses differ', () => {
   assert.notEqual(main[0]!.address, candidateWallets(id, TESTNET)[0]!.address);
 });
 
+test('a real phone passkey leads to the wallet that its website showed', () => {
+  // Made on a web address that we then deleted. See EVIDENCE.md.
+  const id = new Uint8Array(Buffer.from('KvBXXDEM0QAINF_bvv-MPw', 'base64url'));
+  assert.deepEqual(candidateWallets(id, TESTNET)[0], {
+    family: 'smart-account-kit', address: 'CBSCG6ICLXNUY4HTD7U7QGJWTTOI5XGP7X56RH54OCI2UMYTDDGZVWEP',
+  });
+});
+
 test('500 browser-style signatures all convert, stay valid and have low s', () => {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   for (let i = 0; i < 500; i += 1) {
