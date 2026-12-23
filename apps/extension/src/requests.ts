@@ -3,6 +3,8 @@ import { SITE } from '../../../packages/ui/src/network';
 
 /** The only pages that may talk to this extension: ours, and the same page on the person's own computer. */
 export const PAGES = [`${SITE}/*`, 'http://localhost/*'];
+/** Chrome lets every page on localhost through, so we look at the exact origin again. */
+const ORIGINS = [SITE, 'http://localhost:4180'];
 
 /** One rescue. The address and the page that asked never change after the start. */
 export interface Rescue {
@@ -49,7 +51,7 @@ export async function answer(
 ): Promise<Reply> {
   const to = readAddress(message);
   const siteTab = sender.tab?.id;
-  if (!to || !sender.origin || siteTab === undefined || sender.frameId !== 0) return { state: 'refused' };
+  if (!to || !sender.origin || !ORIGINS.includes(sender.origin) || siteTab === undefined || sender.frameId !== 0) return { state: 'refused' };
 
   const mine = (await store.all()).find((r) => r.to === to && r.siteTab === siteTab && r.origin === sender.origin);
   if (!mine) {
@@ -68,4 +70,16 @@ export async function answer(
     return { state: 'closed' };
   }
   return mine.state === 'needs-token' ? { state: 'needs-token', token: mine.token! } : { state: 'waiting' };
+}
+
+/**
+ * Our screen was closed, loaded again, or shows another page now. The permission
+ * goes back at once. If that fails, we keep its name and try again the next time.
+ */
+export async function leftScreen(tab: number, closed: boolean, store: Store, giveBack: (permission: string) => Promise<boolean>): Promise<void> {
+  for (const { permission, ...rescue } of await store.all()) {
+    if (rescue.screenTab !== tab) continue;
+    const gone = !permission || await giveBack(permission);
+    await store.put({ ...rescue, ...(!gone && { permission }), ...(closed && rescue.state !== 'approved' && { state: 'closed' as const }) });
+  }
 }
