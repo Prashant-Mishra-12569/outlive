@@ -1,10 +1,10 @@
-import { Networks } from '@stellar/stellar-sdk';
 import deployment from '../../../deployments/testnet.json';
 
 /** The exit contract is on testnet only, so everything here is testnet only. */
 export const NETWORK = {
   name: 'Stellar testnet',
-  passphrase: Networks.TESTNET as string,
+  // The same text as Networks.TESTNET in the Stellar SDK, without loading the whole SDK for it.
+  passphrase: 'Test SDF Network ; September 2015',
   rpc: [deployment.rpcUrl],
   exitContract: deployment.contracts.exit.id,
 };
