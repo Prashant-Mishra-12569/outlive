@@ -28,6 +28,8 @@ async function look(page, name) {
     await page.setViewportSize({ width, height: 900 });
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     must(wide <= width, `${name} scrolls sideways at ${width} pixels (${wide})`);
+    // Let the page draw itself in the new size first, or parts of the picture stay white.
+    await page.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
     if (pictures) await page.screenshot({ path: `${pictures}/${String(count).padStart(2, '0')}-${name}-${width}.png`, fullPage: true });
   }
 }
@@ -203,9 +205,14 @@ try {
   step('a token was added by its address, and the new wallet accepted it');
 
   // Wrong last 6 characters, then a passkey that is not used.
+  const end = newWallet.slice(-6);
+  must(!(await ext.textContent('main')).includes(end), 'The end of the new address can be copied from this screen');
   await ext.fill('[name=last6]', 'AAAAAA');
+  await see(ext, 'These are not the same');
+  await look(ext, 'wrong-end');
   must(await off(ext, 'Move these tokens'), 'The button works with a wrong address');
-  await ext.fill('[name=last6]', newWallet.slice(-6));
+  await ext.fill('[name=last6]', end);
+  must((await ext.textContent('main')).includes(newWallet), 'The full new address is not shown');
   await look(ext, 'ready-to-move');
   await reader.put([]);
   await press(ext, 'Move these tokens');
