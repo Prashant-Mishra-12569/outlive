@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
-  Address, Asset, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc,
+  Address, Asset, AuthRevocableFlag, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr,
 } from '@stellar/stellar-sdk';
 import { addReader, openBrowser, serveFolder } from './browser.mjs';
 import { makeWallet, press, see } from './screens.mjs';
@@ -41,7 +41,7 @@ const off = (page, name) => page.getByRole('button', { name, exact: true }).isDi
 async function send(key, operation) {
   const tx = new TransactionBuilder(await server.getAccount(key.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(operation).setTimeout(60).build();
-  const ready = await server.prepareTransaction(tx);
+  const ready = operation.body.type === 'invokeHostFunction' ? await server.prepareTransaction(tx) : tx;
   ready.sign(key);
   const sent = await server.sendTransaction(ready);
   const done = await server.pollTransaction(sent.hash, { attempts: 30 });
@@ -52,10 +52,13 @@ async function makeSampleToken() {
   const issuer = Keypair.random();
   await server.fundAddress(issuer.publicKey());
   const asset = new Asset('SAMPLE', issuer.publicKey());
+  await send(issuer, Operation.setOptions({ setFlags: AuthRevocableFlag }));
   await send(issuer, Operation.createStellarAssetContract({ asset }));
   const contract = asset.contractId(Networks.TESTNET);
   return {
     contract,
+    /** The maker of a token can lock what one wallet holds. This is real, not a trick of the test. */
+    lock: (who, locked) => send(issuer, new Contract(contract).call('set_authorized', Address.fromString(who).toScVal(), xdr.ScVal.scvBool(!locked))),
     give: (to, amount) => send(issuer, new Contract(contract).call('mint', Address.fromString(to).toScVal(), nativeToScVal(amount, { type: 'i128' }))),
   };
 }
@@ -201,6 +204,38 @@ try {
   await press(ext, 'Try again');
   await see(ext, 'We tried it, and nothing moved');
   step('a token was added by its address, and the new wallet accepted it');
+
+  // The maker of the token locks it. The screen names it, and the other token can go without it.
+  const choose = (code) => ext.getByRole('checkbox', { name: code }).click();
+  await sample.lock(oldWallet, true);
+  await choose('XLM');
+  await see(ext, 'We tried it and it did not work');
+  await choose('XLM');
+  await see(ext, 'SAMPLE does not move');
+  await look(ext, 'token-locked');
+  await choose('SAMPLE');
+  await see(ext, 'We tried it, and nothing moved');
+  await sample.lock(oldWallet, false);
+
+  // An old wallet that sleeps. We cannot wait for months, so for this one screen we change the answer
+  // of Stellar: "alive until ledger 1". The real thing runs in tests/asleep.
+  await ext.route(`${rpcUrl}/**`, async (r) => {
+    const answer = await r.fetch();
+    const said = await answer.json();
+    for (const e of (r.request().postDataJSON().method === 'getLedgerEntries' && said.result?.entries) || []) e.liveUntilLedgerSeq &&= 1;
+    await r.fulfill({ response: answer, json: said });
+  });
+  await choose('SAMPLE');
+  await see(ext, 'Your old wallet sleeps');
+  must(/costs about \d+\.\d+ XLM, and your new wallet pays it/.test(await ext.textContent('main')), 'The price for waking it up is missing');
+  await look(ext, 'old-wallet-sleeps');
+  await ext.unroute(`${rpcUrl}/**`);
+  await choose('XLM');
+  await see(ext, 'We tried it, and nothing moved');
+  await choose('XLM');
+  await see(ext, 'We tried it, and nothing moved');
+  must(!(await ext.textContent('main')).includes('Your old wallet sleeps'), 'The warning stayed');
+  step('a locked token is named, and an old wallet that sleeps gets a price');
 
   // Wrong last 6 characters, then a passkey that is not used.
   const end = newWallet.slice(-6);
