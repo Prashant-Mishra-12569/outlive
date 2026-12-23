@@ -32,10 +32,55 @@ The exit moved 100 XLM. The old account went from 10,000 to 9,900 XLM. The new
 account went from 10,000 to 10,099.9984901 XLM: 100 XLM more, minus the cost.
 
 **What this exit does not show:** it was signed with ordinary keys, not with a
-passkey. A passkey rescue on testnet is the next step.
+passkey. The passkey rescue is below.
 
 A trial of the same exit that asked for one unit more than would arrive was
 refused with error 6 (`BelowFloor`). Trials are not sent, so there is no link.
+
+## A passkey rescue after the website is gone
+
+Run on 23 December 2026 with `npm run gate-2`. A small website made a wallet with
+the real Smart Account Kit. Then the website was switched off, and the script
+checked that it did not answer. From the passkey alone, our code found the same
+wallet address that the kit had shown.
+
+| What | Result | Network cost | Transaction |
+|---|---|---|---|
+| The sample wallet is made | worked | 0.0132763 XLM | [21c2cca4…](https://stellar.expert/explorer/testnet/tx/21c2cca46614963b89bd6ebc7c8eeeff021d9d63257def7619a53f898d93877c) |
+| 100 XLM goes into it | worked | 0.0119389 XLM | [5562c9ed…](https://stellar.expert/explorer/testnet/tx/5562c9ed5954318bb68d5478704cabf24128d09e225f179ecfe249e0f98db40c) |
+| The rescue | worked | 0.0253041 XLM | [dd8f3004…](https://stellar.expert/explorer/testnet/tx/dd8f300427584b0ed7bcb5fecb946b85057f9f2ce4e594e86d60c9c9e0d76089) |
+
+| | Before | After |
+|---|---|---|
+| Old wallet | 100.0000000 XLM | 0.0000000 XLM |
+| New wallet | 9,999.9936453 XLM | 10,099.9683412 XLM |
+
+The new wallet got the full 100 XLM and paid the 0.0253041 XLM network cost.
+
+### Three attacks, refused
+
+Each was sent to testnet for real, just before the rescue. Each changes one
+thing and keeps the rest. The script reads the network's own log, so an attack
+that fails for another reason does not count.
+
+| Attack | Why the network refused | Transaction |
+|---|---|---|
+| Someone else's passkey | The wallet checked the passkey and said no (error 3002) | [47d4f756…](https://stellar.expert/explorer/testnet/tx/47d4f75645bf48eb57d8dc26978d63e05aff6a19379a4e8576d874736da0b1a0) |
+| Amount changed after the approval | Not the call that was approved | [12f3695c…](https://stellar.expert/explorer/testnet/tx/12f3695cf8f0e2ff525cfcde668474ced401a443dccdcc1c3662e632b2f602eb) |
+| New address changed after the approval | Not the call that was approved | [688fb402…](https://stellar.expert/explorer/testnet/tx/688fb4023561598c86d64f114b5db57e1c3f52fad25a91ec4490b9e47e30b96a) |
+
+After the attacks the old wallet still held 100 XLM.
+
+**What this does not show:** the passkey reader was a virtual one inside
+Chromium, the site was `localhost`, and a script did the clicking. A real finger
+on a real web address has not moved money yet.
+
+### The saved signature
+
+The approval of this rescue is saved in
+[testnet-rescue.json](packages/core/test/samples/testnet-rescue.json), with
+public data only. [A test](packages/core/test/sample.test.ts) checks it without
+internet, first with Node's own crypto and then with our code.
 
 ## The very first deployment
 
@@ -73,4 +118,4 @@ finger touched the phone, and the same passkey signed for the dead site.
 
 This test checks who the answer is for and that the person was verified. It does
 not check the signature itself, and no money moved. `localhost` is also not a
-real web address. Both are still to be done.
+real web address. A test with a real web address is still to be done.

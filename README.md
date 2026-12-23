@@ -7,15 +7,17 @@ gone. Your passkey is enough. Nothing has to be prepared before.
 
 ## What works and what does not
 
-| Part | State on 23 December 2026 |
-|---|---|
-| Exit contract (`contracts/exit`) | On testnet, tested. It moved 100 XLM between two ordinary accounts |
-| Guides contract (`contracts/registry`) | On testnet, tested. Holds one guide |
-| A passkey signs after its site is gone (`gate-1`) | Works on `localhost` with a real finger on a phone |
-| Full rescue with a passkey (`tests/rescue`) | Works in a local test only, not on testnet yet |
-| Wallet finder (`packages/core`) | Same address as the official passkey-kit package. Smart Account Kit not compared yet |
-| Website, extension, one-command demo | Not built yet |
-| Security audit | Not done. The contracts are on testnet only |
+| Part | State on 23 December 2026 | Proof |
+|---|---|---|
+| Full rescue with a passkey | Works on testnet after the wallet's website is off. The passkey reader was virtual, not a finger | [transaction](https://stellar.expert/explorer/testnet/tx/dd8f300427584b0ed7bcb5fecb946b85057f9f2ce4e594e86d60c9c9e0d76089), [script](demo/gate-2.mjs) |
+| Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [three transactions](EVIDENCE.md#three-attacks-refused) |
+| Exit contract | On testnet | [tests](contracts/exit/src/test.rs), [address](EVIDENCE.md#contracts) |
+| Guides contract | On testnet, holds one guide | [tests](contracts/registry/src/test.rs), [address](EVIDENCE.md#contracts) |
+| A real finger signs after the site is gone | Works for `localhost` with a phone. No money moved in that test | [picture](EVIDENCE.md#a-real-finger-23-december-2026) |
+| Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/gate-2.mjs) |
+| One saved passkey signature | Checked without internet | [test](packages/core/test/sample.test.ts) |
+| Website, extension, one-command demo | Not built yet | |
+| Security audit | Not done. The contracts are on testnet only | |
 
 Contract addresses and every transaction: [EVIDENCE.md](EVIDENCE.md)
 
@@ -25,8 +27,18 @@ We broke the contracts on purpose in 45 small ways, and the tests noticed all 45
 ## Run the tests
 
     cargo test        needs Rust, the right version installs itself
-    npm install
+    npm ci
     npm test          needs Node 22.12 or newer
+
+GitHub runs the same tests from a fresh clone on every push:
+[tests.yml](.github/workflows/tests.yml)
+
+## Run the rescue yourself
+
+    npm run gate-2    needs internet, takes about a minute
+
+It makes a passkey wallet on testnet, switches its website off, tries the three
+attacks, then moves the money. The first run downloads a test browser.
 
 ## Put the contracts on testnet yourself
 
