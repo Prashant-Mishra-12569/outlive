@@ -1,6 +1,6 @@
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { expect, test } from 'vitest';
-import { highestCost, readSigned } from '../src/index.js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { highestCost, outcome, readSigned, send } from '../src/index.js';
 
 const key = Keypair.random(), other = Keypair.random().publicKey();
 const pay = (amount = '1', fee = '100') => new TransactionBuilder(new Account(key.publicKey(), '1'), { fee, networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime: 0 } })
@@ -26,4 +26,57 @@ test('a connection cannot make you pay far too much', () => {
   // Waking up an old wallet may cost much more, but then only that much more.
   expect(highestCost(pay('1', '490000000'), 40_0000000n)).toBe(49_0000000n);
   expect(() => highestCost(pay('1', '530000001'), 40_0000000n)).toThrow(expect.objectContaining({ code: 'COST_TOO_HIGH' }));
+  // And never more than 150 XLM, whatever a connection says about waking it up.
+  expect(highestCost(pay('1', '1500000000'), 150_0000000n)).toBe(150_0000000n);
+  expect(() => highestCost(pay('1', '1500000001'), 150_0000000n)).toThrow(expect.objectContaining({ code: 'COST_TOO_HIGH' }));
+});
+
+const ok = { status: 'SUCCESS', ledger: 7, resultXdr: { feeCharged: 123n }, latestLedgerCloseTime: 1000 };
+const nothing = (time = 1000) => ({ status: 'NOT_FOUND', latestLedgerCloseTime: time });
+const limited = () => new TransactionBuilder(new Account(key.publicKey(), '1'), { fee: '100', networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime: 1300 } })
+  .addOperation(Operation.payment({ destination: other, asset: Asset.native(), amount: '1' })).build();
+/** Answers in this order, and the last one for ever. An Error is a line that breaks. */
+const line = (sends: unknown[], looks: unknown[]) => {
+  const next = (list: unknown[]) => async () => { const a = list.length > 1 ? list.shift() : list[0]; if (a instanceof Error) throw a; return a; };
+  return { sendTransaction: vi.fn(next(sends)), getTransaction: vi.fn(next(looks)) };
+};
+const lost = new Error('the line broke');
+async function ends(work: Promise<unknown>) {
+  const end = work.then((value) => ({ value }), (error: unknown) => ({ error }));
+  await vi.runAllTimersAsync();
+  return end;
+}
+
+describe('sending', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  test('it waits until Stellar says how it ended', async () => {
+    const hash = Buffer.from(limited().hash()).toString('hex');
+    expect(await ends(send(line([{ status: 'PENDING' }], [nothing(), lost, ok]) as never, limited()))).toEqual({ value: { hash, ledger: 7, cost: 123n } });
+    expect(await ends(send(line([{ status: 'PENDING' }], [{ status: 'FAILED' }]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED' } });
+  });
+
+  test('when the line breaks while sending, we look, and never say that nothing moved without knowing it', async () => {
+    // It had arrived, so Stellar refuses the second copy. The first one worked.
+    expect(await ends(send(line([lost, { status: 'ERROR' }], [ok]) as never, limited()))).toMatchObject({ value: { ledger: 7 } });
+    const { error } = await ends(send(line([lost], [lost]) as never, limited())) as { error: Error };
+    expect(error).toMatchObject({ code: 'NOT_CONFIRMED' });
+    expect(error.message).not.toMatch(/nothing moved/i);
+    // Looking again later gives the real end.
+    expect(await ends(outcome(line([], [ok]) as never, limited()))).toMatchObject({ value: { ledger: 7 } });
+  });
+
+  test('when its time is over and it did not run, it can never run, and only then nothing moved', async () => {
+    expect(await ends(outcome(line([], [nothing(1300)]) as never, limited()))).toMatchObject({ error: { code: 'NOT_CONFIRMED' } });
+    expect(await ends(outcome(line([], [nothing(1301)]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED', message: expect.stringContaining('Nothing moved') } });
+  });
+
+  test('a clear no stops at once, and a busy Stellar is asked again', async () => {
+    expect(await ends(send(line([{ status: 'ERROR' }], [nothing()]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED' } });
+    // Pressed twice: Stellar refuses the second one, because the first one has worked.
+    expect(await ends(send(line([{ status: 'ERROR' }], [ok]) as never, limited()))).toMatchObject({ value: { ledger: 7 } });
+    expect(await ends(send(line([{ status: 'TRY_AGAIN_LATER' }, { status: 'PENDING' }], [ok]) as never, limited()))).toMatchObject({ value: { ledger: 7 } });
+    expect(await ends(send(line([{ status: 'TRY_AGAIN_LATER' }], [ok]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED' } });
+  });
 });

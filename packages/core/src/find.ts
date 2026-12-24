@@ -1,4 +1,5 @@
 import { Address, Keypair, StrKey, hash, xdr, type rpc } from '@stellar/stellar-sdk';
+import { KNOWN_AUTH_DIGEST_SCHEMES } from 'smart-account-kit';
 import { Stop } from './errors.js';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -35,7 +36,20 @@ export function candidateWallets(credentialId: Uint8Array, networkPassphrase: st
   });
 }
 
-/** Asks Stellar which of the possible addresses really exists. */
+/** Which code does this contract run? Undefined when it runs none of its own. */
+export function codeOf({ val }: { val: xdr.LedgerEntryData }): Uint8Array | undefined {
+  if (val.type !== 'contractData' || val.contractData.val.type !== 'scvContractInstance') return undefined;
+  const { executable } = val.contractData.val.instance;
+  return executable.type === 'contractExecutableWasm' ? executable.wasmHash.toBytes() : undefined;
+}
+export const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+/** A wallet code that we can sign for. */
+export const isKnownCode = (codeHash: string) => Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash);
+
+/**
+ * Asks Stellar which of the possible addresses really exists. The names of both toolkits are public, so
+ * anybody can put something at such an address. A wallet that we know therefore comes before anything else.
+ */
 export async function findWallet(
   server: Pick<rpc.Server, 'getLedgerEntries'>,
   credentialId: Uint8Array,
@@ -44,8 +58,12 @@ export async function findWallet(
   const candidates = candidateWallets(credentialId, networkPassphrase);
   const keys = candidates.map(({ address }) => instanceKey(address));
   const { entries } = await server.getLedgerEntries(...keys);
-  const found = new Set(entries.map((e) => e.key.toXdr('base64')));
-  const match = candidates.find((_, i) => found.has(keys[i]!.toXdr('base64')));
+  const found = new Map(entries.map((e) => [e.key.toXdr('base64'), codeOf(e)]));
+  const there = candidates.flatMap((c, i) => {
+    const key = keys[i]!.toXdr('base64');
+    return found.has(key) ? [{ c, known: isKnownCode(hex(found.get(key) ?? new Uint8Array())) }] : [];
+  });
+  const match = (there.find((t) => t.known) ?? there[0])?.c;
   if (!match) throw new Stop('NO_WALLET', 'No wallet with a public toolkit address belongs to this passkey.');
   return match;
 }

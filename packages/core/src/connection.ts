@@ -6,9 +6,9 @@ import { Stop } from './errors.js';
 /** Any valid address will do for reading: nothing is signed, sent or paid. */
 const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
-const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+export const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** A connection that says nothing for this long counts as broken. */
-async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
+export async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([answer, new Promise<never>((_, no) => {

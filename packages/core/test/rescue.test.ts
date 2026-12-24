@@ -1,10 +1,11 @@
-import { Address, Asset, Keypair, Networks, StrKey, hash, nativeToScVal, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
+import { Address, Asset, Keypair, Networks, SorobanDataBuilder, StrKey, hash, nativeToScVal, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
 import { computeEntryAuthDigest } from 'smart-account-kit';
 import { describe, expect, test } from 'vitest';
 import {
   KNOWN_TOKENS, Stop, approvedCalls, minimumsFromTrial, planRescue, readSignedRescue, signRescue, stellarTime, tryRescue,
   type StopCode, type Wallet,
 } from '../src/index.js';
+import { instanceKey } from '../src/find.js';
 import { usableSigner } from '../src/wallet.js';
 import { memoryPasskey } from './fake-passkey.js';
 
@@ -131,11 +132,11 @@ describe('the passkey approval', () => {
 });
 
 describe('the trial', () => {
-  const trialServer = (rootInvocation: xdr.SorobanAuthorizedInvocation) => ({
+  const trialServer = (rootInvocation: xdr.SorobanAuthorizedInvocation, needs = new SorobanDataBuilder()) => ({
     getAccount: async (id: string) => new (await import('@stellar/stellar-sdk')).Account(id, '1'),
     getLedgerEntries: async () => ({ entries: [], latestLedger: 1000 }),
     simulateTransaction: async () => ({
-      transactionData: {}, latestLedger: 1000,
+      transactionData: needs, minResourceFee: '30000000', latestLedger: 1000,
       result: {
         retval: xdr.ScVal.scvVec([]),
         auth: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation }],
@@ -143,6 +144,19 @@ describe('the trial', () => {
     }),
   }) as unknown as Parameters<typeof tryRescue>[0];
   const small = plan([{ token: xlm, amount: 100n }]);
+
+  test('a balance or a token that sleeps is part of the price, also when the wallet is awake', async () => {
+    const [ledger] = [instanceKey(usdc)], { resources } = new SorobanDataBuilder().setReadWrite([ledger]).build();
+    const ext = xdr.SorobanTransactionDataExt.resourceExt(new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: [0] }));
+    const needs = new SorobanDataBuilder(new xdr.SorobanTransactionData({ ext, resources, resourceFee: 1n }));
+    const server = trialServer(approvedCalls(small), needs), trial = server.simulateTransaction;
+    server.simulateTransaction = (async (tx: Transaction) => {
+      const [op] = tx.operations;
+      const reads = op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract.functionName.toString() === 'balance';
+      return reads ? { result: { retval: nativeToScVal(100_0000000n, { type: 'i128' }) } } : trial(tx);
+    }) as never;
+    await expect(tryRescue(server, small, { verifier })).resolves.toEqual({ waking: 3_0000000n });
+  });
 
   test('passes when Stellar needs exactly the calls we planned', async () => {
     await expect(tryRescue(trialServer(approvedCalls(small)), small, { verifier })).resolves.toEqual({ waking: 0n });
@@ -166,8 +180,12 @@ describe('the trial', () => {
   });
 
   test('the deadline comes from the time on Stellar, not from this computer', async () => {
-    const time = await stellarTime({ getLatestLedger: async () => ({ sequence: 1, closeTime: '1700000000' }) as never });
+    const says = (closeTime: string | undefined) => ({ getLatestLedger: async () => ({ sequence: 1, closeTime }) as never });
+    // The clock here is three hours wrong.
+    const time = await stellarTime(says('1700000000'), 1_700_000_000 + 3 * 3600);
     expect(time).toBe(1_700_000_000);
+    // A connection that says it is next month could get an approval that works next month.
+    for (const strange of ['1702592000', '1697408000', undefined]) await expect(stellarTime(says(strange), 1_700_000_000)).rejects.toThrow(stops('WRONG_CLOCK'));
     expect(planRescue({ networkPassphrase, rescueContract, from, to, moves: [{ token: xlm, amount: 1n }] }, time).deadline).toBe(1_700_000_300n);
   });
 

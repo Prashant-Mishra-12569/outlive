@@ -1,10 +1,10 @@
 import { Address, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { tryCall, view, type Line } from './connection.js';
 import { Stop } from './errors.js';
-import { candidateWallets } from './find.js';
+import { candidateWallets, hex } from './find.js';
 import { rescueArgs, stellarTime } from './rescue.js';
 import { KNOWN_TOKENS, holdings, type Holding } from './tokens.js';
-import { KEY_SIZE, MAX_RULE_ID, hex, readCode, usableSigner } from './wallet.js';
+import { KEY_SIZE, MAX_RULE_ID, readCode, usableSigner } from './wallet.js';
 
 /** `fix` means: users can leave, but this should be better. `unknown` means: we could not check it. */
 export type CheckState = 'pass' | 'fix' | 'fail' | 'unknown';

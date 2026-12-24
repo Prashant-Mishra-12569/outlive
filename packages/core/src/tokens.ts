@@ -45,15 +45,19 @@ export async function balanceOf(
   return typeof amount === 'bigint' ? amount : undefined;
 }
 
-/** Every token from the list that this wallet holds. */
+/** Every token from the list that this wallet holds. `unread` hears about each token that gave no number. */
 export async function holdings(
-  server: Reader, networkPassphrase: string, owner: string, tokens: readonly Token[],
+  server: Reader, networkPassphrase: string, owner: string, tokens: readonly Token[], unread: (token: Token) => void = () => {},
 ): Promise<Holding[]> {
   const amounts = await Promise.all(tokens.map((t) => balanceOf(server, networkPassphrase, t.contract, owner)));
+  tokens.filter((_, i) => amounts[i] === undefined).forEach(unread);
   return tokens.flatMap((t, i) => (amounts[i] ? [{ ...t, amount: amounts[i] }] : []));
 }
 
-/** Reads the name and decimals of a token that a person added by address. */
+/**
+ * Reads the name and decimals of a token that a person added by address. Every contract can say what it
+ * wants here, so only short names in plain letters pass, and only decimals that a real token could have.
+ */
 export async function readToken(
   server: Reader, networkPassphrase: string, contract: string,
 ): Promise<Token | undefined> {
@@ -61,7 +65,8 @@ export async function readToken(
     view(server, networkPassphrase, contract, 'symbol'),
     view(server, networkPassphrase, contract, 'decimals'),
   ]);
-  if (typeof code !== 'string' || typeof decimals !== 'number') return undefined;
+  if (typeof code !== 'string' || !/^[\x21-\x7e]{1,12}$/.test(code)) return undefined;
+  if (typeof decimals !== 'number' || decimals > 18) return undefined;
   return { code: code === 'native' ? 'XLM' : code, contract, decimals };
 }
 

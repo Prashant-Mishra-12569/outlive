@@ -16,6 +16,7 @@ export const MAX_MOVES = 8;
 export const VALID_LEDGERS = 60;
 /** The contract itself refuses a deadline that is more than 10 minutes away. */
 const VALID_SECONDS = 300;
+const DAY = 24 * 60 * 60;
 
 export interface RescuePlan {
   networkPassphrase: string;
@@ -28,7 +29,12 @@ export interface RescuePlan {
 }
 
 /** The time on Stellar, in seconds. The clock of a computer can be wrong, and then the contract would refuse the deadline. */
-export const stellarTime = async (server: Pick<rpc.Server, 'getLatestLedger'>): Promise<number> => Number((await server.getLatestLedger()).closeTime);
+export async function stellarTime(server: Pick<rpc.Server, 'getLatestLedger'>, here = Date.now() / 1000): Promise<number> {
+  const time = Number((await server.getLatestLedger()).closeTime);
+  // A few hours can be a wrong clock. More than a day looks like a connection that wants an approval for later.
+  if (!(Math.abs(time - here) < DAY)) throw new Stop('WRONG_CLOCK', 'The time on Stellar and on this computer are more than a day apart. Nothing moved.', `Stellar ${time}, here ${Math.round(here)}`);
+  return time;
+}
 
 /** A plain move out of the old wallet: every token in full, or nothing. `now` is the time on Stellar. */
 export function planRescue(input: Omit<RescuePlan, 'deadline'>, now: number): RescuePlan {
@@ -63,8 +69,11 @@ export function approvedCalls(plan: RescuePlan): xdr.SorobanAuthorizedInvocation
 
 type Server = Pick<rpc.Server, 'simulateTransaction' | 'getAccount' | 'getLedgerEntries'>;
 
+/** The most that we offer for a place in the next block. Stellar takes less when it is not busy. */
+const FEE = '10000';
+
 function rescueTransaction(source: Account, plan: RescuePlan, auth: xdr.SorobanAuthorizationEntry[]): Transaction {
-  return new TransactionBuilder(source, { fee: '100', networkPassphrase: plan.networkPassphrase })
+  return new TransactionBuilder(source, { fee: FEE, networkPassphrase: plan.networkPassphrase })
     .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(rescueCall(plan)), auth }))
     .setTimebounds(0, Number(plan.deadline))
     .build();
@@ -111,9 +120,9 @@ export async function tryRescue(server: Server, plan: RescuePlan, wallet: Pick<W
   if (owner.length !== 1 || owner[0]!.rootInvocation.toXdr('base64') !== wanted) {
     throw new Stop('TRIAL_DIFFERS', 'The trial did something we did not expect, so we stopped. Nothing moved.');
   }
-  // A trial does not run the passkey check, so it does not show everything that sleeps.
-  const asleep = await sleeping(server, [plan.from, wallet.verifier, plan.rescueContract]);
-  const waking = await wakingCost(server, plan.networkPassphrase, plan.to, asleep);
+  // The trial knows which balances and tokens sleep. It does not run the passkey check, so we look at that ourselves.
+  const asleep = new Set([...wakes(sim.transactionData.build()), ...await sleeping(server, [plan.from, wallet.verifier, plan.rescueContract])]);
+  const waking = await wakingCost(server, plan.networkPassphrase, plan.to, [...asleep]);
   if (waking) await canPay(server, plan.networkPassphrase, plan.to, waking);
   return { waking };
 }
@@ -205,23 +214,4 @@ export async function prepareSend(
   const transaction = rpc.assembleTransaction(tx, sim).build();
   const waking = await wakingCost(server, plan.networkPassphrase, plan.to, wakes(sim.transactionData.build()));
   return { transaction, plan, maxCost: highestCost(transaction, waking), waking };
-}
-
-/** Sends a finished transaction and waits until Stellar says it is final. */
-export async function send(
-  server: Pick<rpc.Server, 'sendTransaction' | 'pollTransaction'>, transaction: Transaction,
-): Promise<{ hash: string; ledger: number; cost: bigint; value?: xdr.ScVal }> {
-  const sent = await server.sendTransaction(transaction);
-  if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
-    throw new Stop('SEND_FAILED', 'Stellar did not accept the transaction. Nothing moved.', sent.status);
-  }
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-  if (done.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
-    throw new Stop('NOT_CONFIRMED', 'Stellar has not confirmed it yet. Check the transaction before you try again.', sent.hash);
-  }
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Stop('SEND_FAILED', 'The transaction failed. No tokens moved.', sent.hash);
-  }
-  const cost = BigInt(done.resultXdr.feeCharged.toString());
-  return { hash: done.txHash, ledger: done.ledger, cost, ...(done.returnValue && { value: done.returnValue }) };
 }

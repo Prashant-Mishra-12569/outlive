@@ -40,7 +40,7 @@ function chain({ code = KNOWN, address = wallet, rules = [{ signers: [key(passke
       const executable = hash && { type: 'contractExecutableWasm', wasmHash: { toBytes: () => new Uint8Array(Buffer.from(hash, 'hex')) } };
       return { latestLedger: ledger, entries: executable ? [{ val: { type: 'contractData', contractData: { val: { type: 'scvContractInstance', instance: { executable } } } } }] : [] };
     },
-    getLatestLedger: async () => ({ sequence: ledger, closeTime: '1800000000' }),
+    getLatestLedger: async () => ({ sequence: ledger, closeTime: String(Math.floor(Date.now() / 1000)) }),
     simulateTransaction: async (tx: Transaction) => {
       const [op] = tx.operations;
       if (op?.type !== 'invokeHostFunction' || op.func.type !== 'hostFunctionTypeInvokeContract') throw new Error('not a call');

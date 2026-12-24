@@ -16,6 +16,7 @@ export type StopCode =
   | 'BAD_APPROVAL'
   | 'SEND_FAILED'
   | 'NOT_CONFIRMED'
+  | 'WRONG_CLOCK'
   | 'NO_CONNECTION';
 
 export class Stop extends Error {

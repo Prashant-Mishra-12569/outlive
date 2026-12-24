@@ -8,10 +8,10 @@ export { phoenixParts, planPhoenixExit, preparePhoenixExit, type PhoenixPart, ty
 export { KNOWN_TOKENS, acceptToken, balanceOf, holdings, readToken, type Holding, type Token } from './tokens.js';
 export { readWallet, walletType, type Wallet, type WalletType } from './wallet.js';
 export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';
-export { highestCost, readSigned } from './sending.js';
+export { highestCost, outcome, readSigned, send, type Sent } from './sending.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
 export { minimumsFromTrial, newWalletAccount, type Move } from './exit.js';
 export {
-  MAX_MOVES, VALID_LEDGERS, approvedCalls, checkNewWallet, planRescue, prepareSend, readSignedRescue, send, signRescue, stellarTime, tryRescue,
+  MAX_MOVES, VALID_LEDGERS, approvedCalls, checkNewWallet, planRescue, prepareSend, readSignedRescue, signRescue, stellarTime, tryRescue,
   type RescuePlan,
 } from './rescue.js';

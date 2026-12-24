@@ -2,7 +2,7 @@ import { xdr, type rpc } from '@stellar/stellar-sdk';
 import { KNOWN_AUTH_DIGEST_SCHEMES, type AuthDigestScheme } from 'smart-account-kit';
 import { view } from './connection.js';
 import { Stop } from './errors.js';
-import { instanceKey } from './find.js';
+import { codeOf, hex, instanceKey, isKnownCode } from './find.js';
 
 /** All that is needed to sign for the old wallet. */
 export interface Wallet {
@@ -19,7 +19,6 @@ export interface Wallet {
 
 export const KEY_SIZE = 65;
 export const MAX_RULE_ID = 15;
-export const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export type WalletType = 'known' | 'unknown' | 'none';
@@ -32,12 +31,12 @@ export async function readCode(
   server: Pick<rpc.Server, 'getLedgerEntries'>, address: string,
 ): Promise<{ type: WalletType; codeHash?: string; ledger: number }> {
   const { entries, latestLedger: ledger } = await server.getLedgerEntries(instanceKey(address));
-  const data = entries[0]?.val;
-  if (data?.type !== 'contractData' || data.contractData.val.type !== 'scvContractInstance') return { type: 'none', ledger };
-  const { executable } = data.contractData.val.instance;
-  if (executable.type !== 'contractExecutableWasm') return { type: 'unknown', ledger };
-  const codeHash = hex(executable.wasmHash.toBytes());
-  return { type: Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash) ? 'known' : 'unknown', codeHash, ledger };
+  const [entry] = entries;
+  if (!entry) return { type: 'none', ledger };
+  const code = codeOf(entry);
+  if (!code) return { type: 'unknown', ledger };
+  const codeHash = hex(code);
+  return { type: isKnownCode(codeHash) ? 'known' : 'unknown', codeHash, ledger };
 }
 
 /** Reads the wallet's code and finds the rule this passkey can use. */
@@ -49,7 +48,7 @@ export async function readWallet(
 ): Promise<Wallet> {
   const { executable } = await server.getContractInstance(address);
   const codeHash = executable.type === 'contractExecutableWasm' ? hex(executable.wasmHash.toBytes()) : 'none';
-  const scheme = Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash) ? KNOWN_AUTH_DIGEST_SCHEMES[codeHash] : undefined;
+  const scheme = isKnownCode(codeHash) ? KNOWN_AUTH_DIGEST_SCHEMES[codeHash] : undefined;
   // Guessing here would mean signing something we do not understand.
   if (!scheme) throw new Stop('UNKNOWN_WALLET_CODE', 'We found the wallet, but we do not know its type yet.', codeHash);
 

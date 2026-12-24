@@ -1,6 +1,6 @@
 import { Account, Asset, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr } from '@stellar/stellar-sdk';
 import { Stop } from './errors.js';
-import { instanceKey } from './find.js';
+import { codeOf, instanceKey } from './find.js';
 import { balanceOf } from './tokens.js';
 
 // Stellar puts everything to sleep that nobody uses for some months, also the code of a wallet. A rescue
@@ -18,11 +18,10 @@ type Server = Pick<rpc.Server, 'getLedgerEntries' | 'simulateTransaction'>;
 export async function sleeping(server: Pick<Server, 'getLedgerEntries'>, contracts: readonly string[]): Promise<string[]> {
   const { entries: found, latestLedger } = await server.getLedgerEntries(...contracts.map(instanceKey));
   const codes = new Map<string, xdr.LedgerKey>();
-  for (const { val } of found) {
-    if (val.type !== 'contractData' || val.contractData.val.type !== 'scvContractInstance') continue;
-    const { executable } = val.contractData.val.instance;
-    if (executable.type !== 'contractExecutableWasm') continue;
-    const key = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: executable.wasmHash.toBytes() }));
+  for (const entry of found) {
+    const hash = codeOf(entry);
+    if (!hash) continue;
+    const key = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash }));
     codes.set(key.toXdr('base64'), key);
   }
   const { entries: code } = codes.size ? await server.getLedgerEntries(...codes.values()) : { entries: [] };

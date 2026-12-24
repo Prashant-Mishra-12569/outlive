@@ -101,6 +101,8 @@ export async function preparePhoenixExit(
   onlyThis(sim.result.auth, approved(plan, args));
   const paid = readPaid(scValToNative(sim.result.retval));
   if (paid.some((n, i) => n < plan.atLeast[i]!)) throw failed('the pool pays less now');
-  const transaction = rpc.assembleTransaction(built, sim).build();
-  return { transaction, maxCost: highestCost(transaction) };
+  const transaction = rpc.assembleTransaction(built, sim).build(), maxCost = highestCost(transaction);
+  // The person said yes to the cost of the first trial. Much more than that needs a new yes.
+  if (maxCost > plan.cost * 2n + 1_000_000n) throw new Stop('COST_TOO_HIGH', 'The network cost went up, so we stopped. Look again. Nothing moved.', `${maxCost} stroops`);
+  return { transaction, maxCost };
 }
