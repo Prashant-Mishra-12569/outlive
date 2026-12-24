@@ -1,6 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { answer, leftScreen, readAddress, type Rescue, type Store } from '../src/requests';
+import { MOST_OPEN, answer, comparePasted, leftScreen, readAddress, release, takeScreen, type Rescue, type Store } from '../src/requests';
 
 const to = Keypair.random().publicKey();
 const page = { origin: 'http://localhost:4180', frameId: 0, tab: { id: 5 } };
@@ -40,6 +40,13 @@ describe('what a page may send', () => {
   });
 });
 
+test('the new address must come from the wallet, whole and exact', () => {
+  expect(comparePasted('  ', to)).toBe('nothing');
+  expect(comparePasted(` ${to}\n`, to)).toBe('same');
+  for (const part of [to.slice(-6), to.slice(1), to.toLowerCase(), `${to.slice(0, 4)}…${to.slice(-6)}`, `${to.slice(0, -1)}${to.endsWith('A') ? 'B' : 'A'}`]) expect(comparePasted(part, to)).toBe('not-whole');
+  expect(comparePasted(Keypair.random().publicKey(), to)).toBe('another');
+});
+
 describe('one rescue', () => {
   test('asking again does not open a second screen', async () => {
     expect(await ask()).toEqual({ state: 'waiting' });
@@ -64,6 +71,24 @@ describe('one rescue', () => {
     }
     expect(await ask()).toEqual({ state: 'approved', approval: 'signed' });
     expect([...saved.values()].some((r) => r.approval)).toBe(false);
+    expect(await ask()).toEqual({ state: 'waiting' });
+  });
+
+  test('a page cannot fill the browser with tabs', async () => {
+    const another = () => ask({ to: Keypair.random().publicKey() });
+    for (let i = 0; i < MOST_OPEN; i++) expect(await another()).toEqual({ state: 'waiting' });
+    expect(await another()).toEqual({ state: 'refused' });
+    expect(open).toHaveBeenCalledTimes(MOST_OPEN);
+    // A closed one makes room again.
+    await store.put({ ...only(), state: 'closed' });
+    expect(await another()).toEqual({ state: 'waiting' });
+  });
+
+  test('when our screen cannot open, the page hears it and does not wait for ever', async () => {
+    open.mockRejectedValueOnce(new Error('no window')).mockResolvedValueOnce(undefined);
+    expect(await ask()).toEqual({ state: 'refused' });
+    expect(await ask()).toEqual({ state: 'refused' });
+    expect(saved.size).toBe(0);
     expect(await ask()).toEqual({ state: 'waiting' });
   });
 
@@ -102,6 +127,37 @@ describe('the permission for a site goes back', () => {
     await store.put({ ...only(), state: 'approved', approval: 'signed' });
     await leftScreen(9, true, store, back);
     expect(await ask()).toEqual({ state: 'approved', approval: 'signed' });
+  });
+
+  test('but not while another rescue of the same site still needs it', async () => {
+    const first = only();
+    await store.put({ ...first, id: 'second', siteTab: 6, screenTab: 10 });
+    await leftScreen(9, true, store, back);
+    expect(back).not.toHaveBeenCalled();
+    expect(saved.get(first.id)!.permission).toBeUndefined();
+    await leftScreen(10, true, store, back);
+    expect(back.mock.calls).toEqual([[site]]);
+    expect(await release(site, 'third', store, back)).toBe(true);
+  });
+
+  test('a page that takes its approval in the same moment gets it only once', async () => {
+    await store.put({ ...only(), state: 'approved', approval: 'signed' });
+    back.mockImplementationOnce(async () => { expect(await ask()).toEqual({ state: 'approved', approval: 'signed' }); return true; });
+    await leftScreen(9, true, store, back);
+    expect(saved.size).toBe(0);
+  });
+
+  test('a copy of our tab waits for the first one, and takes over when that is gone', async () => {
+    const { id } = only(), open = async () => true, gone = async () => false;
+    expect(await takeScreen(id, 9, store, gone)).toMatchObject({ id, screenTab: 9 });
+    expect(await takeScreen(id, 12, store, open)).toEqual({ elsewhere: 9 });
+    await leftScreen(9, true, store, back);
+    expect(await takeScreen(id, 12, store, gone)).toMatchObject({ screenTab: 12, state: 'waiting' });
+    await store.put({ ...only(), permission: site });
+    back.mockClear();
+    await leftScreen(12, true, store, back);
+    expect(back.mock.calls).toEqual([[site]]);
+    expect(await takeScreen('unknown', 12, store, gone)).toBeUndefined();
   });
 
   test('a permission that did not go back is remembered, so we try again', async () => {

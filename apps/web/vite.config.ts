@@ -17,5 +17,6 @@ export default defineConfig({
   define: { global: 'globalThis' },
   worker: { format: 'es', plugins: () => [oneSpelling()] },
   build: { chunkSizeWarningLimit: 2000 },
-  preview: { host: 'localhost', port: 4180, strictPort: true },
+  // No other page may show ours inside itself. Online the same rule stands in public/vercel.json.
+  preview: { host: 'localhost', port: 4180, strictPort: true, headers: { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } },
 });

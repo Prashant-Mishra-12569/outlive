@@ -1,23 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Stop, acceptToken, connect, readToken, send } from '@outlive/core';
-import { FullAddress, NETWORK, Pill, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
+import { KNOWN_TOKENS, Stop, acceptToken, connect, readToken, send } from '@outlive/core';
+import { FullAddress, NETWORK, Pill, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
 import { askExtension } from './extension';
 import { Finished } from './Finished';
 import { Install, useExtension } from './Install';
 import { makeReady, moveTokens, type Done, type Ready } from './move';
 import { addTestMoney, connectFreighter, hasMoney, keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
+import { NotSure, Unsure } from './Unsure';
 import { VARIAL } from './varial';
 
 type View =
   | { at: 'wallet' }
   | { at: 'extension'; waiting: boolean; needsToken?: string }
   | { at: 'approved'; ready: Ready }
+  | { at: 'unsure'; not: NotSure<Done> }
   | { at: 'done'; done: Done };
 
 function explain(e: unknown): Message {
   if (e instanceof Stop) return { title: 'We stopped', text: e.message, ...(e.detail && { detail: `${e.code}: ${e.detail}` }) };
   return { title: 'That did not work', text: e instanceof Error ? e.message : String(e) };
 }
+const isKnown = (token: string) => KNOWN_TOKENS[NETWORK.passphrase]!.some((t) => t.contract === token);
 const NO_EXTENSION = 'We cannot find the Outlive extension';
 /** An approval that waited too long cannot be used, so start again. */
 const START_AGAIN = 'The approval works for about 5 minutes. If it ran out, start again. Nothing moved.';
@@ -73,8 +76,14 @@ export function Rescue() {
   });
 
   const move = (ready: Ready, by: NewWallet) => run('Your new wallet signs now…', async () => {
-    setView({ at: 'done', done: await moveTokens(ready, by, () => setBusy('Sending it to Stellar and waiting until it is final…')) });
+    await end(moveTokens(ready, by, () => setBusy('Sending it to Stellar and waiting until it is final…')));
   });
+  const end = async (work: Promise<Done>) => {
+    try { setView({ at: 'done', done: await work }); } catch (e) {
+      if (!(e instanceof NotSure)) throw e;
+      setView({ at: 'unsure', not: e });
+    }
+  };
 
   const connectWallet = () => run(`Asking ${VARIAL}…`, async () => {
     const found = await connectFreighter();
@@ -103,6 +112,11 @@ export function Rescue() {
     );
   }
 
+  if (view.at === 'unsure') {
+    const { not } = view;
+    return <Unsure hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()))} />;
+  }
+
   if (view.at === 'approved' && wallet) {
     const { ready } = view;
     return (
@@ -110,7 +124,7 @@ export function Rescue() {
         <p className="soft">Your passkey approved this rescue. We tried it once more, and nothing moved yet.</p>
         <ul className="rows" aria-label="What moves">
           {ready.plan.moves.map((m, i) => (
-            <li key={m.token}>{ready.tokens[i]!.code}<b>{amount(m.amount, ready.tokens[i]!.decimals)}</b></li>
+            <li key={m.token}><span>{ready.tokens[i]!.code}{!isKnown(m.token) && <small>We do not know this token: {short(m.token)}</small>}</span><b>{amount(m.amount, ready.tokens[i]!.decimals)}</b></li>
           ))}
           <li>Network cost, paid by the new wallet<b>{amount(ready.maxCost)} XLM<small>at most</small></b></li>
         </ul>
@@ -131,12 +145,12 @@ export function Rescue() {
     );
   }
 
-  if (view.at === 'extension' && wallet && !view.waiting && there === false) {
+  if (view.at === 'extension' && wallet && !view.waiting && (there === 'missing' || there === 'old')) {
     return (
-      <Sheet step={2} title="First add the Outlive extension">
-        <p className="soft">It asks for the passkey of the old site. You add it once.</p>
+      <Sheet step={2} title={there === 'old' ? 'Your Outlive extension is too old' : 'First add the Outlive extension'}>
+        <p className="soft">{there === 'old' ? 'This page needs the new one. Nothing is lost, it takes about a minute.' : 'It asks for the passkey of the old site. You add it once.'}</p>
         {trouble}
-        <Install />
+        <Install old={there === 'old'} />
         <button className="main" onClick={() => location.reload()}>I added it, go on</button>
         <p className="soft">This page loads again and finds it. {wallet.name === VARIAL && `Then connect ${VARIAL} once more. `}It is not in the Chrome store yet, so it needs these steps. It starts without permission for any website, and you can remove it afterwards.</p>
       </Sheet>

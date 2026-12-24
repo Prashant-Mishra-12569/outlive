@@ -167,7 +167,7 @@ async function demo() {
   must((await ext.textContent('main')).includes(old.address), 'Outlive found another wallet');
   const tried = () => seeOrProblem(ext, 'We tried it, and nothing moved');
   await tried().catch(() => again(async () => { await press(ext, 'Try again'); await tried(); }, { tries: 3 }));
-  await ext.fill('[name=last6]', to.slice(-6));
+  await ext.fill('[name=new-address]', to);
   now('Your passkey approves this one rescue…');
   await press(ext, 'Move these tokens');
   await seeOrProblem(ext, 'Your passkey approved it');

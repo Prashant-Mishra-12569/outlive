@@ -2,6 +2,7 @@
 // Stellar does not answer in these checks, so they never depend on the internet. With "live" it asks Stellar for real.
 // SITE=https://… looks at the page online. PICTURES=some/folder saves pictures. ONLY=text runs the checks with this text in their name.
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import axe from 'axe-core';
@@ -138,10 +139,20 @@ const checks = {
     await computer.page.getByRole('button', { name: 'I added it, look again' }).click();
     await computer.page.getByText('We still cannot find it').waitFor();
     await computer.done();
-    // It answers an empty message with "refused", like the real one. The real one is asked in rescue.mjs.
-    const { page, done } = await open({}, { path: '/extension', before: (p) => p.addInitScript(() => { (globalThis.chrome ??= {}).runtime = { sendMessage: (id, message, reply) => setTimeout(() => reply({ state: 'refused' })) }; }) });
+    // It answers an empty message with "refused" and its version, like the real one. The real one is asked in rescue.mjs.
+    const has = (version) => (p) => p.addInitScript((v) => { (globalThis.chrome ??= {}).runtime = { sendMessage: (id, message, reply) => setTimeout(() => reply({ state: 'refused', ...(v && { version: v }) })) }; }, version);
+    const { version } = JSON.parse(readFileSync(new URL('../apps/extension/package.json', import.meta.url), 'utf8'));
+    const { page, done } = await open({}, { path: '/extension', before: has(version) });
     await page.getByRole('heading', { name: 'The Outlive extension is ready' }).waitFor();
     await done();
+    // The first ones did not say their version.
+    for (const old of [undefined, '0.1.0']) {
+      const { page: p, done: close } = await open({ viewport: { width: 375, height: 850 } }, { path: '/extension', before: has(old) });
+      await p.getByRole('heading', { name: 'Your Outlive extension is too old' }).waitFor();
+      await p.getByText('First take the old one away').waitFor();
+      await picture(p, 'extension-old-375');
+      await close();
+    }
   },
   'the rescue: a connected wallet hides the ways to connect, and a missing extension comes first': async () => {
     const address = Keypair.random().publicKey();
@@ -368,6 +379,35 @@ const live = {
     console.log(`  read   rescued in ${((Date.now() - started) / 1000).toFixed(0)} s: https://stellar.expert/explorer/testnet/tx/${hash}`);
     await done();
   }])),
+  'the line breaks right after sending: the page is not sure, looks again, and then it knows': async () => {
+    const { context, page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: '/try' });
+    await addReader(context, page);
+    const press = (name) => page.getByRole('button', { name }).click(), see = (name) => page.getByRole('heading', { name }).waitFor({ timeout: 80_000 });
+    await press('Make a wallet with my passkey');
+    await see('Your wallet is ready');
+    await press('Make the website disappear');
+    await press('Use your passkey');
+    await see('We found your wallet');
+    const [old, to] = (await page.locator('.address code').allTextContents()).map((a) => a.trim());
+    // The transaction reaches Stellar for real. Only the answer gets lost, and every question after it.
+    let sent = false;
+    const breaks = async (route) => {
+      const { method } = route.request().postDataJSON();
+      if (method === 'sendTransaction' && !sent) { sent = true; await route.fetch(); return route.abort(); }
+      return sent ? route.abort() : route.continue();
+    };
+    await page.route('https://soroban-testnet.stellar.org/**', breaks);
+    await press('Move these tokens');
+    await see('We are not sure yet');
+    assert.doesNotMatch(await page.locator('main').textContent(), /Nothing moved|did not work|stopped/);
+    assert.equal(await xlm(old, to), 0n, 'this check wants the case in which the tokens have really moved');
+    await picture(page, 'try-unsure');
+    await press('Look again');
+    await page.getByText('Asking Stellar how it ended').waitFor();
+    await page.unroute('https://soroban-testnet.stellar.org/**', breaks);
+    await see('Your tokens are out');
+    await done();
+  },
   ...Object.fromEntries([375, 1440].map((width) => [`the page for wallet teams at ${width} pixels: our sample wallet passes, with one thing to fix`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/check' }), answer = page.locator('.place');
     await picture(page, `check-1-${width}`);

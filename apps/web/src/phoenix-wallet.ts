@@ -2,11 +2,13 @@ import {
   Address, Contract, TransactionBuilder, nativeToScVal, scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, phoenixDeposits, phoenixPool, preparePhoenixExit, send, type PhoenixPlan,
+  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, outcome, phoenixDeposits, phoenixPool, preparePhoenixExit, send, type PhoenixPlan,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE_POOL } from '@outlive/ui';
 import type { NewWallet } from './new-wallet';
+import { untilSure } from './Unsure';
 
+/** No lines: the exit worked, but the balances could not be read afterwards. */
 export interface Left { hash: string; cost: bigint; lines: { before: bigint; after: bigint }[] }
 
 const net = (passphrase: string) => (passphrase === MAINNET.passphrase ? MAINNET : NETWORK);
@@ -20,9 +22,10 @@ export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, say: (d
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');
-  const { hash, cost } = await send(server, signed);
-  const after = await read();
-  return { hash, cost, lines: before.map((b, i) => ({ before: b, after: after[i]! })) };
+  return untilSure(() => send(server, signed), () => outcome(server, signed, 10), async ({ hash, cost }) => {
+    const after = await read().catch(read).catch(() => undefined);
+    return { hash, cost, lines: !after ? [] : before.map((b, i) => ({ before: b, after: after[i]! })) };
+  });
 }
 
 /** The wallet says yes to a token, so that a pool can pay it. */

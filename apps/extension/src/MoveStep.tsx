@@ -6,18 +6,23 @@ import {
   type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
-import type { Rescue } from './requests';
+import { comparePasted, type Rescue } from './requests';
 import type { Site } from './site';
 import { store } from './store';
-import { explain } from './words';
+import { COST_CHANGED, explain } from './words';
 
-interface Props { rescue: Rescue; site: Site; wallet: Wallet; onApproved: (approval: string) => Promise<void> }
+interface Props { rescue: Rescue; site: Site; wallet: Wallet; onOther: () => void; onApproved: (approval: string) => Promise<void> }
 
-export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
+const KNOWN = KNOWN_TOKENS[NETWORK.passphrase]!;
+
+export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
   const [tokens, setTokens] = useState<Holding[]>();
   const [chosen, setChosen] = useState<string[]>([]);
   const [trial, setTrial] = useState<{ seconds: string; waking: bigint }>();
-  const [last6, setLast6] = useState('');
+  const [typed, setTyped] = useState('');
+  /** Known tokens that gave no answer. */
+  const [unread, setUnread] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState('Reading your tokens from Stellar…');
   const [problem, setProblem] = useState<Message & { needsToken?: boolean; stuck?: string | undefined }>();
   const [round, setRound] = useState(0);
@@ -36,7 +41,9 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
     setBusy('Reading your tokens from Stellar…');
     try {
       const server = await connect(NETWORK.rpc);
-      const held = await holdings(server, NETWORK.passphrase, wallet.address, KNOWN_TOKENS[NETWORK.passphrase]!);
+      const silent: string[] = [];
+      const held = await holdings(server, NETWORK.passphrase, wallet.address, KNOWN, (t) => silent.push(t.code));
+      setUnread(silent);
       setTokens(held);
       setChosen(held.slice(0, MAX_MOVES).map((t) => t.contract));
     } catch (e) { await fail(e); } finally { setBusy(''); }
@@ -79,7 +86,12 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
     try {
       const server = await connect(NETWORK.rpc);
       const now = plan(await stellarTime(server));
-      await tryRescue(server, now, wallet);
+      const { waking } = await tryRescue(server, now, wallet);
+      if (trial && waking > trial.waking + trial.waking / 10n) {
+        setTrial({ ...trial, waking });
+        setProblem(COST_CHANGED);
+        return;
+      }
       setBusy('Use your passkey to approve. Your browser asks for it now.');
       await onApproved(await signRescue(server, now, wallet, passkeyOf(site.host)));
     } catch (e) { await fail(e); } finally { setBusy(''); }
@@ -87,8 +99,7 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
 
   const picked = (tokens ?? []).filter((t) => chosen.includes(t.contract));
   const stuck = tokens?.find((t) => t.contract === problem?.stuck)?.code;
-  const typed = last6.trim().toUpperCase();
-  const sameEnd = typed === rescue.to.slice(-6);
+  const pasted = comparePasted(typed, rescue.to), same = pasted === 'same';
   return (
     <Sheet step={2} title="We found your wallet">
       <details><summary>{short(wallet.address)}</summary><FullAddress value={wallet.address} /></details>
@@ -97,19 +108,20 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
           {tokens.map((t) => (
             <li key={t.contract}>
               <label>
-                <input type="checkbox" checked={chosen.includes(t.contract)} disabled={!!busy}
-                  onChange={(e) => setChosen(e.target.checked ? [...chosen, t.contract] : chosen.filter((c) => c !== t.contract))} />
-                {t.code}<b>{amount(t.amount, t.decimals)}</b>
+                <input type="checkbox" checked={chosen.includes(t.contract)} disabled={!!busy || adding}
+                  onChange={(e) => { const on = e.target.checked; setChosen((c) => (on ? [...c, t.contract] : c.filter((x) => x !== t.contract))); }} />
+                <span>{t.code}{!KNOWN.some((k) => k.contract === t.contract) && <small>You added it. We do not know this token: {short(t.contract)}</small>}</span><b>{amount(t.amount, t.decimals)}</b>
               </label>
             </li>
           ))}
         </ul>
       )}
+      {unread.length > 0 && <p className="warning">We could not read this token: {unread.join(', ')}. You may still hold some of it. Try again in a minute.</p>}
       {tokens?.length === 0 && <p className="warning">We see no tokens in this wallet. If you know there is one, add it below.</p>}
       {tokens && (
-        <AddToken owner={wallet.address} known={tokens} disabled={!!busy} onAdd={(t) => {
-          setTokens([...tokens, t]);
-          if (chosen.length < MAX_MOVES) setChosen([...chosen, t.contract]);
+        <AddToken owner={wallet.address} known={tokens} disabled={!!busy} busy={adding} setBusy={setAdding} onAdd={(t) => {
+          setTokens((all) => [...all ?? [], t]);
+          setChosen((c) => (c.length < MAX_MOVES ? [...c, t.contract] : c));
         }} />
       )}
       {busy && <Working>{busy}</Working>}
@@ -128,30 +140,30 @@ export function MoveStep({ rescue, site, wallet, onApproved }: Props) {
       )}
       {picked.length > 0 && (
         <>
-          {/* The end stays hidden until it is typed. Otherwise people copy it from here, and the check protects nobody. */}
-          <div className="field">Your new wallet{sameEnd ? <FullAddress value={rescue.to} />
-            : <div className="address"><code>{rescue.to.slice(0, -6)}<span aria-label="6 hidden characters">______</span></code></div>}
-          </div>
-          <label className="field">Type the last 6 characters of your new wallet
-            <input name="last6" className="mono" value={last6} onChange={(e) => setLast6(e.target.value)} maxLength={6} autoComplete="off" spellCheck={false} />
-            <small>Open your new wallet and read them there. A test wallet shows them on the Outlive page.</small>
-            {typed.length === 6 && !sameEnd && <small className="wrong" role="alert">These are not the same. If you typed them right, stop: the tokens would go to another wallet.</small>}
-          </label>
+          {/* We do not show the address that the page sent until it is the same. Otherwise people copy it from here, and the check protects nobody. */}
+          {same ? <div className="field">Your tokens go to<FullAddress value={rescue.to} /></div> : (
+            <label className="field">Paste the address of your new wallet
+              <input name="new-address" className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="G…" autoComplete="off" spellCheck={false} />
+              <small>Open your new wallet, copy its address there and paste it here. Then we know that nobody has swapped it. A test wallet shows its address on the Outlive page.</small>
+              {pasted === 'not-whole' && <small className="wrong" role="alert">This is not a whole address. It starts with G and has 56 characters.</small>}
+              {pasted === 'another' && <small className="wrong" role="alert">This is not the address that the Outlive page sent us. Maybe another account is open in your wallet. If you copied the right one, stop: your tokens would go to a stranger.</small>}
+            </label>
+          )}
           <p className="soft">You receive exactly these amounts, or nothing moves. The new wallet pays the network cost. You see it before you send.</p>
           <p className="soft">Your browser asks for the same passkey once more. It may want your finger, your face or the PIN of this computer.</p>
-          <button className="main" disabled={!!busy || !trial || !sameEnd} onClick={() => void move()}>Move these tokens</button>
+          <button className="main" disabled={!!busy || adding || !trial || !same} onClick={() => void move()}>Move these tokens</button>
         </>
       )}
+      <button className="quiet" disabled={!!busy || adding} onClick={onOther}>This is not my wallet</button>
     </Sheet>
   );
 }
 
-function AddToken({ owner, known, disabled, onAdd }: {
-  owner: string; known: Holding[]; disabled: boolean; onAdd: (t: Holding) => void;
+function AddToken({ owner, known, disabled, busy, setBusy, onAdd }: {
+  owner: string; known: Holding[]; disabled: boolean; busy: boolean; setBusy: (busy: boolean) => void; onAdd: (t: Holding) => void;
 }) {
   const [contract, setContract] = useState('');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
   const value = contract.trim();
   const add = async () => {
     setNote('');
@@ -162,7 +174,7 @@ function AddToken({ owner, known, disabled, onAdd }: {
       const [token, held] = await Promise.all([
         readToken(server, NETWORK.passphrase, value), balanceOf(server, NETWORK.passphrase, value, owner),
       ]);
-      if (!token) setNote('This address is not a token.');
+      if (!token) setNote('We cannot read a token at this address.');
       else if (!held) setNote(`Your old wallet holds no ${token.code}.`);
       else { onAdd({ ...token, amount: held }); setContract(''); }
     } catch (e) { setNote(explain(e, 'move').text); } finally { setBusy(false); }

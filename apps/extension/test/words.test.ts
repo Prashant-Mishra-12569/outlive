@@ -1,12 +1,12 @@
 import { Stop, type StopCode } from '@outlive/core';
 import { expect, test } from 'vitest';
 import { BadSiteName, NoPasskey } from '@outlive/core';
-import { NOT_ALLOWED, NOT_A_SITE, STOPS, explain } from '../src/words';
+import { COST_CHANGED, NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, STOPS, explain } from '../src/words';
 
 const all = [
   ...Object.keys(STOPS).map((code) => explain(new Stop(code as StopCode, 'raw text', 'raw detail'), 'move')),
   explain(new NoPasskey(), 'find'), explain(new NoPasskey(), 'move'), explain(new BadSiteName(), 'find'),
-  explain(new TypeError('x is undefined'), 'move'), NOT_ALLOWED, NOT_A_SITE,
+  explain(new TypeError('x is undefined'), 'move'), NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, COST_CHANGED,
 ];
 
 test('every stop has its own plain words, and the raw text only stands in the details', () => {
@@ -17,6 +17,10 @@ test('every stop has its own plain words, and the raw text only stands in the de
     expect(`${m.title} ${m.text}`).not.toMatch(/raw|undefined|simulation|protocol|frontend|authenticat|gas|payload|dApp|is dead|is empty|touch/i);
   }
   expect(explain(new Stop('TRIAL_FAILED', 'x', 'raw detail'), 'move').detail).toContain('raw detail');
+});
+
+test('a site that answers may belong to a stranger now, and we say so before we send anybody there', () => {
+  expect(STILL_ANSWERS.text).toMatch(/Somebody else may own this address now.*do not use your passkey there.*If it is your old wallet/);
 });
 
 test('the important ones say what to do', () => {

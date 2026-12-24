@@ -9,6 +9,7 @@ import { isPhone } from './NeedsComputer';
 import { makeReady, moveTokens, type Done } from './move';
 import { keptTestWallet, makeTestWallet, type NewWallet } from './new-wallet';
 import { makeSampleWallet, type SampleWallet } from './sample-wallet';
+import { NotSure, Unsure } from './Unsure';
 
 /** After the website is "gone" the page loads again under this address. Nothing about the wallet is in it. */
 const GONE = '/try?gone';
@@ -17,6 +18,7 @@ type View =
   | { at: 'start' } | { at: 'gone' }
   | { at: 'made'; wallet: SampleWallet }
   | { at: 'found'; wallet: Wallet; tokens: Holding[]; to: NewWallet; plan: RescuePlan; seconds: string }
+  | { at: 'unsure'; not: NotSure<Done> }
   | { at: 'done'; done: Done };
 
 /** A person makes a real test wallet, loses its website, and gets the money out with nothing but the passkey. */
@@ -70,8 +72,14 @@ export function Try() {
     const approval = await signRescue(server, plan, found.wallet, passkeyOf(location.hostname));
     setBusy('Sending it to Stellar and waiting until it is final…');
     const ready = await makeReady(approval, found.to);
-    setView({ at: 'done', done: await moveTokens(ready, found.to, () => undefined) });
+    await end(moveTokens(ready, found.to, () => undefined));
   });
+  const end = async (work: Promise<Done>) => {
+    try { setView({ at: 'done', done: await work }); } catch (e) {
+      if (!(e instanceof NotSure)) throw e;
+      setView({ at: 'unsure', not: e });
+    }
+  };
 
   const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}</>;
 
@@ -86,6 +94,11 @@ export function Try() {
         <a className="button" href="/try">Try it again</a>
       </Finished>
     );
+  }
+
+  if (view.at === 'unsure') {
+    const { not } = view;
+    return <Unsure hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()))} />;
   }
 
   if (view.at === 'found') {

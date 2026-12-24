@@ -186,14 +186,23 @@ try {
   await look(ext, 'found');
   step('the right passkey finds the old wallet, and the trial works');
 
+  // Somebody can put a strange contract at the address that we work out. So the person can always paste the right one.
+  await press(ext, 'This is not my wallet');
+  await see(ext, 'Your old wallet address');
+  await look(ext, 'other-wallet');
+  await ext.fill('[name=address]', oldWallet);
+  await press(ext, 'Look for this wallet');
+  await see(ext, 'We tried it, and nothing moved');
+
   // A token we do not know, which the new wallet does not accept yet.
   await ext.getByText('A token is missing?').click();
   await ext.fill('[name=token]', contracts.rescue.id);
   await press(ext, 'Add a token');
-  await see(ext, 'This address is not a token.');
+  await see(ext, 'We cannot read a token at this address.');
   await ext.fill('[name=token]', sample.contract);
   await press(ext, 'Add a token');
   await see(ext, 'Your new wallet must accept this token first');
+  await see(ext, 'You added it. We do not know this token');
   await look(ext, 'must-accept');
   await see(web, 'Add this token');
   await see(web, 'Token: SAMPLE');
@@ -237,14 +246,16 @@ try {
   must(!(await ext.textContent('main')).includes('Your old wallet sleeps'), 'The warning stayed');
   step('a locked token is named, and an old wallet that sleeps gets a price');
 
-  // Wrong last 6 characters, then a passkey that is not used.
-  const end = newWallet.slice(-6);
-  must(!(await ext.textContent('main')).includes(end), 'The end of the new address can be copied from this screen');
-  await ext.fill('[name=last6]', 'AAAAAA');
-  await see(ext, 'These are not the same');
+  // Another address with the same end, which a thief could make in some hours. Then a passkey that is not used.
+  must(!(await ext.textContent('main')).includes(newWallet.slice(-6)), 'The new address can be copied from this screen');
+  await ext.fill('[name=new-address]', newWallet.slice(-6));
+  await see(ext, 'This is not a whole address');
+  await ext.fill('[name=new-address]', Keypair.random().publicKey());
+  await see(ext, 'This is not the address that the Outlive page sent us');
   await look(ext, 'wrong-end');
   must(await off(ext, 'Move these tokens'), 'The button works with a wrong address');
-  await ext.fill('[name=last6]', end);
+  await ext.fill('[name=new-address]', ` ${newWallet} `);
+  await see(ext, 'Your tokens go to');
   must((await ext.textContent('main')).includes(newWallet), 'The full new address is not shown');
   await look(ext, 'ready-to-move');
   await reader.put([]);
@@ -264,6 +275,7 @@ try {
 
   // The new wallet signs on our page.
   await see(web, 'Your new wallet signs last');
+  await see(web, 'We do not know this token');
   await look(web, 'page-last-step');
   await press(web, 'Move these tokens');
   await see(web, 'Your tokens are out');

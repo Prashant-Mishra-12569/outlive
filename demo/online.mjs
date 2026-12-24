@@ -52,7 +52,7 @@ try {
   await seeOrProblem(ext, 'We found your wallet');
   must((await ext.textContent('main')).includes(old.address), 'Outlive found another wallet');
   await seeOrProblem(ext, 'We tried it, and nothing moved');
-  await ext.fill('[name=last6]', to.slice(-6));
+  await ext.fill('[name=new-address]', to);
   await press(ext, 'Move these tokens');
   await seeOrProblem(ext, 'Your passkey approved it');
   await see(ext, `We gave back the permission for ${OLD}`);

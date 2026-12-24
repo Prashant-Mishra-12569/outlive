@@ -11,7 +11,8 @@ export function Finished({ done, children }: { done: Done; children: ReactNode }
   ].join('\n');
   return (
     <Sheet step={3} title="Your tokens are out">
-      <p className="soft">They arrived in one transaction. We read these balances from Stellar before and after.</p>
+      <p className="soft">They arrived in one transaction. {done.lines.length > 0 ? 'We read these balances from Stellar before and after.'
+        : 'Stellar says that it worked, but we could not read the balances just now. Your new wallet shows them.'}</p>
       <ul className="rows" aria-label="Balances">
         {done.lines.map((l) => [
           <li key={`${l.code} old`}>{l.code}, old wallet<b>{amount(l.oldAfter, l.decimals)}<small>before {amount(l.oldBefore, l.decimals)}</small></b></li>,

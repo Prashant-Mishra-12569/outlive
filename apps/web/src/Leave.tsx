@@ -145,6 +145,8 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   onConnect: () => void; onAgain: () => void; onOut: (left: Left) => void; onSkip?: () => void;
 }) {
   const [busy, setBusy] = useState(''), [problem, setProblem] = useState<Message>();
+  /** We sent it, and did not hear how it ended. */
+  const [unsure, setUnsure] = useState<{ hash: string; look: () => Promise<Left> }>();
   const { plan, names, stopped, part } = exit;
   const passkey = part.owner.startsWith('C');
   const run = async (doing: string, work: () => Promise<void>) => {
@@ -176,6 +178,25 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       </Problem>
     );
   }
+  const leave = async (work: Promise<Left>) => {
+    try { onOut(await work); } catch (e) {
+      // By its parts, not by its class: that class loads later than this page.
+      if (!(e instanceof Error && 'look' in e && 'hash' in e)) throw e;
+      setUnsure(e as unknown as { hash: string; look: () => Promise<Left> });
+    }
+  };
+  if (unsure) {
+    return (
+      <div className="sheet">
+        <h3>We are not sure yet</h3>
+        <p className="soft">We sent it to Stellar, but we did not hear how it ended. Your money is either in your wallet or still in the pool. Look again until you know, before you do anything else. After about 5 minutes there is always an answer.</p>
+        {busy && <Working>{busy}</Working>}
+        {problem && <Problem {...problem} />}
+        <button className="main" disabled={!!busy} onClick={() => void run('Asking Stellar how it ended…', () => leave(unsure.look()))}>Look again</button>
+        <a className="button" href={txLink(unsure.hash, sample ? 'testnet' : 'public')} target="_blank" rel="noreferrer">See the transaction</a>
+      </div>
+    );
+  }
   const poor = !passkey && xlm < plan.cost + 1_0000000n;
   return (
     <div className="sheet">
@@ -194,7 +215,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
         <>
           {below}
           {problem?.title === PRICE_MOVED ? null : wallet ? <button className="main" disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => {
-            onOut(await (await import('./phoenix-wallet')).leavePhoenix(plan, wallet, setBusy));
+            await leave((await import('./phoenix-wallet')).leavePhoenix(plan, wallet, setBusy));
           })}>Take my money out</button> : connect}
           <p className="soft">{sample ? 'Your test wallet lives in this browser tab only.' : 'Your own wallet sends this to Phoenix’s own contract. Our contract is not in between, and we never see your keys.'}</p>
         </>
@@ -211,12 +232,12 @@ function Out({ exit, left, sample, more, onNext }: { exit: Exit; left: Left; sam
     <div className="sheet">
       <div role="status"><h3 ref={title}>Your money is out</h3></div>
       <ul className="rows" aria-label="Balances">
-        {exit.names.map((n, i) => <li key={n}>{n} in your wallet<b>{amount(left.lines[i]!.after)}<small>before {amount(left.lines[i]!.before)}</small></b></li>)}
+        {left.lines.map((l, i) => <li key={i}>{exit.names[i]} in your wallet<b>{amount(l.after)}<small>before {amount(l.before)}</small></b></li>)}
         <li>Network cost<b>{amount(left.cost)} XLM</b></li>
       </ul>
       {more > 0 && <button className="main" onClick={onNext}>Go to the next part</button>}
       <a className={more > 0 ? 'button' : 'button main'} href={txLink(left.hash, sample ? 'testnet' : 'public')} target="_blank" rel="noreferrer">See the transaction</a>
-      <p className="soft">We read these balances from Stellar before and after.</p>
+      <p className="soft">{left.lines.length > 0 ? 'We read these balances from Stellar before and after.' : 'Stellar says that it worked, but we could not read the balances just now. Your wallet shows them.'}</p>
     </div>
   );
 }

@@ -4,36 +4,50 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { Stop, connect, findWallet, passkeyOf, readWallet, type Wallet } from '@outlive/core';
 import { NETWORK, SITE, Problem, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
-import type { Rescue } from './requests';
+import { release, takeScreen, type Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, store } from './store';
-import { NOT_ALLOWED, NOT_A_SITE, explain } from './words';
+import { NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, explain } from './words';
 
+/** The site was asked, and its passkey was used. */
+interface Opened { site: Site; answer: SiteAnswer; passkey: Uint8Array }
 type View =
   | { at: 'loading' } | { at: 'start' }
-  | { at: 'site'; rescue: Rescue }
-  | { at: 'move'; rescue: Rescue; site: Site; wallet: Wallet }
+  | { at: 'elsewhere'; tab: number }
+  | { at: 'site'; rescue: Rescue; opened?: Opened }
+  | { at: 'move'; rescue: Rescue; opened: Opened; wallet: Wallet }
   | { at: 'approved'; rescue: Rescue; site: Site; gone: boolean };
 
 export function App() {
   const [view, setView] = useState<View>({ at: 'loading' });
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('id');
-    void (id ? store.get(id) : Promise.resolve(undefined))
-      .then((rescue) => setView(rescue && ['waiting', 'needs-token'].includes(rescue.state) ? { at: 'site', rescue } : { at: 'start' }));
+    void (async () => {
+      const mine = id ? await takeScreen(id, (await browser.tabs.getCurrent())?.id, store, isOurScreen) : undefined;
+      if (mine && 'elsewhere' in mine) setView({ at: 'elsewhere', tab: mine.elsewhere });
+      else setView(mine && ['waiting', 'needs-token'].includes(mine.state) ? { at: 'site', rescue: mine } : { at: 'start' });
+    })();
   }, []);
 
   switch (view.at) {
     case 'loading': return null;
     case 'start': return <Start />;
+    case 'elsewhere':
+      return (
+        <Sheet step={1} title="This rescue is open in another tab">
+          <p className="soft">Go on there. You can close this tab.</p>
+          <button className="main" onClick={() => void browser.tabs.update(view.tab, { active: true })}>Go to that tab</button>
+        </Sheet>
+      );
     case 'site':
-      return <SiteStep rescue={view.rescue} onFound={(site, wallet) => setView({ at: 'move', rescue: view.rescue, site, wallet })} />;
+      return <SiteStep rescue={view.rescue} opened={view.opened} onFound={(opened, wallet) => setView({ at: 'move', rescue: view.rescue, opened, wallet })} />;
     case 'move':
       return (
-        <MoveStep {...view} onApproved={async (approval) => {
-          const gone = await giveBack(view.site.permission);
-          await store.put({ ...(await store.get(view.rescue.id) ?? view.rescue), state: 'approved', approval });
-          setView({ at: 'approved', rescue: view.rescue, site: view.site, gone });
+        <MoveStep rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })} onApproved={async (approval) => {
+          const { site } = view.opened, gone = await release(site.permission, view.rescue.id, store, giveBack);
+          const { permission, ...rescue } = await store.get(view.rescue.id) ?? view.rescue;
+          await store.put({ ...rescue, ...(!gone && permission && { permission }), state: 'approved', approval });
+          setView({ at: 'approved', rescue: view.rescue, site, gone });
           await browser.tabs.update(view.rescue.siteTab, { active: true }).catch(() => undefined);
         }} />
       );
@@ -50,6 +64,9 @@ export function App() {
   }
 }
 
+/** Does this tab still show a screen of ours? It may be closed, or show another page by now. */
+const isOurScreen = async (tab: number) => (await browser.runtime.getContexts({ contextTypes: ['TAB'], tabIds: [tab] })).length > 0;
+
 /** Opened from the toolbar, so there is no new address yet. */
 function Start() {
   return (
@@ -61,14 +78,14 @@ function Start() {
   );
 }
 
-function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, wallet: Wallet) => void }) {
-  const [typed, setTyped] = useState('');
-  const [checked, setChecked] = useState<{ site: Site; answer: SiteAnswer }>();
-  const [confirm, setConfirm] = useState('');
+function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened | undefined; onFound: (opened: Opened, wallet: Wallet) => void }) {
+  const [typed, setTyped] = useState(opened?.site.host ?? '');
+  const [checked, setChecked] = useState<{ site: Site; answer: SiteAnswer } | undefined>(opened);
+  const [confirm, setConfirm] = useState(opened?.site.host ?? '');
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
-  /** Set when the passkey works but its wallet address cannot be calculated. */
-  const [passkey, setPasskey] = useState<Uint8Array>();
+  /** Set when the passkey works, but the address that we worked out is not the right wallet. */
+  const [passkey, setPasskey] = useState<Uint8Array | undefined>(opened?.passkey);
   const [address, setAddress] = useState('');
 
   const run = async (doing: string, work: () => Promise<void>) => {
@@ -79,8 +96,14 @@ function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, w
 
   const change = (value: string) => {
     // Another address needs its own permission. The old one goes back.
-    if (checked) void giveBack(checked.site.permission);
+    if (checked) void forget(checked.site.permission);
     setTyped(value); setChecked(undefined); setConfirm(''); setProblem(undefined); setPasskey(undefined);
+  };
+
+  const forget = async (permission: string) => {
+    if (!await release(permission, rescue.id, store, giveBack)) return;
+    const { permission: _, ...now } = await store.get(rescue.id) ?? rescue;
+    await store.put(now);
   };
 
   const check = () => {
@@ -96,23 +119,24 @@ function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, w
     });
   };
 
-  const find = (site: Site) => run('Use your passkey. Your browser asks for it now.', async () => {
+  const find = ({ site, answer: said }: { site: Site; answer: SiteAnswer }) => run('Use your passkey. Your browser asks for it now.', async () => {
     setPasskey(undefined);
     const answer = await passkeyOf(site.host)(crypto.getRandomValues(new Uint8Array(32)));
     setBusy('Looking for your wallet on Stellar…');
     const server = await connect(NETWORK.rpc);
     try {
       const { address: found } = await findWallet(server, answer.id, NETWORK.passphrase);
-      onFound(site, await readWallet(server, NETWORK.passphrase, found, answer.id));
+      onFound({ site, answer: said, passkey: answer.id }, await readWallet(server, NETWORK.passphrase, found, answer.id));
     } catch (e) {
-      if (e instanceof Stop && e.code === 'NO_WALLET') setPasskey(answer.id);
+      // Anybody can put something at an address that we work out. So the person can always type the right one.
+      if (e instanceof Stop && e.code !== 'NO_CONNECTION') setPasskey(answer.id);
       throw e;
     }
   });
 
-  const findByAddress = (site: Site, id: Uint8Array) => run('Looking for your wallet on Stellar…', async () => {
+  const findByAddress = (at: { site: Site; answer: SiteAnswer }, id: Uint8Array) => run('Looking for your wallet on Stellar…', async () => {
     const server = await connect(NETWORK.rpc);
-    onFound(site, await readWallet(server, NETWORK.passphrase, address.trim(), id));
+    onFound({ ...at, passkey: id }, await readWallet(server, NETWORK.passphrase, address.trim(), id));
   });
 
   const up = checked?.answer.kind === 'up';
@@ -133,8 +157,8 @@ function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, w
       )}
       {checked && up && (
         <div className="warning" role="alert">
-          <h2>This site still answers</h2>
-          <p>If you can still log in there, move your tokens there. Only continue if you cannot get in.</p>
+          <h2>{STILL_ANSWERS.title}</h2>
+          <p>{STILL_ANSWERS.text}</p>
           <label className="field">Type {checked.site.host} to go on
             <input name="confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
@@ -142,20 +166,20 @@ function SiteStep({ rescue, onFound }: { rescue: Rescue; onFound: (site: Site, w
       )}
       {busy && <Working>{busy}</Working>}
       {problem && (
-        <Problem {...problem}>
-          {passkey && checked && (
-            <form className="buttons" onSubmit={(e) => { e.preventDefault(); void findByAddress(checked.site, passkey); }}>
-              <label className="field">Your old wallet address
-                <input name="address" className="mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="C…" autoComplete="off" spellCheck={false} />
-              </label>
-              <button disabled={!!busy || !StrKey.isValidContract(address.trim())}>Look for this wallet</button>
-            </form>
-          )}
-        </Problem>
+        <Problem {...problem} />
+      )}
+      {passkey && checked && (
+        <form className="buttons" onSubmit={(e) => { e.preventDefault(); void findByAddress(checked, passkey); }}>
+          <label className="field">Your old wallet address
+            <input name="address" className="mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="C…" autoComplete="off" spellCheck={false} />
+            <small>You may find it in an old message, a receipt or a block explorer. It starts with C.</small>
+          </label>
+          <button disabled={!!busy || !StrKey.isValidContract(address.trim())}>Look for this wallet</button>
+        </form>
       )}
       {checked && (
         <>
-          <button className="main" disabled={!!busy || !mayGoOn} onClick={() => void find(checked.site)}>Use your passkey</button>
+          <button className="main" disabled={!!busy || !mayGoOn} onClick={() => void find(checked)}>Use your passkey</button>
           <p className="soft">This first time only finds your wallet. If your browser shows your passkey on this computer, pick that one: it is the easiest. If not, pick your phone and turn on Bluetooth on both.</p>
         </>
       )}

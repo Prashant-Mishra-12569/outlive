@@ -9,7 +9,7 @@ export const STOPS: Record<StopCode, Message> = {
   },
   UNKNOWN_WALLET_CODE: {
     title: 'We do not know this wallet type yet',
-    text: 'We found your wallet, but we do not know its type, so we stopped. Nothing moved. Tell us and we will add it.',
+    text: 'We found something at the address of your passkey, but we do not know its type, so we stopped. Nothing moved. If you know your wallet address, paste it here.',
   },
   UNSUPPORTED_RULES: {
     title: 'This passkey cannot move the tokens alone',
@@ -43,9 +43,20 @@ export const STOPS: Record<StopCode, Message> = {
   BAD_APPROVAL: { title: 'The approval does not fit', text: 'We stopped. Nothing moved. Please start again.' },
   SEND_FAILED: { title: 'Stellar did not accept it', text: 'Nothing moved. Please try again.' },
   NOT_CONFIRMED: { title: 'Stellar has not confirmed it yet', text: 'Check the transaction before you try again.' },
+  WRONG_CLOCK: { title: 'The clocks do not agree', text: 'The time on Stellar and on this computer are more than a day apart, so we stopped. Nothing moved. Check the date of your computer, then try again.' },
   NO_CONNECTION: { title: 'We cannot reach Stellar', text: 'Check your internet and try again. Nothing moved.' },
 };
 
+/** A dead address can be bought by a stranger, who then waits there for old visitors. */
+export const STILL_ANSWERS: Message = {
+  title: 'This site still answers',
+  text: 'Is it really still your old wallet? Somebody else may own this address now. If anything looks different, do not use your passkey there. If it is your old wallet and you can still log in, move your tokens there.',
+};
+/** The price for waking an old wallet went up between two trials. */
+export const COST_CHANGED: Message = {
+  title: 'The cost went up',
+  text: 'Nothing moved. Look at the new cost above, then press "Move these tokens" again.',
+};
 export const NOT_ALLOWED: Message = {
   title: 'We need your permission for this one address',
   text: 'Without it, the browser does not let us use the passkey of that site. We give it back at the end.',
