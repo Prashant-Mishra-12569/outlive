@@ -183,7 +183,7 @@ tests: `npm run -s check -- --wallet C... --json`. The same check is a page:
 
 ## What works and what does not
 
-State on 23 December 2026.
+State on 24 December 2026.
 
 | Part | State | Proof |
 |---|---|---|
@@ -191,7 +191,7 @@ State on 23 December 2026.
 | The same, into the person's own Varial (formerly Freighter) wallet, with everything online | Works on testnet. The website was still there, so the extension warned first | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [the full story](EVIDENCE.md#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
 | One-command demo | Works on testnet with the real extension and a virtual passkey reader | [one run](EVIDENCE.md#one-command-shows-it-all), [script](demo/demo.mjs) |
 | Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [transactions](EVIDENCE.md#three-attacks-in-the-same-run-all-refused) |
-| Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/72934a378c9c35baef5bec7bbb809ecfaab0ec8158817577f83250ad28d6c9a1), [script](demo/rescue.mjs), [tests](apps/extension/test) |
+| Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/9ace30f0835e9dfe3671de7e0eb2a4e66fb74c9185906e9c625b49dccc028420), [script](demo/rescue.mjs), [tests](apps/extension/test) |
 | Only a browser: our page online, the extension from its download button, and a wallet of another website | Works on testnet with a virtual passkey reader | [transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd), [script](demo/online.mjs) |
 | Try page: make a wallet, lose its website, rescue it | Works on testnet with a virtual passkey reader. A person also did it with a finger on an Android phone, [without a saved transaction](EVIDENCE.md#the-try-page) | [transaction](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3), [script](demo/pages.mjs) |
 | Leaving Phoenix with your own wallet | On mainnet we ran trials only and sent no real exit yet. On testnet a full exit works, stake included, in a pool that runs Phoenix's own code | [transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a), [the full story](EVIDENCE.md#leaving-phoenix), [tests](packages/core/test/phoenix-exit.test.ts) |

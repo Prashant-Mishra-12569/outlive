@@ -234,8 +234,9 @@ Chrome asked for permission for this one address, and the extension gave it back
 ![The permission was given back](docs/images/real-rescue-permission.png)
 
 This run also showed us a mistake. The last 6 characters of the new address could
-be copied from the screen that asks for them. They are now hidden until they are
-typed. [The script](demo/rescue.mjs) checks that.
+be copied from the screen that asks for them. Now the
+person pastes the whole address from the new wallet instead, and this screen does not show it before.
+[The script](demo/rescue.mjs) checks that.
 
 ## A person rescues a wallet into Varial (formerly Freighter)
 
@@ -309,13 +310,13 @@ internet, first with Node's own crypto and then with our code.
 
 ## The same rescue through the extension
 
-Run on 23 December 2026 with `npm run test:rescue`. This time everything went
+Run on 24 December 2026 with `npm run test:rescue`. This time everything went
 through the real screens: our page made a new wallet and sent only its address to
 the extension. The extension found the old wallet, tried the rescue, asked for the
 passkey and gave the approval back. Then the new wallet signed on our page.
 
 It moved 100 XLM and 25.50 SAMPLE, a token of our own, in
-[one transaction](https://stellar.expert/explorer/testnet/tx/72934a378c9c35baef5bec7bbb809ecfaab0ec8158817577f83250ad28d6c9a1), with the rescue contract.
+[one transaction](https://stellar.expert/explorer/testnet/tx/9ace30f0835e9dfe3671de7e0eb2a4e66fb74c9185906e9c625b49dccc028420), with the rescue contract.
 The script read the balances from Stellar itself, not from the screen.
 
 On the way it caused these problems for real, and each one stopped the rescue
