@@ -107,7 +107,7 @@ safety net. It does not know every dangerous function.
 
 ## What is not done, and what we cannot stop
 
-- **No audit.** We broke the contracts on purpose in 52 small ways and the tests noticed
+- **No audit.** We broke the contracts on purpose in 84 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
 - **The rescue is on testnet only.** The [rescue contract](deployments/testnet.json) is not on mainnet.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
