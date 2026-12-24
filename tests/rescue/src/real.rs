@@ -29,6 +29,8 @@ use stellar_accounts::{
 
 use super::{entry, node, payload, sc};
 
+mod bad_token;
+
 const NOW: u64 = 1_800_000_000;
 const DEADLINE: u64 = NOW + 300;
 const TESTNET: &str = "Test SDF Network ; September 2015";
@@ -379,8 +381,12 @@ impl World {
         entry(&who.address, nonce, until, signature, inv)
     }
     fn new_approves(&self, ask: &Ask) -> SorobanAuthorizationEntry {
+        self.new_approves_again(ask, 2)
+    }
+    /// An approval that was never used before has its own number.
+    fn new_approves_again(&self, ask: &Ask, nonce: i64) -> SorobanAuthorizationEntry {
         let inv = node(&ask.contract, "rescue", self.args(ask), std::vec![]);
-        self.account_approves(&self.new, inv, 2)
+        self.account_approves(&self.new, inv, nonce)
     }
     /// Sends it with these approvals. Says if it worked.
     fn send(&self, ask: &Ask, approvals: &[SorobanAuthorizationEntry]) -> bool {
@@ -437,22 +443,28 @@ fn an_approval_works_once() {
         let w = world(code);
         let mut ask = w.ask();
         ask.moves = std::vec![(w.usdc.clone(), 20)];
-        let approvals = [w.old_approves(&ask), w.new_approves(&ask)];
-        assert!(w.send(&ask, &approvals));
-        assert!(!w.send(&ask, &approvals), "the same approval again");
+        let old = w.old_approves(&ask);
+        assert!(w.send(&ask, &[old.clone(), w.new_approves_again(&ask, 5)]));
+        // The new wallet agrees again, so only the old approval can say no.
+        assert!(!w.send(&ask, &[old, w.new_approves_again(&ask, 6)]));
         assert_eq!(w.has(&w.usdc, &w.new.address), 20);
     }
 }
 
 #[test]
 fn an_approval_runs_out() {
-    let w = world(WALLETS[2]);
-    let ask = w.ask();
-    let approvals = [w.old_approves(&ask), w.new_approves(&ask)];
-    // The clock stands still here, so only the approval itself can be too old.
-    w.e.ledger().with_mut(|l| l.sequence_number += 61);
-    assert!(!w.send(&ask, &approvals));
-    w.nothing_moved("61 ledgers later");
+    // The clock stands still here, so only the approval itself can be too old. The new wallet
+    // approves in the last moment, so it must be the approval of the old one.
+    for (later, works) in [(60, true), (61, false)] {
+        let w = world(WALLETS[2]);
+        let ask = w.ask();
+        let old = w.old_approves(&ask);
+        w.e.ledger().with_mut(|l| l.sequence_number += later);
+        assert_eq!(w.send(&ask, &[old, w.new_approves_again(&ask, 5)]), works);
+        if !works {
+            w.nothing_moved("61 ledgers later");
+        }
+    }
     let w = world(WALLETS[2]);
     let approvals = [w.old_approves(&w.ask()), w.new_approves(&w.ask())];
     w.e.ledger().set_timestamp(DEADLINE + 1);

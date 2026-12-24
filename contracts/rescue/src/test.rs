@@ -250,6 +250,7 @@ fn moves_every_token_in_full() {
 #[test]
 fn eight_tokens_are_fine_and_nine_are_not() {
     let t = setup();
+    assert_eq!(MAX_MOVES, 8);
     let tokens: std::vec::Vec<Address> = (0..=MAX_MOVES)
         .map(|_| new_token(&t.e, &t.owner, 5))
         .collect();
