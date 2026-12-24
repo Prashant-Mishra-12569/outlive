@@ -142,6 +142,12 @@ Nothing critical and nothing high. Two medium findings, both fixed:
 We also fixed three smaller ones: rewards that are not in PHO are refused, pools that are missing in an answer are
 counted, and the browser asks before you close the page while something is being sent.
 
+### Round 7: the newest changes, from zero, a new reviewer
+
+**Nothing critical, high or medium.** We fixed three of its six small findings: the page now says clearly that your
+rewards arrived, a reward that is already gone gets a "Look again", and the browser also asks before you close the
+page while we are not sure. The other three stand in the list below.
+
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
@@ -155,6 +161,9 @@ counted, and the browser asks before you close the page while something is being
   you to another contract. Before rescues with real money, two connections must agree.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
 - **We have not left the real Phoenix with real money**, and have not taken real rewards there. We only ran trials.
+- **One connection can still be a nuisance on the Phoenix page.** It can invent waiting rewards and so stop an exit,
+  or say that Phoenix does not pay them now. "Look again" after a lost answer asks the same connection as before.
+  No money is lost, and it ends when that connection is well again.
 - **Phoenix's own team can replace its contracts.** Then our page stops, or behaves in a way that we did not test.
 - **One connection could say "too late, nothing moved"** about an exit that it kept and sends later. The money
   still goes only to its owner, but the page would be wrong for some minutes.

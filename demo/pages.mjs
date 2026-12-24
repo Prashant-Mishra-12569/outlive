@@ -504,6 +504,9 @@ const live = {
     await picture(second.page, 'phoenix-give-up-1440');
     await second.press('Take the rewards first');
     await second.press('Take my rewards');
+    await second.leave.getByText('Your rewards are in your wallet').waitFor({ timeout: 60_000 });
+    await picture(second.page, 'phoenix-rewards-taken-1440');
+    await second.press('Go on');
     await second.leave.getByText('You can leave').waitFor({ timeout: 60_000 });
     assert.ok(taken, 'nobody took the rewards');
     await second.out();

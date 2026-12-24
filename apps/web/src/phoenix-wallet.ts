@@ -31,14 +31,14 @@ export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, giveUpR
 }
 
 /** Takes what Phoenix owes for the stakes in this pool. Phoenix forgets it when a stake ends, so this comes before the exit. */
-export async function takeRewards({ pool, owner }: PhoenixPart, cost: bigint, passphrase: string, wallet: NewWallet, say: (doing: string) => void): Promise<void> {
+export async function takeRewards({ pool, owner }: PhoenixPart, cost: bigint, passphrase: string, wallet: NewWallet, say: (doing: string) => void): Promise<{ hash: string }> {
   if (wallet.address !== owner) throw new Stop('BAD_PLAN', 'This plan is for another address.');
   const server = await connect(net(passphrase).rpc);
   const { transaction } = await preparePhoenixRewards(server, passphrase, pool, owner, cost);
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');
-  await untilSure(() => send(server, signed), () => outcome(server, signed, 10), async () => undefined);
+  return untilSure(() => send(server, signed), () => outcome(server, signed, 10), async ({ hash }) => ({ hash }));
 }
 
 /** The wallet says yes to a token, so that a pool can pay it. */

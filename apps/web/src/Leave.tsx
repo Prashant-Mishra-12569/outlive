@@ -157,6 +157,8 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   const [unsure, setUnsure] = useState<{ hash: string; look: () => Promise<void> }>();
   /** The person has seen the rewards and leaves them behind. */
   const [giveUp, setGiveUp] = useState(false);
+  /** The rewards came out with this transaction. */
+  const [taken, setTaken] = useState<string>();
   const { plan, names, stopped, part, claim } = exit;
   const waiting = claim?.owed.filter((o) => o.amount > 0n) ?? [], waitingText = waiting.map((o) => `${amount(o.amount, o.decimals)} ${o.code}`).join(' and ');
   /** Our last step wants 5 XLM to spare when something must be woken up first. */
@@ -166,14 +168,14 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
     setProblem(undefined); setBusy(doing);
     try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
   };
-  // While we send, the browser asks before it closes this page. Otherwise nobody would hear how it ended.
+  // While we send, and until we know how it ended, the browser asks before it closes this page.
   useEffect(() => {
-    if (!busy) return;
+    if (!busy && !unsure) return;
     const stay = (e: Event) => e.preventDefault();
     addEventListener('beforeunload', stay);
     return () => removeEventListener('beforeunload', stay);
-  }, [busy]);
-  const lookAgain = problem?.title === PRICE_MOVED || problem?.title === REWARDS_FIRST;
+  }, [busy, unsure]);
+  const lookAgain = problem?.title === PRICE_MOVED || problem?.title === NOTHING_WAITS || problem?.title === REWARDS_FIRST;
   const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem}>{lookAgain && <button onClick={onAgain}>Look again</button>}</Problem>}{!busy && !problem && connecting}</>;
   const connect = <button className="main" onClick={onConnect}>Connect a wallet to leave</button>;
   /** On every screen. A part that is too expensive must not stand in the way of the others. */
@@ -196,7 +198,11 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   }
   /** Does it, and stays on "not sure" as long as nobody knows how it ended. */
   const untilKnown = async <T,>(work: Promise<T>, then: (done: T) => void): Promise<void> => {
-    try { then(await work); } catch (e) {
+    try {
+      const done = await work;
+      setUnsure(undefined);
+      then(done);
+    } catch (e) {
       // By its parts, not by its class: that class loads later than this page.
       if (!(e instanceof Error && 'look' in e && 'hash' in e)) throw e;
       const { hash, look } = e as unknown as { hash: string; look: () => Promise<T> };
@@ -220,6 +226,17 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
     );
   }
   const network = sample ? NETWORK : MAINNET;
+  if (taken) {
+    return (
+      <div className="sheet">
+        <div role="status"><h3>Your rewards are in your wallet</h3></div>
+        <ul className="rows" aria-label="Your rewards">{waiting.map((o) => <li key={o.token}>{o.code}<b>{amount(o.amount, o.decimals)}</b></li>)}</ul>
+        <p className="soft">{plan ? 'Now you can take your money out.' : 'Nothing else is left in this pool.'}</p>
+        <button className="main" onClick={onAgain}>{plan ? 'Go on' : 'Look what is left'}</button>
+        <a className="button" href={txLink(taken, sample ? 'testnet' : 'public')} target="_blank" rel="noreferrer">See the transaction</a>
+      </div>
+    );
+  }
   if (claim && !giveUp && !passkey) {
     const closed = claim.owed.find((o) => !o.accepted);
     const sign = (work: (tools: typeof import('./phoenix-wallet'), by: NewWallet) => Promise<void>) => wallet && void run(`Look at ${wallet.name}. It asks you to approve.`, async () => {
@@ -244,7 +261,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
         {below}
         {claim.refused ? <button disabled={!!busy} onClick={onAgain}>Try again</button> : !wallet ? connect : closed
           ? <button className="main" disabled={!!busy} onClick={() => sign(({ accept }, by) => accept(closed.token, by, network.passphrase))}>Accept {closed.code}</button>
-          : <button className={claim.loses ? undefined : 'main'} disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => untilKnown((await import('./phoenix-wallet')).takeRewards(part, claim.cost, network.passphrase, wallet, setBusy), onAgain))}>Take my rewards</button>}
+          : <button className={claim.loses ? undefined : 'main'} disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => untilKnown((await import('./phoenix-wallet')).takeRewards(part, claim.cost, network.passphrase, wallet, setBusy), ({ hash }) => setTaken(hash)))}>Take my rewards</button>}
         {plan && <button className="quiet" disabled={!!busy} onClick={() => { setProblem(undefined); setGiveUp(true); }}>Leave without these rewards</button>}
         {next}
       </div>
@@ -340,13 +357,14 @@ function Out({ exit, left, sample, more, onNext }: { exit: Exit; left: Left; sam
   );
 }
 
-const PRICE_MOVED = 'The pool pays less than a moment ago', REWARDS_FIRST = 'New rewards are waiting for you';
+const PRICE_MOVED = 'The pool pays less than a moment ago', REWARDS_FIRST = 'New rewards are waiting for you', NOTHING_WAITS = 'No rewards wait for you here any more';
 function explain(e: unknown): Message {
   // Codes, not classes: the Stellar tools load later than this page.
   const { code, detail, message } = (e ?? {}) as { code?: string; detail?: string; message?: string };
   if (code === 'NOT_CONFIRMED') return { title: 'Stellar has not confirmed it yet', text: 'Check your wallet before you try again.', ...(detail && { detail }) };
   if (code === 'PRICE_MOVED') return { title: PRICE_MOVED, text: 'Somebody used the pool, so its price moved. We stopped, and nothing moved. Look again to get a new offer.', ...(detail && { detail }) };
   if (code === 'NEW_WALLET_TOO_POOR') return { title: 'Your wallet needs more XLM first', text: `It must hold about ${/^\d+$/.test(detail ?? '') ? short(BigInt(detail!)) : 'a few'} XLM, because this step wakes up a part of Phoenix. Nothing moved.`, ...(detail && { detail }) };
+  if (code === 'BAD_PLAN' && message?.startsWith('No rewards')) return { title: NOTHING_WAITS, text: 'Maybe you took them a moment ago. Look again.', ...(detail && { detail }) };
   if (code === 'REWARDS_FIRST') return { title: REWARDS_FIRST, text: 'Phoenix forgets them when you leave. We stopped, and nothing moved. Look again and take them first.', ...(detail && { detail }) };
   if (code) return { title: 'We stopped', text: message ?? 'Nothing moved.', detail: `${code}: ${detail ?? message}` };
   return { title: 'That did not work', text: message ?? String(e) };
