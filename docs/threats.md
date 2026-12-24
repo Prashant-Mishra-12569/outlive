@@ -94,10 +94,19 @@ One key can stop the contract. [The security page](../SECURITY.md#the-guard-key)
 | What could go wrong | What stops it | Test |
 |---|---|---|
 | A copy of our page talks to the real extension | The extension answers only our address | [the real extension starts with no permission for any site](../apps/extension/test/manifest.test.ts), [anything else opens nothing and saves nothing](../apps/extension/test/requests.test.ts) |
-| A copy of our page shows its own address as your new wallet | You paste the address from your real wallet, and the extension compares all 56 characters. **This helps only if you copy it from your wallet and not from the page** | [the new address must come from the wallet, whole and exact](../apps/extension/test/requests.test.ts) |
+| A copy of our page shows its own address as your new wallet | You paste the address from your real wallet, and the extension compares all 56 characters. **This helps only if you copy it from your wallet.** A page that you visit in between could change what you copied, so afterwards you look at the last 6 characters in your wallet once more | [the new address must come from the wallet, whole and exact](../apps/extension/test/requests.test.ts) |
 | **A thief buys the address of the dead site.** Your passkey works there again, and he asks it for all your tokens | We cannot stop this. When the site answers, we say that somebody else may own it now. The best defence is to move your tokens early | [a site that answers may belong to a stranger now, and we say so before we send anybody there](../apps/extension/test/words.test.ts) |
 | Your old site still works, and a rescue is not needed | We ask the site first, and warn when it answers | [a site that works, or sends you on, still answers](../apps/extension/test/site.test.ts) |
 | A fake extension with our name | **We cannot stop this.** Install it only from [our page](https://outlive-stellar.vercel.app/extension) or build it from this code | [our page looks for the ID that Chrome makes from this key](../apps/extension/test/manifest.test.ts) |
+
+## Leaving Phoenix
+
+| What could go wrong | What stops it | Test |
+|---|---|---|
+| Phoenix still owes you rewards for your stake, and forgets them when the stake ends | We ask before the exit, and again before you sign. Rewards come out first | [rewards that wait are named, and a stake does not leave without them by mistake](../packages/core/test/phoenix-exit.test.ts), [when Phoenix does not say if rewards wait, we do not say that there are none](../packages/core/test/phoenix-exit.test.ts) |
+| A pool gives no answer, and it looks as if you had nothing there | We say how many pools did not answer | [a deposit counts free and staked shares together](../packages/core/test/phoenix.test.ts) |
+| The pool pays less than the trial | The least amounts are part of the transaction. If it is less, nothing moves | [a stake leaves in one step, and the least is the trial minus half a percent](../packages/core/test/phoenix-exit.test.ts) |
+| The pool asks for more than this exit | We compare it with the exact calls and stop | [if the pool asks for anything more than this exit, we stop](../packages/core/test/phoenix-exit.test.ts) |
 
 ## The connections to Stellar
 
@@ -121,6 +130,7 @@ One key can stop the contract. [The security page](../SECURITY.md#the-guard-key)
 
 These need the step that keeps real and test money apart. Until then the rescue works on testnet only.
 
+- Links and receipts must name the right network. Today they always say testnet.
 - Two connections that do not belong together must agree about the wallet, the balances and the trial.
 - Before every rescue we compare the code of the contract on Stellar with the code that we tested. The same code
   can also run at another address with another guard, so we compare the address and the guard too.

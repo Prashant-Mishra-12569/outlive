@@ -10,6 +10,7 @@ const real = new Asset('USDC', issuer).contractId(network);
 const saying = (name: string) => ({
   simulateTransaction: async () => ({ transactionData: '', result: { retval: nativeToScVal(name) } }),
   getAccount: async () => new Account(me, '7'),
+  getLatestLedger: async () => ({ closeTime: String(Math.floor(Date.now() / 1000)) }),
 }) as unknown as Parameters<typeof acceptToken>[0];
 
 test('the new wallet can accept a normal Stellar token', async () => {
@@ -38,11 +39,11 @@ const token = (says: Record<string, unknown>) => ({
 const u32 = (n: number) => nativeToScVal(n, { type: 'u32' });
 
 test('a token with a strange name or impossible decimals is not shown at all', async () => {
-  const read = (symbol: unknown, decimals: number) => readToken(token({ symbol: nativeToScVal(symbol), decimals: u32(decimals) }), network, real);
+  const read = (symbol: unknown, decimals: number) => readToken(token({ symbol: nativeToScVal(symbol), decimals: decimals < 0 ? nativeToScVal(decimals, { type: 'i32' }) : u32(decimals) }), network, real);
   expect(await read('USDC', 7)).toEqual({ code: 'USDC', contract: real, decimals: 7 });
   expect(await read('native', 7)).toMatchObject({ code: 'XLM' });
   expect(await read('ABC', 18)).toMatchObject({ decimals: 18 });
-  for (const [symbol, decimals] of [['USDC', 19], ['USDC', 4_000_000_000], ['', 7], ['U\u202eSD', 7], ['USDC\n100', 7], ['ÙSDC', 7], ['A'.repeat(13), 7], [7, 7]] as const) {
+  for (const [symbol, decimals] of [['USDC', 19], ['USDC', 4_000_000_000], ['USDC', -5], ['', 7], ['U\u202eSD', 7], ['USDC\n100', 7], ['ÙSDC', 7], ['A'.repeat(13), 7], [7, 7]] as const) {
     expect(await read(symbol, decimals), `${JSON.stringify(symbol)} ${decimals}`).toBeUndefined();
   }
 });

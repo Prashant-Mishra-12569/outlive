@@ -59,20 +59,28 @@ test('pools: the empty one is left out, the biggest is first, the total uses the
 test('a trial exit uses the shares of Phoenix’s staking contract, and says what it costs', async () => {
   const [, main] = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   const yes = answering({ withdraw_liquidity: nativeToScVal([5n, 7n], { type: 'i128' }) });
-  expect(await tryLeavingPhoenix(yes.server, main!)).toMatchObject({ worked: true, cost: 5640669n });
+  expect(await tryLeavingPhoenix(yes.server, main!, 1_800_000_000)).toMatchObject({ worked: true, cost: 5640669n });
   expect(yes.asked).toHaveLength(1);
   expect(yes.asked[0]).toMatchObject({ contract: POOL, method: 'withdraw_liquidity' });
   expect(yes.asked[0]!.args.slice(0, 4)).toEqual([STAKING, 1000n, 1n, 1n]);
-  expect(await tryLeavingPhoenix(answering({ withdraw_liquidity: 'Error(Contract, #303)' }).server, main!)).toMatchObject({ worked: false, why: 'Error(Contract, #303)' });
-  expect(await tryLeavingPhoenix(answering({ withdraw_liquidity: nativeToScVal([0n, 7n], { type: 'i128' }) }).server, main!)).toMatchObject({ worked: false });
+  expect(await tryLeavingPhoenix(answering({ withdraw_liquidity: 'Error(Contract, #303)' }).server, main!, 1_800_000_000)).toMatchObject({ worked: false, why: 'Error(Contract, #303)' });
+  expect(await tryLeavingPhoenix(answering({ withdraw_liquidity: nativeToScVal([0n, 7n], { type: 'i128' }) }).server, main!, 1_800_000_000)).toMatchObject({ worked: false });
 });
 
 test('a deposit counts free and staked shares together', async () => {
   const [, main] = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   const { server } = answering({ balance: whole(10n), query_staked: nativeToScVal({ last_reward_time: 0n, stakes: [{ stake: 10n, stake_timestamp: 5n }, { stake: 20n, stake_timestamp: 6n }], total_stake: 30n }) });
   expect(await phoenixDeposits(server, [main!], STAKING)).toEqual([{ pool: main, shares: 10n, stakes: [{ shares: 10n, since: 5n }, { shares: 20n, since: 6n }], worth: [100n, 10n] }]);
-  const none = answering({ balance: whole(0n), query_staked: 'refused' });
-  expect(await phoenixDeposits(none.server, [main!], STAKING)).toEqual([]);
+  const nobody = answering({ balance: whole(0n), query_staked: nativeToScVal({ stakes: [] }) });
+  const unread: string[] = [], look = (server: Reader, one = main!) => phoenixDeposits(server, [one], STAKING, undefined, (p) => unread.push(p.address));
+  expect(await look(nobody.server)).toEqual([]);
+  // A pool without a staking contract names itself. Nobody asks it for a stake.
+  expect(await look(answering({ balance: whole(0n), query_staked: 'refused' }).server, { ...main!, staking: main!.address })).toEqual([]);
+  expect(unread).toEqual([]);
+  // No answer is not "nothing there".
+  expect(await look(answering({ balance: whole(0n), query_staked: 'refused' }).server)).toEqual([]);
+  expect(await look(answering({ balance: 'refused', query_staked: nativeToScVal({ stakes: [] }) }).server)).toEqual([]);
+  expect(unread).toEqual([POOL, POOL]);
 });
 
 test('many questions: never more than the limit at once, and a broken connection is left alone', async () => {

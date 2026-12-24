@@ -40,6 +40,15 @@ export function Rescue() {
     try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
   };
 
+  // While we send, and until we know how it ended, the browser asks before it closes this page.
+  const sending = view.at === 'unsure' || (view.at === 'approved' && !!busy);
+  useEffect(() => {
+    if (!sending) return;
+    const stay = (e: Event) => e.preventDefault();
+    addEventListener('beforeunload', stay);
+    return () => removeEventListener('beforeunload', stay);
+  }, [sending]);
+
   const waiting = view.at === 'extension' && view.waiting;
   useEffect(() => {
     if (!waiting || !wallet) return;

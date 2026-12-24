@@ -32,7 +32,7 @@ test('a connection cannot make you pay far too much', () => {
 });
 
 const ok = { status: 'SUCCESS', ledger: 7, resultXdr: { feeCharged: 123n }, latestLedgerCloseTime: 1000 };
-const nothing = (time = 1000) => ({ status: 'NOT_FOUND', latestLedgerCloseTime: time });
+const nothing = (time = 1000, knowsSince = -5000) => ({ status: 'NOT_FOUND', latestLedgerCloseTime: time, oldestLedgerCloseTime: knowsSince });
 const limited = () => new TransactionBuilder(new Account(key.publicKey(), '1'), { fee: '100', networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime: 1300 } })
   .addOperation(Operation.payment({ destination: other, asset: Asset.native(), amount: '1' })).build();
 /** Answers in this order, and the last one for ever. An Error is a line that breaks. */
@@ -70,6 +70,8 @@ describe('sending', () => {
   test('when its time is over and it did not run, it can never run, and only then nothing moved', async () => {
     expect(await ends(outcome(line([], [nothing(1300)]) as never, limited()))).toMatchObject({ error: { code: 'NOT_CONFIRMED' } });
     expect(await ends(outcome(line([], [nothing(1301)]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED', message: expect.stringContaining('Nothing moved') } });
+    // Looked at again after a week: the connection has forgotten everything from that day, so its "not found" says nothing.
+    expect(await ends(outcome(line([], [nothing(800_000, 200_000)]) as never, limited()))).toMatchObject({ error: { code: 'NOT_CONFIRMED' } });
   });
 
   test('a clear no stops at once, and a busy Stellar is asked again', async () => {

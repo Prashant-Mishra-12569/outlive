@@ -4,12 +4,15 @@ export type { AppTrial, Holding, Trial };
 export interface Part { code: string; amount: bigint }
 export interface Inside { type: WalletType; tokens: Holding[] }
 /** A network that is missing here did not answer. That is not the same as "nothing there". */
-export interface Looked { real?: Inside & { deposits: Part[][] }; test?: Inside }
+export interface Looked { real?: Inside & { deposits: Part[][]; unread: number }; test?: Inside }
 export interface FoundToken { net: 'real' | 'test'; token: Holding }
 
 /** One exit out of Phoenix: the plan from its trial, or the reason why the trial stopped. */
-export interface Exit { part: PhoenixPart; names: [string, string]; plan?: PhoenixPlan; stopped?: { code: StopCode; detail: string } }
-export interface Leaving { deposits: Part[][]; exits: Exit[]; xlm: bigint }
+/** Something that Phoenix owes for a stake. `accepted` says if the wallet can receive this token already. */
+export interface Owed { code: string; token: string; amount: bigint; decimals: number; accepted: boolean }
+export interface Exit { part: PhoenixPart; names: [string, string]; owed?: Owed[]; plan?: PhoenixPlan; stopped?: { code: StopCode; detail: string } }
+/** `unread` counts the pools that gave no answer. */
+export interface Leaving { deposits: Part[][]; exits: Exit[]; xlm: bigint; unread: number }
 
 export type Ask = { what: 'phoenix' } | { what: 'inside'; address: string } | { what: 'token'; address: string; token: string } | { what: 'sample' }
   | { what: 'leaving'; address: string; sample: boolean } | { what: 'check'; address: string };

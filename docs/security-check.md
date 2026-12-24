@@ -89,18 +89,32 @@ could be handed over twice to the same page, tokens with strange names or imposs
 from the list when a connection failed, a price that left out sleeping tokens, an extension that is too old for the
 page, a page that fills the browser with tabs, and a connection that lies about the time.
 
-ROUND3
+### Round 3: from zero again, a new reviewer
+
+Nothing critical, high or medium in the rescue, the extension or the contract. But one **high** finding in the
+Phoenix page, which was already online for real money. It was there from the first day of that page:
+
+| Finding | What we did |
+|---|---|
+| Phoenix pays rewards for a stake. When the stake ends before they are taken, Phoenix forgets them. Our page never said so. The reviewer ran Phoenix's own staking code from mainnet and showed it. We do not know of anybody who lost rewards this way | [We ask for waiting rewards](../packages/core/test/phoenix-exit.test.ts) before the exit and again before the signature. They come out first. Fixed and put online on 24 December 2026 |
+
+We also fixed its smaller findings: a pool that does not answer no longer looks empty, Phoenix uses the time of
+Stellar too, a very late "look again" never says that nothing moved, and the text about the permission is right
+when two rescues use the same site.
+
+ROUND4
 
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
 - **A thief who owns the dead site's address** can ask your passkey for everything. We only warn.
 - **Our own page can be attacked.** The address that you paste from your wallet is the defence. It does not help
-  when you copy it from the page.
+  when you copy it from the page, or when another page changes what you copied.
 - **One key can stop the contract forever.** It cannot move money. [What it can do](../SECURITY.md#the-guard-key)
 - **A move can carry extra text**, and our contract repeats it in its public log. No money is at risk, both wallets
   must sign it, and our page refuses it. Do not trust text in that log.
 - **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs. Before
   real money, two connections must agree.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
+- **We have not left the real Phoenix with real money**, and we know nobody with rewards that wait there.
 - **We did not test** a finger on a phone with the new contract, and nothing was sent on mainnet.

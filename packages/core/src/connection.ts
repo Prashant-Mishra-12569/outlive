@@ -31,6 +31,16 @@ export async function connect(urls: readonly string[]): Promise<rpc.Server> {
   throw new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
 
+export type Clock = Pick<rpc.Server, 'getLatestLedger'>;
+const DAY = 24 * 60 * 60;
+/** The time on Stellar, in seconds. The clock of a computer can be wrong, and then the contract would refuse the deadline. */
+export async function stellarTime(server: Clock, here = Date.now() / 1000): Promise<number> {
+  const time = Number((await server.getLatestLedger()).closeTime);
+  // A few hours can be a wrong clock. More than a day looks like a connection that wants an approval for later.
+  if (!(Math.abs(time - here) < DAY)) throw new Stop('WRONG_CLOCK', 'The time on Stellar and on this computer are more than a day apart. Nothing moved.', `Stellar ${time}, here ${Math.round(here)}`);
+  return time;
+}
+
 export type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries' | 'getLatestLedger'>;
 export type Reader = Pick<Line, 'simulateTransaction'>;
 

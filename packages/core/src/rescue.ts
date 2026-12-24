@@ -16,7 +16,6 @@ export const MAX_MOVES = 8;
 export const VALID_LEDGERS = 60;
 /** The contract itself refuses a deadline that is more than 10 minutes away. */
 const VALID_SECONDS = 300;
-const DAY = 24 * 60 * 60;
 
 export interface RescuePlan {
   networkPassphrase: string;
@@ -26,14 +25,6 @@ export interface RescuePlan {
   moves: Move[];
   /** Seconds since 1970. The contract refuses the rescue after this. */
   deadline: bigint;
-}
-
-/** The time on Stellar, in seconds. The clock of a computer can be wrong, and then the contract would refuse the deadline. */
-export async function stellarTime(server: Pick<rpc.Server, 'getLatestLedger'>, here = Date.now() / 1000): Promise<number> {
-  const time = Number((await server.getLatestLedger()).closeTime);
-  // A few hours can be a wrong clock. More than a day looks like a connection that wants an approval for later.
-  if (!(Math.abs(time - here) < DAY)) throw new Stop('WRONG_CLOCK', 'The time on Stellar and on this computer are more than a day apart. Nothing moved.', `Stellar ${time}, here ${Math.round(here)}`);
-  return time;
 }
 
 /** A plain move out of the old wallet: every token in full, or nothing. `now` is the time on Stellar. */

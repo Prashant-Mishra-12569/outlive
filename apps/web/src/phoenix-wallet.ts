@@ -2,7 +2,7 @@ import {
   Address, Contract, TransactionBuilder, nativeToScVal, scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, outcome, phoenixDeposits, phoenixPool, preparePhoenixExit, send, type PhoenixPlan,
+  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, outcome, phoenixDeposits, phoenixPool, preparePhoenixExit, preparePhoenixRewards, send, type PhoenixPlan,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE_POOL } from '@outlive/ui';
 import type { NewWallet } from './new-wallet';
@@ -14,11 +14,11 @@ export interface Left { hash: string; cost: bigint; lines: { before: bigint; aft
 const net = (passphrase: string) => (passphrase === MAINNET.passphrase ? MAINNET : NETWORK);
 
 /** The person's own wallet signs and pays. The call goes to Phoenix's own contract, and ours is not in between. */
-export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, say: (doing: string) => void): Promise<Left> {
+export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, giveUpRewards: boolean, say: (doing: string) => void): Promise<Left> {
   if (wallet.address !== plan.owner) throw new Stop('BAD_PLAN', 'This plan is for another address.');
   const server = await connect(net(plan.networkPassphrase).rpc);
   const read = () => Promise.all(plan.pool.holds.map((h) => balanceOf(server, plan.networkPassphrase, h.token, plan.owner).then((b) => b ?? 0n)));
-  const [{ transaction }, before] = await Promise.all([preparePhoenixExit(server, plan), read()]);
+  const [{ transaction }, before] = await Promise.all([preparePhoenixExit(server, plan, { giveUpRewards }), read()]);
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');
@@ -26,6 +26,17 @@ export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, say: (d
     const after = await read().catch(read).catch(() => undefined);
     return { hash, cost, lines: !after ? [] : before.map((b, i) => ({ before: b, after: after[i]! })) };
   });
+}
+
+/** Takes what Phoenix owes for the stakes in this pool. Phoenix forgets it when a stake ends, so this comes before the exit. */
+export async function takeRewards(plan: PhoenixPlan, wallet: NewWallet, say: (doing: string) => void): Promise<void> {
+  if (wallet.address !== plan.owner) throw new Stop('BAD_PLAN', 'This plan is for another address.');
+  const server = await connect(net(plan.networkPassphrase).rpc);
+  const { transaction } = await preparePhoenixRewards(server, plan.networkPassphrase, plan);
+  say(`Look at ${wallet.name}. It asks you to approve.`);
+  const signed = await wallet.sign(transaction);
+  say('Sending it to Stellar and waiting until it is final…');
+  await send(server, signed);
 }
 
 /** The wallet says yes to a token, so that a pool can pay it. */

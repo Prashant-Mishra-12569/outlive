@@ -32,7 +32,8 @@ export interface Sent { hash: string; ledger: number; cost: bigint; value?: xdr.
 
 /**
  * Asks Stellar how a transaction ended. A question that gets lost is not an answer: then we say that we do
- * not know, and never that nothing moved. When its time is over and it did not run, it can never run.
+ * not know, and never that nothing moved. When its time is over and it did not run, it can never run. But a
+ * connection forgets after some days, so it must still know the hour before that.
  */
 export async function outcome(server: Pick<rpc.Server, 'getTransaction'>, transaction: Transaction, tries = 30): Promise<Sent> {
   const hash = hex(transaction.hash());
@@ -44,7 +45,7 @@ export async function outcome(server: Pick<rpc.Server, 'getTransaction'>, transa
       return { hash, ledger: now.ledger, cost: BigInt(now.resultXdr.feeCharged.toString()), ...(now.returnValue && { value: now.returnValue }) };
     }
     if (now?.status === rpc.Api.GetTransactionStatus.FAILED) throw new Stop('SEND_FAILED', 'The transaction failed. No tokens moved.', hash);
-    if (now && until > 0 && Number(now.latestLedgerCloseTime) > until) {
+    if (now && until > 0 && Number(now.latestLedgerCloseTime) > until && Number(now.oldestLedgerCloseTime) < until - 3600) {
       throw new Stop('SEND_FAILED', 'Stellar did not take the transaction in time. Nothing moved.', hash);
     }
   }

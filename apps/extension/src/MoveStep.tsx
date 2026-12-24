@@ -108,7 +108,7 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
           {tokens.map((t) => (
             <li key={t.contract}>
               <label>
-                <input type="checkbox" checked={chosen.includes(t.contract)} disabled={!!busy || adding}
+                <input type="checkbox" checked={chosen.includes(t.contract)} disabled={!!busy || adding || (!chosen.includes(t.contract) && chosen.length >= MAX_MOVES)}
                   onChange={(e) => { const on = e.target.checked; setChosen((c) => (on ? [...c, t.contract] : c.filter((x) => x !== t.contract))); }} />
                 <span>{t.code}{!KNOWN.some((k) => k.contract === t.contract) && <small>You added it. We do not know this token: {short(t.contract)}</small>}</span><b>{amount(t.amount, t.decimals)}</b>
               </label>
@@ -116,8 +116,9 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
           ))}
         </ul>
       )}
+      {tokens && tokens.length > MAX_MOVES && <p className="soft">One rescue moves at most {MAX_MOVES} tokens. Move the others with a second rescue afterwards.</p>}
       {unread.length > 0 && <p className="warning">We could not read this token: {unread.join(', ')}. You may still hold some of it. Try again in a minute.</p>}
-      {tokens?.length === 0 && <p className="warning">We see no tokens in this wallet. If you know there is one, add it below.</p>}
+      {tokens?.length === 0 && <p className="warning">We see no tokens in this wallet. If you rescued it before, look into your new wallet. If you know there is one, add it below.</p>}
       {tokens && (
         <AddToken owner={wallet.address} known={tokens} disabled={!!busy} busy={adding} setBusy={setAdding} onAdd={(t) => {
           setTokens((all) => [...all ?? [], t]);
@@ -141,10 +142,10 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
       {picked.length > 0 && (
         <>
           {/* We do not show the address that the page sent until it is the same. Otherwise people copy it from here, and the check protects nobody. */}
-          {same ? <div className="field">Your tokens go to<FullAddress value={rescue.to} /></div> : (
+          {same ? <div className="field">Your tokens go to<FullAddress value={rescue.to} /><small>Look into your new wallet once more. Does it show the same last 6 characters?</small></div> : (
             <label className="field">Paste the address of your new wallet
               <input name="new-address" className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="G…" autoComplete="off" spellCheck={false} />
-              <small>Open your new wallet, copy its address there and paste it here. Then we know that nobody has swapped it. A test wallet shows its address on the Outlive page.</small>
+              <small>Open your new wallet, copy its address there and paste it here. Do not copy it from a web page. Only a test wallet shows its address on the Outlive page.</small>
               {pasted === 'not-whole' && <small className="wrong" role="alert">This is not a whole address. It starts with G and has 56 characters.</small>}
               {pasted === 'another' && <small className="wrong" role="alert">This is not the address that the Outlive page sent us. Maybe another account is open in your wallet. If you copied the right one, stop: your tokens would go to a stranger.</small>}
             </label>

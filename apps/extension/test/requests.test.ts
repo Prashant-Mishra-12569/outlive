@@ -137,7 +137,14 @@ describe('the permission for a site goes back', () => {
     expect(saved.get(first.id)!.permission).toBeUndefined();
     await leftScreen(10, true, store, back);
     expect(back.mock.calls).toEqual([[site]]);
-    expect(await release(site, 'third', store, back)).toBe(true);
+    // We say which one it is: gone, still needed, or stuck.
+    expect(await release(site, 'third', store, back)).toBe('gone');
+    expect(await release(site, 'third', store, async () => false)).toBe('stuck');
+    await store.put({ ...first, id: 'second', permission: site });
+    expect(await release(site, 'third', store, back)).toBe('needed');
+    // One that is approved needs nothing any more, so two that end together do not wait for each other.
+    await store.put({ ...first, id: 'second', permission: site, state: 'approved' });
+    expect(await release(site, 'third', store, back)).toBe('gone');
   });
 
   test('a page that takes its approval in the same moment gets it only once', async () => {

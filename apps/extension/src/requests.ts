@@ -93,10 +93,13 @@ export async function answer(
   return mine.state === 'needs-token' ? { state: 'needs-token', token: mine.token! } : { state: 'waiting' };
 }
 
-/** Gives a permission back, but not while another rescue of the same site still needs it. Says if it is really gone. */
-export async function release(permission: string, id: string, store: Store, giveBack: (permission: string) => Promise<boolean>): Promise<boolean> {
-  if ((await store.all()).some((r) => r.id !== id && r.permission === permission)) return true;
-  return giveBack(permission);
+/** `needed`: another rescue of the same site still uses it, and gives it back at its own end. `stuck`: the browser did not take it. */
+export type Released = 'gone' | 'needed' | 'stuck';
+/** Gives a permission back, but not while another rescue of the same site still needs it. */
+export async function release(permission: string, id: string, store: Store, giveBack: (permission: string) => Promise<boolean>): Promise<Released> {
+  const uses = (r: Rescue) => r.id !== id && r.permission === permission && (r.state === 'waiting' || r.state === 'needs-token');
+  if ((await store.all()).some(uses)) return 'needed';
+  return await giveBack(permission) ? 'gone' : 'stuck';
 }
 
 /**
@@ -107,7 +110,7 @@ export async function leftScreen(tab: number, closed: boolean, store: Store, giv
   for (const { id, screenTab } of await store.all()) {
     if (screenTab !== tab) continue;
     const before = (await store.all()).find((r) => r.id === id);
-    const gone = !before?.permission || await release(before.permission, id, store, giveBack);
+    const gone = !before?.permission || await release(before.permission, id, store, giveBack) !== 'stuck';
     // Giving back takes a moment. In it the page may have taken its approval, and then there is nothing left to save.
     const now = (await store.all()).find((r) => r.id === id);
     if (!now) continue;

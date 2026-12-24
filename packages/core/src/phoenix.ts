@@ -72,15 +72,15 @@ const SMALL_SHARE = 1000n;
 /**
  * Asks a pool to pay out, without sending anything. The shares in this trial
  * are the ones that Phoenix's own staking contract keeps, so no person's
- * address is used.
+ * address is used. `now` is the time on Stellar.
  */
-export async function tryLeavingPhoenix(server: Reader, pool: Pool): Promise<Trial> {
+export async function tryLeavingPhoenix(server: Reader, pool: Pool, now: number): Promise<Trial> {
   const start = performance.now();
   const whole = (n: bigint) => nativeToScVal(n, { type: 'i128' });
   const answer = await tryCall(
     server, NETWORK, pool.address, 'withdraw_liquidity',
     Address.fromString(pool.staking).toScVal(), whole(SMALL_SHARE), whole(1n), whole(1n),
-    nativeToScVal(BigInt(Math.floor(Date.now() / 1000) + 300), { type: 'u64' }), xdr.ScVal.scvVoid(),
+    nativeToScVal(BigInt(now + 300), { type: 'u64' }), xdr.ScVal.scvVoid(),
   );
   const seconds = (performance.now() - start) / 1000;
   if ('refused' in answer) return { worked: false, seconds, why: answer.refused };
@@ -91,14 +91,21 @@ export async function tryLeavingPhoenix(server: Reader, pool: Pool): Promise<Tri
 export interface Stake { shares: bigint; since: bigint }
 export interface Deposit { pool: Pool; shares: bigint; stakes: Stake[]; worth: readonly [bigint, bigint] }
 
-/** What one address has inside Phoenix, and how much of each token that is right now. */
-export async function phoenixDeposits(server: Reader, pools: readonly Pool[], owner: string, networkPassphrase = NETWORK): Promise<Deposit[]> {
+/**
+ * What one address has inside Phoenix, and how much of each token that is right now. `unread` hears about each pool
+ * that gave no answer, because no answer does not mean that nothing is there.
+ */
+export async function phoenixDeposits(
+  server: Reader, pools: readonly Pool[], owner: string, networkPassphrase = NETWORK, unread: (pool: Pool) => void = () => {},
+): Promise<Deposit[]> {
   const who = Address.fromString(owner).toScVal();
   const found = await Promise.all(pools.map(async (pool): Promise<Deposit> => {
     const [free, stake] = await Promise.all([
       view(server, networkPassphrase, pool.shareToken, 'balance', who),
-      view(server, networkPassphrase, pool.staking, 'query_staked', who),
+      // One small pool has no staking contract and names itself instead.
+      pool.staking === pool.address ? { stakes: [] } : view(server, networkPassphrase, pool.staking, 'query_staked', who),
     ]);
+    if (typeof free !== 'bigint' || !Array.isArray((stake as { stakes?: unknown } | undefined)?.stakes)) unread(pool);
     const shares = typeof free === 'bigint' ? free : 0n;
     const { stakes: list = [] } = (stake ?? {}) as { stakes?: { stake: bigint; stake_timestamp: bigint }[] };
     const stakes = list.map((s): Stake => ({ shares: s.stake, since: s.stake_timestamp })).filter((s) => s.shares > 0n);
@@ -107,4 +114,16 @@ export async function phoenixDeposits(server: Reader, pools: readonly Pool[], ow
     return { pool, shares, stakes, worth: [part(pool.holds[0].amount), part(pool.holds[1].amount)] };
   }));
   return found.filter((d) => d.shares > 0n || d.stakes.length > 0);
+}
+
+export interface Reward { token: string; amount: bigint }
+/**
+ * What Phoenix still owes one address for its stakes in a pool. When a stake ends before the rewards are taken,
+ * Phoenix forgets them. So no answer is not the same as no rewards.
+ */
+export async function phoenixRewards(server: Reader, networkPassphrase: string, pool: Pool, owner: string): Promise<Reward[]> {
+  const answer = await view(server, networkPassphrase, pool.staking, 'query_withdrawable_rewards', Address.fromString(owner).toScVal());
+  const { rewards } = (answer ?? {}) as { rewards?: { reward_address: string; reward_amount: bigint }[] };
+  if (!Array.isArray(rewards)) throw new Stop('NO_CONNECTION', 'Phoenix did not say if rewards are waiting for you, so we stopped. Nothing moved. Try again in a minute.');
+  return rewards.map((r) => ({ token: r.reward_address, amount: BigInt(r.reward_amount) }));
 }

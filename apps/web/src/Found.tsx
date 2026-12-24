@@ -46,7 +46,8 @@ export function Found({ address, onBusy, onAgain }: { address: string; onBusy: (
 function Answer({ address, looked: { real, test }, more, onMore }: { address: string; looked: Looked; more: Holding[]; onMore: (t: Holding) => void }) {
   const deposits = real?.deposits ?? [];
   const nothing = !real?.tokens.length && !test?.tokens.length && !deposits.length && !more.length;
-  const missing = !real ? 'Stellar mainnet did not answer, so we cannot say what is there.' : !test ? 'The test network did not answer, so we cannot say what is there.' : '';
+  const missing = !real ? 'Stellar mainnet did not answer, so we cannot say what is there.'
+    : real.unread ? 'Some of Phoenix’s pools did not answer. There may be something in them.' : !test ? 'The test network did not answer, so we cannot say what is there.' : '';
   return (
     <div className="answer">
       <div className="sheet">

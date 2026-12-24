@@ -4,7 +4,7 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { Stop, connect, findWallet, passkeyOf, readWallet, type Wallet } from '@outlive/core';
 import { NETWORK, SITE, Problem, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
-import { release, takeScreen, type Rescue } from './requests';
+import { release, takeScreen, type Released, type Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, store } from './store';
 import { NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, explain } from './words';
@@ -16,7 +16,7 @@ type View =
   | { at: 'elsewhere'; tab: number }
   | { at: 'site'; rescue: Rescue; opened?: Opened }
   | { at: 'move'; rescue: Rescue; opened: Opened; wallet: Wallet }
-  | { at: 'approved'; rescue: Rescue; site: Site; gone: boolean };
+  | { at: 'approved'; rescue: Rescue; site: Site; permission: Released };
 
 export function App() {
   const [view, setView] = useState<View>({ at: 'loading' });
@@ -44,10 +44,16 @@ export function App() {
     case 'move':
       return (
         <MoveStep rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })} onApproved={async (approval) => {
-          const { site } = view.opened, gone = await release(site.permission, view.rescue.id, store, giveBack);
-          const { permission, ...rescue } = await store.get(view.rescue.id) ?? view.rescue;
-          await store.put({ ...rescue, ...(!gone && permission && { permission }), state: 'approved', approval });
-          setView({ at: 'approved', rescue: view.rescue, site, gone });
+          const { site } = view.opened, { id } = view.rescue;
+          // First say that this rescue is done. Then two rescues that end together do not wait for each other.
+          await store.put({ ...(await store.get(id) ?? view.rescue), state: 'approved', approval });
+          const permission = await release(site.permission, id, store, giveBack);
+          const now = await store.get(id);
+          if (now && permission !== 'stuck') {
+            const { permission: _, ...rest } = now;
+            await store.put(rest);
+          }
+          setView({ at: 'approved', rescue: view.rescue, site, permission });
           await browser.tabs.update(view.rescue.siteTab, { active: true }).catch(() => undefined);
         }} />
       );
@@ -56,7 +62,8 @@ export function App() {
         <Sheet step={3} title="Your passkey approved it">
           <p className="soft">Nothing has moved yet. Go back to the Outlive page. Your new wallet signs there, and then the tokens move.</p>
           <p className="soft">The approval works for this one rescue, for about 5 minutes.</p>
-          {view.gone ? <p className="good">We gave back the permission for {view.site.host}.</p>
+          {view.permission === 'gone' ? <p className="good">We gave back the permission for {view.site.host}.</p>
+            : view.permission === 'needed' ? <p className="soft">Your other rescue of {view.site.host} still needs the permission. It gives it back at its end.</p>
             : <p className="warning">Your browser did not take back the permission for {view.site.host}. Open chrome://extensions, choose Outlive, then Details, and remove the site there.</p>}
           <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>
         </Sheet>
@@ -101,7 +108,7 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
   };
 
   const forget = async (permission: string) => {
-    if (!await release(permission, rescue.id, store, giveBack)) return;
+    if (await release(permission, rescue.id, store, giveBack) === 'stuck') return;
     const { permission: _, ...now } = await store.get(rescue.id) ?? rescue;
     await store.put(now);
   };

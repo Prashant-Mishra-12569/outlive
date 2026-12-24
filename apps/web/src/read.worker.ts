@@ -1,11 +1,11 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, tryLeavingApp, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, stellarTime, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE, SAMPLE_POOL } from '@outlive/ui/network';
-import type { Ask, Inside, Leaving, Looked, Part, Reply } from './live';
+import type { Ask, Inside, Leaving, Looked, Owed, Part, Reply } from './live';
 
 /** Everything on the home page is read by the browser itself, from these public connections. The third one is a spare. */
 const mainnet = readThrough(MAINNET.rpc);
@@ -19,9 +19,9 @@ const parts = (pool: Pool, amounts: readonly bigint[]): Part[] => pool.holds.map
 
 /** Reads Phoenix's pools, then tries a small exit from each one and tells about every answer at once. */
 async function askPhoenix(tell: (news: Reply & { is: 'news' }) => void): Promise<void> {
-  const pools = await phoenixPools(mainnet);
+  const [pools, now] = await Promise.all([phoenixPools(mainnet), stellarTime(mainnet)]);
   tell({ is: 'news', pools: pools.map((p) => parts(p, p.holds.map((h) => h.amount))), dollars: phoenixTotal(pools) / 10_000_000n });
-  await Promise.all(pools.map(async (pool, i) => tell({ is: 'news', pool: i, trial: await tryLeavingPhoenix(mainnet, pool) })));
+  await Promise.all(pools.map(async (pool, i) => tell({ is: 'news', pool: i, trial: await tryLeavingPhoenix(mainnet, pool, now) })));
 }
 
 const isAddress = (text: string) => StrKey.isValidEd25519PublicKey(text) || StrKey.isValidContract(text);
@@ -35,9 +35,10 @@ async function lookInside(address: string): Promise<Looked | 'mistake'> {
     ]);
     return { type, tokens };
   };
+  let unread = 0;
   const [real, test] = await Promise.allSettled([
-    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixPools(mainnet).then((pools) => phoenixDeposits(mainnet, pools, address))])
-      .then(([found, deposits]) => ({ ...found, deposits: deposits.map((d) => parts(d.pool, d.worth)) })),
+    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixPools(mainnet).then((pools) => phoenixDeposits(mainnet, pools, address, undefined, () => { unread++; }))])
+      .then(([found, deposits]) => ({ ...found, deposits: deposits.map((d) => parts(d.pool, d.worth)), unread })),
     inside(testnet, NETWORK.passphrase),
   ]);
   if (real.status === 'rejected' && test.status === 'rejected') throw real.reason;
@@ -68,19 +69,28 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   if (!isAddress(address)) return 'mistake';
   const [server, network] = sample ? [testnet, NETWORK.passphrase] : [mainnet, MAINNET.passphrase];
   const xlm = KNOWN_TOKENS[network]!.find((t) => t.code === 'XLM')!.contract;
+  let unread = 0;
   const [deposits, balance] = await Promise.all([
-    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => [p]) : phoenixPools(server)).then((pools) => phoenixDeposits(server, pools, address, network)),
+    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => [p]) : phoenixPools(server)).then((pools) => phoenixDeposits(server, pools, address, network, () => { unread++; })),
     balanceOf(server, network, xlm, address),
   ]);
   tell({ is: 'news', deposits: deposits.map((d) => parts(d.pool, d.worth)) });
   const exits = await Promise.all(deposits.flatMap((d) => phoenixParts(d, address)).map(async (part) => {
     const names = part.pool.holds.map((h) => codeOf(h.token)) as [string, string];
-    try { return { part, names, plan: await planPhoenixExit(server, network, part) }; } catch (e) {
+    try {
+      const plan = await planPhoenixExit(server, network, part);
+      // Phoenix sends every kind of reward in one go, also an amount of zero. So we look at all of them as soon as one waits.
+      const owed = !plan.rewards.some((r) => r.amount > 0n) ? [] : await Promise.all(plan.rewards.map(async ({ token, amount }): Promise<Owed> => {
+        const [known, held] = await Promise.all([readToken(server, network, token), balanceOf(server, network, token, address)]);
+        return { code: known?.code ?? codeOf(token), token, amount, decimals: known?.decimals ?? 7, accepted: held !== undefined };
+      }));
+      return { part, names, plan, ...(owed.length && { owed }) };
+    } catch (e) {
       if (!(e instanceof Stop)) throw e;
       return { part, names, stopped: { code: e.code, detail: e.detail ?? e.message } };
     }
   }));
-  return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n };
+  return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n, unread };
 }
 
 /** "If you shut down, can your users leave?" Finds out by itself which network the wallet is on. */

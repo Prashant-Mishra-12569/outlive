@@ -1,8 +1,8 @@
 import { Address, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import { tryCall, view, type Line } from './connection.js';
+import { stellarTime, tryCall, view, type Line } from './connection.js';
 import { Stop } from './errors.js';
 import { candidateWallets, hex } from './find.js';
-import { rescueArgs, stellarTime } from './rescue.js';
+import { rescueArgs } from './rescue.js';
 import { KNOWN_TOKENS, holdings, type Holding } from './tokens.js';
 import { KEY_SIZE, MAX_RULE_ID, readCode, usableSigner } from './wallet.js';
 

@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
+import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
 import axe from 'axe-core';
 import { chromium, devices } from 'playwright';
 import { addReader, serveFolder } from './browser.mjs';
@@ -309,6 +309,7 @@ const checks = {
   },
 };
 
+const SAMPLE_TOKEN = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8')).samplePool.token;
 const testnet = new rpc.Server('https://soroban-testnet.stellar.org');
 /** Reads an XLM balance straight from testnet, not from any screen. */
 async function xlm(who, asker) {
@@ -428,7 +429,7 @@ const live = {
       await leave.getByText('You can leave').waitFor({ timeout: 90_000 });
       await picture(page, `phoenix-2-${width}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-      return { leave, press: (name) => page.getByRole('button', { name }).click(), out: async () => {
+      return { page, leave, press: (name) => page.getByRole('button', { name }).click(), out: async () => {
         const me = (await leave.locator('.address code').textContent()).trim(), least = Number(/at least([\d.,]+) XLM/.exec(await leave.textContent())[1]), before = await xlm(me, me);
         assert.ok(least > 90 && least < 110, `the least is ${least} XLM`);
         await page.getByRole('button', { name: 'Take my money out' }).click();
@@ -443,6 +444,35 @@ const live = {
       } };
     };
     const first = await visit(375), second = await visit(1440);
+    // Rewards that come at the last moment. Our sample pool pays none, so for this the script changes one answer of
+    // Stellar until the person has taken them. The transaction that takes them is real.
+    let taken = false;
+    await second.page.route('https://soroban-testnet.stellar.org/**', async (route) => {
+      const { method, params } = route.request().postDataJSON();
+      const [op] = params?.transaction ? TransactionBuilder.fromXDR(params.transaction, Networks.TESTNET).operations : [];
+      const name = op?.func?.type === 'hostFunctionTypeInvokeContract' ? op.func.invokeContract.functionName.toString() : '';
+      if (method === 'sendTransaction' && name === 'withdraw_rewards') taken = true;
+      if (taken || method !== 'simulateTransaction' || name !== 'query_withdrawable_rewards') return route.continue();
+      const response = await route.fetch(), json = await response.json();
+      const one = xdr.ScVal.scvMap([['reward_address', Address.fromString(SAMPLE_TOKEN).toScVal()], ['reward_amount', nativeToScVal(5_0000000n, { type: 'u128' })]]
+        .map(([key, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(key), val })));
+      json.result.results[0].xdr = xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('rewards'), val: xdr.ScVal.scvVec([one]) })]).toXdr('base64');
+      return route.fulfill({ response, json });
+    });
+    await second.press('Take my money out');
+    await second.leave.getByText('New rewards are waiting for you').waitFor({ timeout: 40_000 });
+    await second.press('Look again');
+    await second.leave.getByText('Take your rewards first').waitFor({ timeout: 40_000 });
+    assert.match(await second.leave.textContent(), /SAMPLE5\.00.*Phoenix forgets these rewards when your stake ends/);
+    assert.equal(await second.page.getByRole('button', { name: 'Take my money out' }).count(), 0, 'the exit is there although rewards wait');
+    await picture(second.page, 'phoenix-rewards-1440');
+    await second.press('Leave without these rewards');
+    await second.leave.getByText('You leave 5.00 SAMPLE behind').waitFor();
+    await picture(second.page, 'phoenix-give-up-1440');
+    await second.press('Take the rewards first');
+    await second.press('Take my rewards');
+    await second.leave.getByText('You can leave').waitFor({ timeout: 60_000 });
+    assert.ok(taken, 'nobody took the rewards');
     await second.out();
     // The second deposit moved the price by more than half a percent, so the first offer must not be used.
     await first.press('Take my money out');

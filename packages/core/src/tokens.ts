@@ -1,7 +1,7 @@
 import {
   Address, Asset, Networks, Operation, TransactionBuilder, type Transaction, type rpc,
 } from '@stellar/stellar-sdk';
-import { view, type Reader } from './connection.js';
+import { stellarTime, view, type Clock, type Reader } from './connection.js';
 import { Stop } from './errors.js';
 
 export interface Token { code: string; contract: string; decimals: number }
@@ -66,7 +66,7 @@ export async function readToken(
     view(server, networkPassphrase, contract, 'decimals'),
   ]);
   if (typeof code !== 'string' || !/^[\x21-\x7e]{1,12}$/.test(code)) return undefined;
-  if (typeof decimals !== 'number' || decimals > 18) return undefined;
+  if (typeof decimals !== 'number' || decimals < 0 || decimals > 18) return undefined;
   return { code: code === 'native' ? 'XLM' : code, contract, decimals };
 }
 
@@ -75,7 +75,7 @@ export async function readToken(
  * builds that transaction for the account to sign.
  */
 export async function acceptToken(
-  server: Reader & Pick<rpc.Server, 'getAccount'>, networkPassphrase: string, contract: string, account: string,
+  server: Reader & Clock & Pick<rpc.Server, 'getAccount'>, networkPassphrase: string, contract: string, account: string,
 ): Promise<{ code: string; transaction: Transaction }> {
   // The token says its own name, so check that this name really gives this address.
   const name = await view(server, networkPassphrase, contract, 'name');
@@ -87,7 +87,7 @@ export async function acceptToken(
   }
   const transaction = new TransactionBuilder(await server.getAccount(account), { fee: '1000', networkPassphrase })
     .addOperation(Operation.changeTrust({ asset }))
-    .setTimeout(300)
+    .setTimebounds(0, await stellarTime(server) + 300)
     .build();
   return { code, transaction };
 }
