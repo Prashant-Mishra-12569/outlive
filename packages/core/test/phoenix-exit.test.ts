@@ -1,6 +1,7 @@
+import { instanceKey } from '../src/find.js';
 import { Account, Address, Keypair, Networks, SorobanDataBuilder, StrKey, nativeToScVal, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
 import { expect, test } from 'vitest';
-import { KNOWN_TOKENS, phoenixParts, planPhoenixExit, preparePhoenixExit, preparePhoenixRewards, type Pool, type Reader } from '../src/index.js';
+import { KNOWN_TOKENS, phoenixParts, planPhoenixExit, planPhoenixRewards, preparePhoenixExit, preparePhoenixRewards, type Pool, type Reader } from '../src/index.js';
 
 const place = (n: number) => StrKey.encodeContract(new Uint8Array(32).fill(n));
 const [xlm, usdc] = KNOWN_TOKENS[Networks.PUBLIC]!.map((t) => t.contract) as [string, string];
@@ -21,24 +22,31 @@ const unbond = { contract: pool.staking, name: 'unbond', args: [Address.fromStri
 const give = (to: string, n: bigint) => ({ contract: pool.shareToken, name: 'transfer', args: [Address.fromString(owner).toScVal(), Address.fromString(to).toScVal(), whole(n)] });
 
 /** A pool that asks the person to approve these calls. */
+/** What a call uses. When it sleeps, Stellar says so in this list. */
+function used(asleep: boolean, resourceFee: bigint): SorobanDataBuilder {
+  const { resources } = new SorobanDataBuilder().setReadWrite([instanceKey(pool.staking)]).build();
+  const ext = xdr.SorobanTransactionDataExt.resourceExt(new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: asleep ? [0] : [] }));
+  return new SorobanDataBuilder(new xdr.SorobanTransactionData({ ext, resources, resourceFee }));
+}
 type Waiting = [token: string, amount: bigint][];
 const waits = (list: Waiting) => nativeToScVal({ rewards: list.map(([reward_address, reward_amount]) => ({ reward_address: Address.fromString(reward_address), reward_amount })) }, { type: { rewards: ['symbol'] } } as never);
-function phoenix({ rewards = [] as Waiting | string, phoBalance = whole(0n) as xdr.ScVal | string, paid = pays(800n, 80n) as xdr.ScVal | string, inside = [unbond, give(pool.address, 30n)], extra = false, taking = [] as xdr.SorobanAuthorizationEntry[], usdcBalance = whole(0n) as xdr.ScVal | string } = {}) {
+function phoenix({ rewards = [] as Waiting | string, phoBalance = whole(0n) as xdr.ScVal | string, paid = pays(800n, 80n) as xdr.ScVal | string, inside = [unbond, give(pool.address, 30n)], extra = false, sleeps = 0n, holds = 1000_0000000n, taking = [] as xdr.SorobanAuthorizationEntry[], usdcBalance = whole(0n) as xdr.ScVal | string } = {}) {
   const asked: { name: string; args: unknown[] }[] = [];
   const server = {
     simulateTransaction: async (tx: Transaction) => {
       const [op] = tx.operations;
+      if (op?.type === 'restoreFootprint') return { minResourceFee: String(sleeps), transactionData: new SorobanDataBuilder() };
       if (op?.type !== 'invokeHostFunction' || op.func.type !== 'hostFunctionTypeInvokeContract') throw new Error('not a call');
       const { contractAddress, functionName, args } = op.func.invokeContract, name = functionName.toString();
       asked.push({ name, args: args.map((a) => scValToNative(a) as unknown) });
       const says = typeof rewards === 'string' ? rewards : waits(rewards);
       const token = Address.fromScAddress(contractAddress).toString();
       const answer = name === 'query_withdrawable_rewards' ? says : name === 'withdraw_rewards' ? xdr.ScVal.scvVoid()
-        : name === 'balance' ? (token === pho ? phoBalance : usdcBalance) : paid;
+        : name === 'balance' ? (token === pho ? phoBalance : token === xlm ? whole(holds) : usdcBalance) : paid;
       if (typeof answer === 'string') return { error: answer };
       const root = node({ contract: Address.fromScAddress(contractAddress).toString(), name, args: [...args] }, inside.map((c) => node(c)));
       const auth = name === 'balance' || name === 'query_withdrawable_rewards' ? [] : name === 'withdraw_rewards' ? taking : [source(root), ...(extra ? [source(node(give(owner, 1n)))] : [])];
-      return { _parsed: true, transactionData: new SorobanDataBuilder(), minResourceFee: '900', result: { retval: answer, auth } };
+      return { _parsed: true, transactionData: used(sleeps > 0n, 900n + sleeps), minResourceFee: String(900n + sleeps), result: { retval: answer, auth } };
     },
     getAccount: async (id: string) => new Account(id, '1'),
     getLatestLedger: async () => ({ closeTime: String(NOW) }),
@@ -106,7 +114,7 @@ test('when Phoenix does not say if rewards wait, we do not say that there are no
 
 test('taking the rewards asks for exactly that, and for a wallet that can hold them', async () => {
   const take = { contract: pool.staking, name: 'withdraw_rewards', args: [Address.fromString(owner).toScVal()] };
-  const asks = (...taking: xdr.SorobanAuthorizationEntry[]) => preparePhoenixRewards(phoenix({ rewards: [[pho, 12n]], taking }).server, Networks.PUBLIC, staked!);
+  const asks = (...taking: xdr.SorobanAuthorizationEntry[]) => preparePhoenixRewards(phoenix({ rewards: [[pho, 12n]], taking }).server, Networks.PUBLIC, pool, owner, 1000n);
   for (const fine of [[], [source(node(take))]]) {
     const { transaction, maxCost } = await asks(...fine);
     expect(transaction.operations).toHaveLength(1);
@@ -116,5 +124,26 @@ test('taking the rewards asks for exactly that, and for a wallet that can hold t
     await expect(asks(...more)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
   }
   const closed = phoenix({ rewards: [[pho, 12n]], phoBalance: 'Error(Contract, #13)' });
-  await expect(preparePhoenixRewards(closed.server, Networks.PUBLIC, staked!)).rejects.toMatchObject({ code: 'NEW_WALLET_CANNOT_HOLD', detail: pho });
+  await expect(preparePhoenixRewards(closed.server, Networks.PUBLIC, pool, owner, 1000n)).rejects.toMatchObject({ code: 'NEW_WALLET_CANNOT_HOLD', detail: pho });
+  expect(await planPhoenixRewards(closed.server, Networks.PUBLIC, pool, owner)).toMatchObject({ closed: pho });
+  expect(await planPhoenixRewards(phoenix({ rewards: [[pho, 0n]] }).server, Networks.PUBLIC, pool, owner)).toBeUndefined();
+});
+
+// Seen on mainnet in December 2026: taking rewards wakes up their history for 9 XLM, and leaving one pool costs 91 XLM.
+test('when a part of Phoenix sleeps, we say the price first, and then it works', async () => {
+  const rewards: Waiting = [[pho, 12n]];
+  for (const sleeps of [9_0000000n, 90_0000000n]) {
+    const { server } = phoenix({ rewards, sleeps });
+    expect(await planPhoenixRewards(server, Networks.PUBLIC, pool, owner)).toMatchObject({ waking: sleeps, cost: sleeps + 1000n });
+    expect(await preparePhoenixRewards(server, Networks.PUBLIC, pool, owner, sleeps + 1000n)).toMatchObject({ waking: sleeps });
+    const planned = await planPhoenixExit(server, Networks.PUBLIC, staked!);
+    expect(planned).toMatchObject({ waking: sleeps, cost: sleeps + 1000n });
+    expect(await preparePhoenixExit(server, planned, { giveUpRewards: true })).toMatchObject({ waking: sleeps });
+  }
+  // A price that the person has not seen, a wallet that cannot pay it, and a price that nobody should pay.
+  const { server } = phoenix({ rewards, sleeps: 9_0000000n });
+  await expect(preparePhoenixRewards(server, Networks.PUBLIC, pool, owner, 1000n)).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
+  const poor = phoenix({ rewards, sleeps: 9_0000000n, holds: 10_0000000n });
+  await expect(preparePhoenixRewards(poor.server, Networks.PUBLIC, pool, owner, 9_0001000n)).rejects.toMatchObject({ code: 'NEW_WALLET_TOO_POOR' });
+  await expect(plan({ sleeps: 200_0000000n })).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
 });

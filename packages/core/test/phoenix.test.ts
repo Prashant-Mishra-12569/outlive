@@ -1,6 +1,6 @@
 import { Networks, TransactionBuilder, nativeToScVal, scValToNative, type Transaction } from '@stellar/stellar-sdk';
 import { expect, test } from 'vitest';
-import { KNOWN_TOKENS, PHOENIX, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, tryLeavingPhoenix, type Reader } from '../src/index.js';
+import { KNOWN_TOKENS, PHOENIX, phoenixAllPools, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, tryLeavingPhoenix, type Reader } from '../src/index.js';
 
 const token = (code: string) => KNOWN_TOKENS[Networks.PUBLIC]!.find((t) => t.code === code)!.contract;
 const POOL = 'CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX';
@@ -52,6 +52,9 @@ test('the known tokens have the addresses that Phoenix’s pools use', () => {
 test('pools: the empty one is left out, the biggest is first, the total uses the pools’ own price', async () => {
   const pools = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   expect(pools.map((p) => p.address)).toEqual([PHOENIX.factory, POOL]);
+  // The emptied one can still owe rewards, so it is kept apart and not forgotten.
+  const { emptied } = await phoenixAllPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
+  expect(emptied.map((p) => p.address)).toEqual(['CB5QUVK5GS3IU23TMFZQ3P5J24YBBZP5PHUQAEJ2SP5K55PFTJRUQG2L']);
   // XLM costs 0.1 here: 2 x 100 USDC, and 2 x 5000 XLM = 1000 USDC.
   expect(phoenixTotal(pools)).toBe(1200n);
 });

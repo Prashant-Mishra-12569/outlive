@@ -96,7 +96,8 @@ function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
 
   const deposits = state.at === 'found' ? state.found.deposits : state.at === 'reading' ? state.deposits : undefined;
   const exits = state.at === 'found' ? state.found.exits : [], exit = exits[now];
-  const nothing = deposits?.length === 0;
+  // Rewards can still wait in a pool that is empty, so "nothing" is only true at the end.
+  const nothing = state.at === 'found' && !deposits?.length && !exits.length;
   const unread = state.at === 'found' ? state.found.unread : 0;
   return (
     <section className="found leave">
@@ -110,7 +111,7 @@ function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
             <button onClick={onAgain}>Look again</button>
           </div>
         )}
-        {nothing && !unread && <p className="soft">We asked every pool that still holds money. Did you use another address?</p>}
+        {nothing && !unread && <p className="soft">We asked every pool, also the empty ones. Did you use another address?</p>}
         {deposits?.map((d, i) => (
           <ul className="rows" key={i} aria-label={`Your part of the ${d.map((p) => p.code).join(' and ')} pool`}>
             {d.map((p) => <li key={p.code}>{p.code}<b>{amount(p.amount)}</b></li>)}
@@ -144,7 +145,7 @@ function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
 }
 
 const day = (seconds: bigint) => new Date(Number(seconds) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const since = ({ part }: Exit) => (part.stakedSince === undefined ? 'Not staked' : `Staked on ${day(part.stakedSince)}`);
+const since = ({ part, plan, claim }: Exit) => (!plan && claim ? 'Only rewards are left' : part.stakedSince === undefined ? 'Not staked' : `Staked on ${day(part.stakedSince)}`);
 
 /** What one exit pays, and the button that does it. */
 function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut, onSkip }: {
@@ -156,7 +157,9 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   const [unsure, setUnsure] = useState<{ hash: string; look: () => Promise<Left> }>();
   /** The person has seen the rewards and leaves them behind. */
   const [giveUp, setGiveUp] = useState(false);
-  const { plan, names, stopped, part, owed = [] } = exit;
+  const { plan, names, stopped, part, claim } = exit;
+  const waiting = claim?.owed.filter((o) => o.amount > 0n) ?? [], waitingText = waiting.map((o) => `${amount(o.amount, o.decimals)} ${o.code}`).join(' and ');
+  const tooPoor = (cost: bigint) => !passkey && xlm < cost + 1_0000000n && <p className="warning">This address holds {short(xlm)} XLM. That may be too little for the network cost. Send XLM to it first.</p>;
   const passkey = part.owner.startsWith('C');
   const run = async (doing: string, work: () => Promise<void>) => {
     setProblem(undefined); setBusy(doing);
@@ -180,14 +183,6 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       </div>
     );
   }
-  if (!plan) {
-    return (
-      <Problem title="The trial did not work" text="We asked the pool for your money and it said no, so we stopped. Nothing moved. It may work later." detail={stopped?.detail ?? ''}>
-        <button onClick={onAgain}>Try again</button>
-        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
-      </Problem>
-    );
-  }
   const leave = async (work: Promise<Left>) => {
     try { onOut(await work); } catch (e) {
       // By its parts, not by its class: that class loads later than this page.
@@ -202,35 +197,65 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
         <p className="soft">We sent it to Stellar, but we did not hear how it ended. Your money is either in your wallet or still in the pool. Look again until you know, before you do anything else. After about 5 minutes there is always an answer.</p>
         {busy && <Working>{busy}</Working>}
         {problem && <Problem {...problem} />}
-        <button className="main" disabled={!!busy} onClick={() => void run('Asking Stellar how it ended…', () => leave(unsure.look()))}>Look again</button>
+        <button className="main" disabled={!!busy} onClick={() => void run('Asking Stellar how it ended…', () => leave(unsure.look()).catch((e: unknown) => {
+          // Stellar gave a clear answer, and it is a no. Then nobody has to wait here any more.
+          setUnsure(undefined);
+          throw e;
+        }))}>Look again</button>
         <a className="button" href={txLink(unsure.hash, sample ? 'testnet' : 'public')} target="_blank" rel="noreferrer">See the transaction</a>
       </div>
     );
   }
-  if (owed.length > 0 && !giveUp && !passkey) {
-    const closed = owed.find((o) => !o.accepted), all = owed.filter((o) => o.amount > 0n);
+  const network = sample ? NETWORK : MAINNET;
+  if (claim && !giveUp && !passkey) {
+    const closed = claim.owed.find((o) => !o.accepted);
     const sign = (work: (tools: typeof import('./phoenix-wallet'), by: NewWallet) => Promise<void>) => wallet && void run(`Look at ${wallet.name}. It asks you to approve.`, async () => {
       await work(await import('./phoenix-wallet'), wallet);
       onAgain();
     });
     return (
       <div className="sheet">
-        <div role="status"><h3>Take your rewards first</h3></div>
-        <p className="soft">Phoenix still owes you this for your stake in the {names.join(' and ')} pool:</p>
+        <div role="status"><h3>{plan ? 'Take your rewards first' : 'Rewards are waiting for you'}</h3></div>
+        <p className="soft">{plan ? `Phoenix still owes you this for your stake in the ${names.join(' and ')} pool:`
+          : `Phoenix still owes you this from its old ${names.join(' and ')} pool. The pool itself is empty now, so only the rewards are left.`}</p>
         <ul className="rows" aria-label="Your rewards">
-          {all.map((o) => <li key={o.token}>{o.code}<b>{amount(o.amount, o.decimals)}</b></li>)}
+          {waiting.map((o) => <li key={o.token}>{o.code}<b>{amount(o.amount, o.decimals)}</b></li>)}
+          {!closed && <li>Network cost<b>{short(claim.cost)} XLM</b></li>}
         </ul>
-        <p className="warning">Phoenix forgets these rewards when your stake ends. So take them before you take your money out. They go to this same address.</p>
-        {closed && <p className="soft">Your wallet must accept {closed.code} first. A Stellar wallet says yes to each token once. It keeps 0.5 XLM set aside for that, and it stays yours.</p>}
+        {plan && <p className="warning">Phoenix forgets these rewards when your stake ends. So take them before you take your money out. They go to this same address.</p>}
+        <Waking cost={claim.waking} />
+        {!closed && tooPoor(claim.cost)}
+        {closed && <p className="soft">Your wallet must accept {closed.code} first. A Stellar wallet says yes to each token once. It keeps 0.5 XLM set aside for that, and it stays yours. Then you see what it costs to take the rewards.</p>}
         {below}
         {!wallet ? connect : closed
-          ? <button className="main" disabled={!!busy} onClick={() => sign(({ accept }, by) => accept(closed.token, by, plan.networkPassphrase))}>Accept {closed.code}</button>
-          : <button className="main" disabled={!!busy} onClick={() => sign(({ takeRewards }, by) => takeRewards(plan, by, setBusy))}>Take my rewards</button>}
-        <button className="quiet" disabled={!!busy} onClick={() => { setProblem(undefined); setGiveUp(true); }}>Leave without these rewards</button>
+          ? <button className="main" disabled={!!busy} onClick={() => sign(({ accept }, by) => accept(closed.token, by, network.passphrase))}>Accept {closed.code}</button>
+          : <button className="main" disabled={!!busy} onClick={() => sign(({ takeRewards }, by) => takeRewards(part, claim.cost, network.passphrase, by, setBusy))}>Take my rewards</button>}
+        {plan && <button className="quiet" disabled={!!busy} onClick={() => { setProblem(undefined); setGiveUp(true); }}>Leave without these rewards</button>}
+        {!plan && onSkip && <button className="quiet" disabled={!!busy} onClick={onSkip}>Look at the next part</button>}
       </div>
     );
   }
-  const poor = !passkey && xlm < plan.cost + 1_0000000n;
+  if (stopped?.code === 'NO_CONNECTION') {
+    return (
+      <Problem title="Phoenix did not answer everything" text="Without its answer we could forget something of yours, so we do not go on. Nothing moved. Try again in a minute." detail={stopped.detail}>
+        <button onClick={onAgain}>Try again</button>
+        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+      </Problem>
+    );
+  }
+  if (!plan) {
+    return passkey && claim ? (
+      <div className="sheet">
+        <h3>Rewards are waiting there</h3>
+        <p className="soft">Phoenix owes this address {waitingText}. The address is a contract, for example a passkey wallet, and we cannot take them out for it yet. They stay in Phoenix’s contracts until then.</p>
+      </div>
+    ) : (
+      <Problem title="The trial did not work" text="We asked the pool for your money and it said no, so we stopped. Nothing moved. It may work later." detail={stopped?.detail ?? ''}>
+        <button onClick={onAgain}>Try again</button>
+        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+      </Problem>
+    );
+  }
   return (
     <div className="sheet">
       <div role="status"><h3>You can leave</h3></div>
@@ -243,13 +268,14 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       <p className="soft">We tried it just now, in {plan.seconds.toFixed(1)} seconds, and nothing moved. {plan.stakedSince !== undefined && 'Your stake ends in the same step. '}Everything goes to this same address.</p>
       {giveUp && (
         <div className="warning">
-          <p>You leave {owed.filter((o) => o.amount > 0n).map((o) => `${amount(o.amount, o.decimals)} ${o.code}`).join(' and ')} behind. Phoenix forgets it when you leave.</p>
+          <p>You leave {waitingText} behind. Phoenix forgets it when you leave.</p>
           <button disabled={!!busy} onClick={() => setGiveUp(false)}>Take the rewards first</button>
         </div>
       )}
-      {poor && <p className="warning">This address holds {short(xlm)} XLM. That may be too little for the network cost. Send a few XLM to it first.</p>}
+      <Waking cost={plan.waking} canWait />
+      {tooPoor(plan.cost)}
       {passkey ? (
-        <p className="soft">This address is a contract, for example a passkey wallet. We cannot take its money out of Phoenix yet. It stays in Phoenix’s contracts until then.</p>
+        <p className="soft">{waiting.length > 0 && `Phoenix also owes it ${waitingText} in rewards. `}This address is a contract, for example a passkey wallet. We cannot take its money out of Phoenix yet. It stays in Phoenix’s contracts until then.</p>
       ) : (
         <>
           {below}
@@ -259,6 +285,18 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
           <p className="soft">{sample ? 'Your test wallet lives in this browser tab only.' : 'Your own wallet sends this to Phoenix’s own contract. Our contract is not in between, and we never see your keys.'}</p>
         </>
       )}
+    </div>
+  );
+}
+
+/** On Stellar everything sleeps that nobody used for some months. The first one who needs it pays for waking it up. */
+function Waking({ cost, canWait }: { cost: bigint; canWait?: boolean }) {
+  // Less than 1 XLM is nothing to think about. It is part of the network cost above.
+  if (cost < 1_0000000n) return null;
+  return (
+    <div className="warning">
+      <p>This costs more than usual. Nobody used a part of Phoenix for some months, so it sleeps. Your transaction wakes it up, and that alone costs about {short(cost)} XLM. It goes to the Stellar network, not to us.</p>
+      <p>{canWait ? 'Compare it with what you receive. When somebody else has woken it up, it is much cheaper for you, so you can also wait.' : 'Compare it with your rewards before you go on.'}</p>
     </div>
   );
 }
@@ -287,6 +325,7 @@ function explain(e: unknown): Message {
   const { code, detail, message } = (e ?? {}) as { code?: string; detail?: string; message?: string };
   if (code === 'NOT_CONFIRMED') return { title: 'Stellar has not confirmed it yet', text: 'Check your wallet before you try again.', ...(detail && { detail }) };
   if (code === 'PRICE_MOVED') return { title: PRICE_MOVED, text: 'Somebody used the pool, so its price moved. We stopped, and nothing moved. Look again to get a new offer.', ...(detail && { detail }) };
+  if (code === 'NEW_WALLET_TOO_POOR') return { title: 'Your wallet needs more XLM first', text: `It must hold about ${/^\d+$/.test(detail ?? '') ? short(BigInt(detail!)) : 'a few'} XLM, because this step wakes up a part of Phoenix. Nothing moved.`, ...(detail && { detail }) };
   if (code === 'REWARDS_FIRST') return { title: REWARDS_FIRST, text: 'Phoenix forgets them when you leave. We stopped, and nothing moved. Look again and take them first.', ...(detail && { detail }) };
   if (code) return { title: 'We stopped', text: message ?? 'Nothing moved.', detail: `${code}: ${detail ?? message}` };
   return { title: 'That did not work', text: message ?? String(e) };

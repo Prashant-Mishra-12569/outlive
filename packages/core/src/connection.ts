@@ -1,10 +1,10 @@
 import {
-  Account, Contract, TransactionBuilder, rpc, scValToNative, type xdr,
+  Account, Contract, TransactionBuilder, rpc, scValToNative, type SorobanDataBuilder, type xdr,
 } from '@stellar/stellar-sdk';
 import { Stop } from './errors.js';
 
 /** Any valid address will do for reading: nothing is signed, sent or paid. */
-const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+export const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
 export const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** A connection that says nothing for this long counts as broken. */
@@ -99,15 +99,15 @@ const question = (networkPassphrase: string, contract: string, method: string, a
     .setTimeout(30)
     .build();
 
-/** Tries a call without sending it. Says if it works, what it gives, what it costs and who would have to approve it. */
+/** Tries a call without sending it. Says if it works, what it gives, what it costs, who would have to approve it and what it uses. */
 export async function tryCall(
   server: Reader, networkPassphrase: string, contract: string, method: string, ...args: xdr.ScVal[]
-): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[] } | { refused: string }> {
+): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[]; uses: SorobanDataBuilder } | { refused: string }> {
   const sim = await server.simulateTransaction(question(networkPassphrase, contract, method, args));
   if (rpc.Api.isSimulationError(sim)) return { refused: sim.error };
   if (!sim.result) return { refused: 'no result' };
   const waking = rpc.Api.isSimulationRestore(sim) ? BigInt(sim.restorePreamble.minResourceFee) : 0n;
-  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n, auth: sim.result.auth };
+  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n, auth: sim.result.auth, uses: sim.transactionData };
 }
 
 /**

@@ -16,7 +16,7 @@ export function Finished({ done, children }: { done: Done; children: ReactNode }
       <ul className="rows" aria-label="Balances">
         {done.lines.map((l) => [
           <li key={`${l.code} old`}>{l.code}, old wallet<b>{amount(l.oldAfter, l.decimals)}<small>before {amount(l.oldBefore, l.decimals)}</small></b></li>,
-          <li key={`${l.code} new`}>{l.code}, new wallet<b>{amount(l.newAfter, l.decimals)}<small>before {amount(l.newBefore, l.decimals)}</small></b></li>,
+          <li key={`${l.code} new`}><span>{l.code}, new wallet{l.unknown && <small>We do not know this token: {l.unknown}</small>}</span><b>{amount(l.newAfter, l.decimals)}<small>before {amount(l.newBefore, l.decimals)}</small></b></li>,
         ])}
         <li>Network cost, paid by the new wallet<b>{amount(done.cost)} XLM</b></li>
       </ul>

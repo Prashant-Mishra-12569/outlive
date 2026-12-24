@@ -1,11 +1,11 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixTotal, planPhoenixExit, readThrough, readToken, stellarTime, tryLeavingApp, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixAllPools, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixRewards, phoenixTotal, planPhoenixExit, planPhoenixRewards, readThrough, readToken, stellarTime, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE, SAMPLE_POOL } from '@outlive/ui/network';
-import type { Ask, Inside, Leaving, Looked, Owed, Part, Reply } from './live';
+import type { Ask, Claim, Exit, Inside, Leaving, Looked, Part, Reply } from './live';
 
 /** Everything on the home page is read by the browser itself, from these public connections. The third one is a spare. */
 const mainnet = readThrough(MAINNET.rpc);
@@ -37,8 +37,13 @@ async function lookInside(address: string): Promise<Looked | 'mistake'> {
   };
   let unread = 0;
   const [real, test] = await Promise.allSettled([
-    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixPools(mainnet).then((pools) => phoenixDeposits(mainnet, pools, address, undefined, () => { unread++; }))])
-      .then(([found, deposits]) => ({ ...found, deposits: deposits.map((d) => parts(d.pool, d.worth)), unread })),
+    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixAllPools(mainnet).then(({ pools, emptied }) => Promise.all([
+      phoenixDeposits(mainnet, pools, address, undefined, () => { unread++; }),
+      Promise.all(emptied.map((p) => phoenixRewards(mainnet, Networks.PUBLIC, p, address).catch(() => { unread++; return []; }))),
+    ]))]).then(([found, [deposits, rewards]]) => ({
+      ...found, deposits: deposits.map((d) => parts(d.pool, d.worth)),
+      rewards: rewards.flat().filter((r) => r.amount > 0n).map((r) => ({ code: codeOf(r.token), amount: r.amount })), unread,
+    })),
     inside(testnet, NETWORK.passphrase),
   ]);
   if (real.status === 'rejected' && test.status === 'rejected') throw real.reason;
@@ -70,26 +75,48 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   const [server, network] = sample ? [testnet, NETWORK.passphrase] : [mainnet, MAINNET.passphrase];
   const xlm = KNOWN_TOKENS[network]!.find((t) => t.code === 'XLM')!.contract;
   let unread = 0;
-  const [deposits, balance] = await Promise.all([
-    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => [p]) : phoenixPools(server)).then((pools) => phoenixDeposits(server, pools, address, network, () => { unread++; })),
+  /** What waits in one pool. It is the same for every part of this pool, so we ask once. */
+  const claims = new Map<string, Promise<Claim | undefined>>();
+  const claimIn = (pool: Pool) => {
+    const asked = claims.get(pool.address) ?? planPhoenixRewards(server, network, pool, address).then(async (claim) => claim && {
+      cost: claim.cost, waking: claim.waking,
+      owed: await Promise.all(claim.rewards.map(async ({ token, amount }) => {
+        const known = await readToken(server, network, token);
+        return { code: known?.code ?? codeOf(token), token, amount, decimals: known?.decimals ?? 7, accepted: token !== claim.closed };
+      })),
+    });
+    claims.set(pool.address, asked);
+    return asked;
+  };
+  const [{ deposits, emptied }, balance] = await Promise.all([
+    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => ({ pools: [p], emptied: [] })) : phoenixAllPools(server))
+      .then(async (all) => ({ emptied: all.emptied, deposits: await phoenixDeposits(server, all.pools, address, network, () => { unread++; }) })),
     balanceOf(server, network, xlm, address),
   ]);
   tell({ is: 'news', deposits: deposits.map((d) => parts(d.pool, d.worth)) });
-  const exits = await Promise.all(deposits.flatMap((d) => phoenixParts(d, address)).map(async (part) => {
-    const names = part.pool.holds.map((h) => codeOf(h.token)) as [string, string];
+  const nameOf = (pool: Pool) => pool.holds.map((h) => codeOf(h.token)) as [string, string];
+  const exits = await Promise.all(deposits.flatMap((d) => phoenixParts(d, address)).map(async (part): Promise<Exit> => {
+    const names = nameOf(part.pool);
     try {
-      const plan = await planPhoenixExit(server, network, part);
-      // Phoenix sends every kind of reward in one go, also an amount of zero. So we look at all of them as soon as one waits.
-      const owed = !plan.rewards.some((r) => r.amount > 0n) ? [] : await Promise.all(plan.rewards.map(async ({ token, amount }): Promise<Owed> => {
-        const [known, held] = await Promise.all([readToken(server, network, token), balanceOf(server, network, token, address)]);
-        return { code: known?.code ?? codeOf(token), token, amount, decimals: known?.decimals ?? 7, accepted: held !== undefined };
-      }));
-      return { part, names, plan, ...(owed.length && { owed }) };
+      const [plan, claim] = await Promise.all([planPhoenixExit(server, network, part), part.stakedSince === undefined ? undefined : claimIn(part.pool)]);
+      return { part, names, plan, ...(claim && { claim }) };
     } catch (e) {
       if (!(e instanceof Stop)) throw e;
       return { part, names, stopped: { code: e.code, detail: e.detail ?? e.message } };
     }
   }));
+  // Phoenix has emptied a pool, but it still owes rewards there.
+  const left = await Promise.all(emptied.map(async (pool): Promise<Exit[]> => {
+    try {
+      const claim = await claimIn(pool);
+      return claim ? [{ part: { pool, owner: address, shares: 0n }, names: nameOf(pool), claim }] : [];
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e;
+      unread++;
+      return [];
+    }
+  }));
+  exits.push(...left.flat());
   return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n, unread };
 }
 

@@ -58,6 +58,10 @@ test('a price that nobody should pay stops, and so does a new wallet that cannot
   await expect(wakingCost(server, Networks.PUBLIC, payer, [text(instanceKey(wallet))])).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
   await expect(canPay(server, Networks.PUBLIC, payer, 40_0000000n)).rejects.toMatchObject({ code: 'NEW_WALLET_TOO_POOR', detail: '450000000' });
   await expect(canPay(server, Networks.PUBLIC, payer, 39_9999999n)).resolves.toBeUndefined();
+  // Waking up something small costs less than a cent. A wallet with 2 XLM can do that.
+  const { server: small } = stellar({}, { holds: 2_0000000n });
+  await expect(canPay(small, Networks.PUBLIC, payer, 900_000n)).resolves.toBeUndefined();
+  await expect(canPay(small, Networks.PUBLIC, payer, 1_0000000n)).rejects.toMatchObject({ code: 'NEW_WALLET_TOO_POOR' });
 });
 
 test('a transaction says itself what it wakes up', () => {

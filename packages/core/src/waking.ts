@@ -11,6 +11,7 @@ import { balanceOf } from './tokens.js';
 const MOST = 150_0000000n;
 /** The new wallet also needs the network cost, and what Stellar keeps in every account. */
 const SPARE = 5_0000000n;
+const SMALL = 1_0000000n;
 
 type Server = Pick<rpc.Server, 'getLedgerEntries' | 'simulateTransaction'>;
 
@@ -48,8 +49,9 @@ export async function wakingCost(server: Pick<Server, 'simulateTransaction'>, ne
   return price;
 }
 
-/** The new wallet pays before it receives anything, so it must hold the price already. */
+/** The new wallet pays before it receives anything, so it must hold the price already. A small price needs no look. */
 export async function canPay(server: Pick<Server, 'simulateTransaction'>, networkPassphrase: string, payer: string, price: bigint): Promise<void> {
+  if (price < SMALL) return;
   const has = await balanceOf(server, networkPassphrase, Asset.native().contractId(networkPassphrase), payer) ?? 0n;
   if (has < price + SPARE) throw new Stop('NEW_WALLET_TOO_POOR', 'The new wallet cannot pay for waking up the old one.', String(price + SPARE));
 }

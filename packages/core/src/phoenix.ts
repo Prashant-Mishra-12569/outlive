@@ -36,12 +36,18 @@ export async function phoenixPool(server: Reader, networkPassphrase: string, add
 }
 
 /** Every pool that still holds money, the biggest first. */
-export async function phoenixPools(server: Reader): Promise<Pool[]> {
+export const phoenixPools = async (server: Reader): Promise<Pool[]> => (await phoenixAllPools(server)).pools;
+
+/** Also the pools that Phoenix has emptied. Their shares are worth nothing, but they can still owe rewards. */
+export async function phoenixAllPools(server: Reader): Promise<{ pools: Pool[]; emptied: Pool[] }> {
   const answer = await view(server, NETWORK, PHOENIX.factory, 'query_all_pools_details');
   if (!Array.isArray(answer)) throw new Stop('NO_CONNECTION', 'Phoenix’s contract did not give its list of pools. Try again in a minute.');
-  const pools = answer.map(readPool).filter((p) => p.shares > 0n && p.holds.every((h) => h.amount > 0n));
-  const value = pricer(pools);
-  return pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p);
+  const all = answer.map(readPool), full = (p: Pool) => p.shares > 0n && p.holds.every((h) => h.amount > 0n);
+  const pools = all.filter(full), value = pricer(pools);
+  return {
+    pools: pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p),
+    emptied: all.filter((p) => !full(p) && p.staking !== p.address),
+  };
 }
 
 /**

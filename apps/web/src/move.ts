@@ -1,11 +1,12 @@
 import { KNOWN_TOKENS, Stop, balanceOf, connect, outcome, prepareSend, readToken, send, type RescuePlan, type Token } from '@outlive/core';
 import type { Transaction } from '@stellar/stellar-sdk';
-import { NETWORK } from '@outlive/ui';
+import { NETWORK, short } from '@outlive/ui';
 import type { NewWallet } from './new-wallet';
 import { untilSure } from './Unsure';
 
 export interface Ready { transaction: Transaction; plan: RescuePlan; maxCost: bigint; waking: bigint; tokens: Token[] }
-interface Line { code: string; decimals: number; oldBefore: bigint; oldAfter: bigint; newBefore: bigint; newAfter: bigint }
+/** `unknown` is the short address of a token that is not in our list. Any contract can call itself USDC. */
+interface Line { code: string; decimals: number; unknown?: string; oldBefore: bigint; oldAfter: bigint; newBefore: bigint; newAfter: bigint }
 /** No lines: the rescue worked, but the balances could not be read afterwards. */
 export interface Done { hash: string; cost: bigint; lines: Line[]; from: string; to: string }
 
@@ -40,7 +41,7 @@ export async function moveTokens(ready: Ready, by: NewWallet, onSending: () => v
     return {
       hash, cost, from, to,
       lines: !after ? [] : ready.tokens.map((t, i) => ({
-        code: t.code, decimals: t.decimals,
+        code: t.code, decimals: t.decimals, ...(!KNOWN_TOKENS[NETWORK.passphrase]!.some((k) => k.contract === t.contract) && { unknown: short(t.contract) }),
         oldBefore: before[i]![0]!, oldAfter: after[i]![0]!, newBefore: before[i]![1]!, newAfter: after[i]![1]!,
       })),
     };

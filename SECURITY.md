@@ -58,6 +58,7 @@ from Stellar and real passkey signatures: `an_approval_works_once`, `an_approval
 | The new wallet's app changes the transaction before it signs | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
 | A bad connection asks for a huge network cost | We stop above 5 XLM. Waking up an old wallet that sleeps can cost more, but never more than 150 XLM, and you see it first | [test](packages/core/test/sending.test.ts) |
 | You leave Phoenix, and lose rewards that still wait for your stake | We ask Phoenix before every exit, and again before you sign. Rewards come out first. You can only leave them behind with a button that says so | [test](packages/core/test/phoenix-exit.test.ts) |
+| A part of Phoenix sleeps on Stellar, and waking it up costs you 9 to 91 XLM | We ask for this price first, show it, and stop above 150 XLM or when your wallet cannot pay | [test](packages/core/test/phoenix-exit.test.ts), `when a part of Phoenix sleeps…` |
 | Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
 | Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
 | The old wallet runs code we do not know | We stop and do not guess | [wallet.ts](packages/core/src/wallet.ts), [script](demo/rescue.mjs) |

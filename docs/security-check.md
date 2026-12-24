@@ -96,13 +96,26 @@ Phoenix page, which was already online for real money. It was there from the fir
 
 | Finding | What we did |
 |---|---|
-| Phoenix pays rewards for a stake. When the stake ends before they are taken, Phoenix forgets them. Our page never said so. The reviewer ran Phoenix's own staking code from mainnet and showed it. We do not know of anybody who lost rewards this way | [We ask for waiting rewards](../packages/core/test/phoenix-exit.test.ts) before the exit and again before the signature. They come out first. Fixed and put online on 24 December 2026 |
+| Phoenix pays rewards for a stake. When the stake ends before they are taken, Phoenix forgets them. Our page never said so. The reviewer ran Phoenix's own staking code from mainnet and showed it. We do not know of anybody who lost rewards this way | [We ask for waiting rewards](../packages/core/test/phoenix-exit.test.ts) before the exit and again before the signature. They come out first. Fixed on 24 December 2026, and again after round 4 |
 
 We also fixed its smaller findings: a pool that does not answer no longer looks empty, Phoenix uses the time of
 Stellar too, a very late "look again" never says that nothing moved, and the text about the permission is right
 when two rescues use the same site.
 
-ROUND4
+### Round 4: from zero again, a new reviewer
+
+Nothing critical, high or medium in the rescue, the extension or the contract. That was the second round in a row
+for them. The Phoenix page had one **high** and two medium findings. The reviewer asked the real contracts about 58
+real stakers, from public history and without sending anything:
+
+| Finding | What we did |
+|---|---|
+| High: parts of Phoenix sleep on Stellar. Waking them up costs about 9 XLM, and our limit of 5 XLM stopped people from taking their rewards. Only the button that leaves the rewards behind still worked | [We ask for the price of waking up](../packages/core/test/phoenix-exit.test.ts), show it, and the rewards come out |
+| Medium: leaving the PHO and USDC pool costs about 91 XLM now, for the same reason. The page said "You can leave" and then stopped | The same. The page also says that you can wait until somebody else has woken it up |
+| Medium: Phoenix has emptied one old pool, but still owes rewards there. The page said that it sees nothing | We ask the empty pools too, and the rewards can come out alone |
+
+We checked the repair with some of the same real accounts, again without sending anything: what was blocked before
+is now ready to sign, with its real price. No real person has done it with our page yet.
 
 ## What is still a risk
 
@@ -116,5 +129,6 @@ ROUND4
 - **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs. Before
   real money, two connections must agree.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
-- **We have not left the real Phoenix with real money**, and we know nobody with rewards that wait there.
+- **We have not left the real Phoenix with real money**, and have not taken real rewards there. We only ran trials.
+- **One connection could hide rewards** by saying that there are none. Then you would lose them when you leave.
 - **We did not test** a finger on a phone with the new contract, and nothing was sent on mainnet.

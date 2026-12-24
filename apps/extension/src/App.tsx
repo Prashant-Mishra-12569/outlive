@@ -45,16 +45,15 @@ export function App() {
       return (
         <MoveStep rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })} onApproved={async (approval) => {
           const { site } = view.opened, { id } = view.rescue;
-          // First say that this rescue is done. Then two rescues that end together do not wait for each other.
-          await store.put({ ...(await store.get(id) ?? view.rescue), state: 'approved', approval });
+          // First take the site out of this rescue. Then two rescues that end together do not wait for each other.
+          const { permission: _, ...rescue } = await store.get(id) ?? view.rescue;
+          await store.put(rescue);
           const permission = await release(site.permission, id, store, giveBack);
-          const now = await store.get(id);
-          if (now && permission !== 'stuck') {
-            const { permission: _, ...rest } = now;
-            await store.put(rest);
-          }
+          // The approval is written once, as the last step. After that the page takes it, and it must not come back.
+          await store.put({ ...rescue, ...(permission === 'stuck' && { permission: site.permission }), state: 'approved', approval });
           setView({ at: 'approved', rescue: view.rescue, site, permission });
-          await browser.tabs.update(view.rescue.siteTab, { active: true }).catch(() => undefined);
+          // A permission that is stuck needs the person here first.
+          if (permission !== 'stuck') await browser.tabs.update(view.rescue.siteTab, { active: true }).catch(() => undefined);
         }} />
       );
     case 'approved':

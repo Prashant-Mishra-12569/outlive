@@ -2,7 +2,7 @@ import {
   Address, Contract, TransactionBuilder, nativeToScVal, scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, outcome, phoenixDeposits, phoenixPool, preparePhoenixExit, preparePhoenixRewards, send, type PhoenixPlan,
+  KNOWN_TOKENS, Stop, acceptToken, balanceOf, connect, outcome, phoenixDeposits, phoenixPool, preparePhoenixExit, preparePhoenixRewards, send, type PhoenixPart, type PhoenixPlan,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE_POOL } from '@outlive/ui';
 import type { NewWallet } from './new-wallet';
@@ -29,10 +29,10 @@ export async function leavePhoenix(plan: PhoenixPlan, wallet: NewWallet, giveUpR
 }
 
 /** Takes what Phoenix owes for the stakes in this pool. Phoenix forgets it when a stake ends, so this comes before the exit. */
-export async function takeRewards(plan: PhoenixPlan, wallet: NewWallet, say: (doing: string) => void): Promise<void> {
-  if (wallet.address !== plan.owner) throw new Stop('BAD_PLAN', 'This plan is for another address.');
-  const server = await connect(net(plan.networkPassphrase).rpc);
-  const { transaction } = await preparePhoenixRewards(server, plan.networkPassphrase, plan);
+export async function takeRewards({ pool, owner }: PhoenixPart, cost: bigint, passphrase: string, wallet: NewWallet, say: (doing: string) => void): Promise<void> {
+  if (wallet.address !== owner) throw new Stop('BAD_PLAN', 'This plan is for another address.');
+  const server = await connect(net(passphrase).rpc);
+  const { transaction } = await preparePhoenixRewards(server, passphrase, pool, owner, cost);
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');

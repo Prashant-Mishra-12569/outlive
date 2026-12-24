@@ -123,7 +123,11 @@ export function Rescue() {
 
   if (view.at === 'unsure') {
     const { not } = view;
-    return <Unsure hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()))} />;
+    return <Unsure hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()).catch((e: unknown) => {
+      // Stellar gave a clear answer, and it is a no. Then the person can start again.
+      setView({ at: 'extension', waiting: false });
+      throw e;
+    }))} />;
   }
 
   if (view.at === 'approved' && wallet) {
