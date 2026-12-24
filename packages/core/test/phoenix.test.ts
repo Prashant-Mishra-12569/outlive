@@ -71,8 +71,16 @@ test('a deposit counts free and staked shares together', async () => {
   const [, main] = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   const { server } = answering({ balance: whole(10n), query_staked: nativeToScVal({ last_reward_time: 0n, stakes: [{ stake: 10n, stake_timestamp: 5n }, { stake: 20n, stake_timestamp: 6n }], total_stake: 30n }) });
   expect(await phoenixDeposits(server, [main!], STAKING)).toEqual([{ pool: main, shares: 10n, stakes: [{ shares: 10n, since: 5n }, { shares: 20n, since: 6n }], worth: [100n, 10n] }]);
-  const none = answering({ balance: whole(0n), query_staked: 'refused' });
-  expect(await phoenixDeposits(none.server, [main!], STAKING)).toEqual([]);
+  const nobody = answering({ balance: whole(0n), query_staked: nativeToScVal({ stakes: [] }) });
+  const unread: string[] = [], look = (server: Reader, one = main!) => phoenixDeposits(server, [one], STAKING, undefined, (p) => unread.push(p.address));
+  expect(await look(nobody.server)).toEqual([]);
+  // A pool without a staking contract names itself. Nobody asks it for a stake.
+  expect(await look(answering({ balance: whole(0n), query_staked: 'refused' }).server, { ...main!, staking: main!.address })).toEqual([]);
+  expect(unread).toEqual([]);
+  // No answer is not "nothing there".
+  expect(await look(answering({ balance: whole(0n), query_staked: 'refused' }).server)).toEqual([]);
+  expect(await look(answering({ balance: 'refused', query_staked: nativeToScVal({ stakes: [] }) }).server)).toEqual([]);
+  expect(unread).toEqual([POOL, POOL]);
 });
 
 test('many questions: never more than the limit at once, and a broken connection is left alone', async () => {

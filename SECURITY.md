@@ -55,6 +55,7 @@ an approval cannot send the tokens anywhere else.
 | Somebody gives our page a changed approval | The page builds the exit again and refuses any difference | [test](packages/core/test/exit.test.ts) |
 | The new wallet's app changes the transaction before it signs | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
 | A bad connection asks for a huge network cost | We stop above 5 XLM | [test](packages/core/test/sending.test.ts) |
+| You leave Phoenix, and lose rewards that still wait for your stake | We ask Phoenix before every exit, and again before you sign. Rewards come out first. You can only leave them behind with a button that says so | [test](packages/core/test/phoenix-exit.test.ts) |
 | Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
 | Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
 | The old wallet runs code we do not know | We stop and do not guess | [wallet.ts](packages/core/src/wallet.ts), [script](demo/rescue.mjs) |

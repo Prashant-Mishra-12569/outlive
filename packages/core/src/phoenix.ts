@@ -91,14 +91,21 @@ export async function tryLeavingPhoenix(server: Reader, pool: Pool): Promise<Tri
 export interface Stake { shares: bigint; since: bigint }
 export interface Deposit { pool: Pool; shares: bigint; stakes: Stake[]; worth: readonly [bigint, bigint] }
 
-/** What one address has inside Phoenix, and how much of each token that is right now. */
-export async function phoenixDeposits(server: Reader, pools: readonly Pool[], owner: string, networkPassphrase = NETWORK): Promise<Deposit[]> {
+/**
+ * What one address has inside Phoenix, and how much of each token that is right now. `unread` hears about each pool
+ * that gave no answer, because no answer does not mean that nothing is there.
+ */
+export async function phoenixDeposits(
+  server: Reader, pools: readonly Pool[], owner: string, networkPassphrase = NETWORK, unread: (pool: Pool) => void = () => {},
+): Promise<Deposit[]> {
   const who = Address.fromString(owner).toScVal();
   const found = await Promise.all(pools.map(async (pool): Promise<Deposit> => {
     const [free, stake] = await Promise.all([
       view(server, networkPassphrase, pool.shareToken, 'balance', who),
-      view(server, networkPassphrase, pool.staking, 'query_staked', who),
+      // One small pool has no staking contract and names itself instead.
+      pool.staking === pool.address ? { stakes: [] } : view(server, networkPassphrase, pool.staking, 'query_staked', who),
     ]);
+    if (typeof free !== 'bigint' || !Array.isArray((stake as { stakes?: unknown } | undefined)?.stakes)) unread(pool);
     const shares = typeof free === 'bigint' ? free : 0n;
     const { stakes: list = [] } = (stake ?? {}) as { stakes?: { stake: bigint; stake_timestamp: bigint }[] };
     const stakes = list.map((s): Stake => ({ shares: s.stake, since: s.stake_timestamp })).filter((s) => s.shares > 0n);
@@ -107,4 +114,16 @@ export async function phoenixDeposits(server: Reader, pools: readonly Pool[], ow
     return { pool, shares, stakes, worth: [part(pool.holds[0].amount), part(pool.holds[1].amount)] };
   }));
   return found.filter((d) => d.shares > 0n || d.stakes.length > 0);
+}
+
+export interface Reward { token: string; amount: bigint }
+/**
+ * What Phoenix still owes one address for its stakes in a pool. When a stake ends before the rewards are taken,
+ * Phoenix forgets them. So no answer is not the same as no rewards.
+ */
+export async function phoenixRewards(server: Reader, networkPassphrase: string, pool: Pool, owner: string): Promise<Reward[]> {
+  const answer = await view(server, networkPassphrase, pool.staking, 'query_withdrawable_rewards', Address.fromString(owner).toScVal());
+  const { rewards } = (answer ?? {}) as { rewards?: { reward_address: string; reward_amount: bigint }[] };
+  if (!Array.isArray(rewards)) throw new Stop('NO_CONNECTION', 'Phoenix did not say if rewards are waiting for you, so we stopped. Nothing moved. Try again in a minute.');
+  return rewards.map((r) => ({ token: r.reward_address, amount: BigInt(r.reward_amount) }));
 }

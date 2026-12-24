@@ -5,7 +5,7 @@ import { tryCall, type Reader } from './connection.js';
 import { Stop } from './errors.js';
 import { highestCost } from './sending.js';
 import { call, invocation, minimumsFromTrial, newWalletAccount, struct } from './exit.js';
-import type { Deposit, Pool } from './phoenix.js';
+import { phoenixRewards, type Deposit, type Pool, type Reward } from './phoenix.js';
 import { balanceOf } from './tokens.js';
 
 /** One exit: the shares a person holds, or one of their stakes. Phoenix pays out each stake by itself. */
@@ -18,6 +18,8 @@ export interface PhoenixPlan extends PhoenixPart {
   atLeast: readonly [bigint, bigint];
   cost: bigint;
   seconds: number;
+  /** What Phoenix owes this person for the stake. It forgets this when the stake ends, so it comes out first. */
+  rewards: Reward[];
 }
 
 const VALID_SECONDS = 300;
@@ -68,21 +70,57 @@ export async function planPhoenixExit(server: Reader, networkPassphrase: string,
   if (refused) throw new Stop('NEW_WALLET_CANNOT_HOLD', 'Your wallet must accept this token first.', refused);
 
   const start = performance.now(), args = withdraw(part, [1n, 1n]);
-  const answer = await tryCall(server, networkPassphrase, part.pool.address, 'withdraw_liquidity', ...args);
+  const [answer, rewards] = await Promise.all([
+    tryCall(server, networkPassphrase, part.pool.address, 'withdraw_liquidity', ...args),
+    part.stakedSince === undefined ? [] : phoenixRewards(server, networkPassphrase, part.pool, part.owner),
+  ]);
   if ('refused' in answer) throw failed(answer.refused);
   onlyThis(answer.auth, approved(part, args));
   const receives = readPaid(answer.gives);
   const [a, b] = minimumsFromTrial(part.pool.holds.map((h, i) => ({ token: h.token, amount: receives[i]! })));
-  return { ...part, networkPassphrase, receives, atLeast: [a!.amount, b!.amount], cost: answer.cost, seconds: (performance.now() - start) / 1000 };
+  return { ...part, networkPassphrase, receives, atLeast: [a!.amount, b!.amount], cost: answer.cost, seconds: (performance.now() - start) / 1000, rewards };
 }
 
 /** The most that we offer for a place in the next block, besides the cost of the work itself. */
 const FEE = '10000';
 
-/** Builds the exit for the person's own wallet to sign. It is tried once more, now with the least amounts in it. */
-export async function preparePhoenixExit(
-  server: Reader & Pick<rpc.Server, 'getAccount'>, plan: PhoenixPlan,
+type Builder = Reader & Pick<rpc.Server, 'getAccount'>;
+
+/** Takes the rewards of all stakes in one pool out to the same address. The person signs this before the exit. */
+export async function preparePhoenixRewards(
+  server: Builder, networkPassphrase: string, { pool, owner }: PhoenixPart,
 ): Promise<{ transaction: Transaction; maxCost: bigint }> {
+  // Phoenix sends every kind of reward in one go, also an amount of zero. So the wallet must accept each of them.
+  const rewards = await phoenixRewards(server, networkPassphrase, pool, owner);
+  const balances = await Promise.all(rewards.map((r) => balanceOf(server, networkPassphrase, r.token, owner)));
+  const refused = rewards.find((_, i) => balances[i] === undefined);
+  if (refused) throw new Stop('NEW_WALLET_CANNOT_HOLD', 'Your wallet must accept this token first.', refused.token);
+  const take = call(pool.staking, 'withdraw_rewards', [place(owner)]);
+  const built = new TransactionBuilder(await newWalletAccount(server, owner), { fee: FEE, networkPassphrase })
+    .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(take), auth: [] }))
+    .setTimeout(VALID_SECONDS)
+    .build();
+  const sim = await server.simulateTransaction(built);
+  if (rpc.Api.isSimulationError(sim)) throw failed(sim.error);
+  if (rpc.Api.isSimulationRestore(sim)) throw failed('a part of the pool sleeps and must be woken up first');
+  // Phoenix asks for no approval here, because the rewards can only go to their owner. One for exactly this is fine too.
+  if (sim.result?.auth.length) onlyThis(sim.result.auth, invocation(take).toXdr('base64'));
+  const transaction = rpc.assembleTransaction(built, sim).build();
+  return { transaction, maxCost: highestCost(transaction) };
+}
+
+/**
+ * Builds the exit for the person's own wallet to sign. It is tried once more, now with the least amounts in it.
+ * It stops while rewards wait, unless the person has seen them and leaves them behind.
+ */
+export async function preparePhoenixExit(
+  server: Builder, plan: PhoenixPlan, { giveUpRewards = false } = {},
+): Promise<{ transaction: Transaction; maxCost: bigint }> {
+  if (plan.stakedSince !== undefined) {
+    const seen = (token: string) => (giveUpRewards ? plan.rewards.find((r) => r.token === token)?.amount ?? 0n : 0n);
+    const waiting = (await phoenixRewards(server, plan.networkPassphrase, plan.pool, plan.owner)).find((r) => r.amount > seen(r.token));
+    if (waiting) throw new Stop('REWARDS_FIRST', 'Phoenix still owes you rewards, and forgets them when you leave. Take them first. Nothing moved.', waiting.token);
+  }
   const args = withdraw(plan, plan.atLeast);
   const built = new TransactionBuilder(await newWalletAccount(server, plan.owner), { fee: FEE, networkPassphrase: plan.networkPassphrase })
     .addOperation(Operation.invokeHostFunction({

@@ -29,6 +29,7 @@ export const STOPS: Record<StopCode, Message> = {
     title: 'We tried it and something was not right',
     text: 'The trial did something we did not expect, so we stopped. Nothing moved.',
   },
+  REWARDS_FIRST: { title: 'Rewards are waiting for you', text: 'Take them first. They are gone when the stake ends. Nothing moved.' },
   PRICE_MOVED: { title: 'The price moved', text: 'Look again to get a new offer. Nothing moved.' },
   COST_TOO_HIGH: { title: 'The network cost is far too high', text: 'Something is wrong with this connection, so we stopped. Nothing moved.' },
   WRONG_PASSKEY: { title: 'This is not the passkey of this wallet', text: 'Nothing moved. Try again with the passkey you used before.' },
