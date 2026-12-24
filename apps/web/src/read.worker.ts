@@ -37,10 +37,10 @@ async function lookInside(address: string): Promise<Looked | 'mistake'> {
   };
   let unread = 0;
   const [real, test] = await Promise.allSettled([
-    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixAllPools(mainnet).then(({ pools, emptied }) => Promise.all([
+    Promise.all([inside(mainnet, Networks.PUBLIC), phoenixAllPools(mainnet).then(({ pools, emptied, missing }) => { unread += missing; return Promise.all([
       phoenixDeposits(mainnet, pools, address, undefined, () => { unread++; }),
       Promise.all(emptied.map((p) => phoenixRewards(mainnet, Networks.PUBLIC, p, address).catch(() => { unread++; return []; }))),
-    ]))]).then(([found, [deposits, rewards]]) => ({
+    ]); })]).then(([found, [deposits, rewards]]) => ({
       ...found, deposits: deposits.map((d) => parts(d.pool, d.worth)),
       rewards: rewards.flat().filter((r) => r.amount > 0n).map((r) => ({ code: codeOf(r.token), amount: r.amount })), unread,
     })),
@@ -75,7 +75,7 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   const [server, network] = sample ? [testnet, NETWORK.passphrase] : [mainnet, MAINNET.passphrase];
   const xlm = KNOWN_TOKENS[network]!.find((t) => t.code === 'XLM')!.contract;
   let unread = 0;
-  const all = sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => ({ pools: [p], emptied: [] })) : phoenixAllPools(server);
+  const all = sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => ({ pools: [p], emptied: [], missing: 0 })) : phoenixAllPools(server);
   /** Would the person pay more than they get? Only when Phoenix's own pools say a price for everything. */
   const loses = async (gets: { token: string; amount: bigint }[], cost: bigint) => {
     if (sample) return false;
@@ -96,7 +96,10 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
     return asked;
   };
   const [{ deposits, emptied }, balance] = await Promise.all([
-    all.then(async ({ pools, emptied: old }) => ({ emptied: old, deposits: await phoenixDeposits(server, pools, address, network, () => { unread++; }) })),
+    all.then(async ({ pools, emptied: old, missing }) => {
+      unread += missing;
+      return { emptied: old, deposits: await phoenixDeposits(server, pools, address, network, () => { unread++; }) };
+    }),
     balanceOf(server, network, xlm, address),
   ]);
   tell({ is: 'news', deposits: deposits.map((d) => parts(d.pool, d.worth)) });
@@ -124,6 +127,9 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
     }
   }));
   exits.push(...left.flat());
+  // What pays off comes first. A part that costs more than it brings, or that does not work now, must not stand in the way.
+  const rank = (e: Exit) => (e.stopped ? 2 : (e.plan ? e.loses : e.claim?.loses) ? 1 : 0);
+  exits.sort((a, b) => rank(a) - rank(b));
   return { deposits: deposits.map((d) => parts(d.pool, d.worth)), exits, xlm: balance ?? 0n, unread };
 }
 

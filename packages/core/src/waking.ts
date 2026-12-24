@@ -7,7 +7,7 @@ import { balanceOf } from './tokens.js';
 // wakes it up. Whoever sends the rescue then pays for the next months, and on mainnet that can cost far
 // more than the rescue itself. So we look for it before the passkey, and say the price.
 
-/** All parts of one rescue together cost less than 90 XLM to wake up on mainnet. More is not honest. */
+/** The most we saw on mainnet is 91 XLM, in December 2026. Far more than that is not honest. */
 const MOST = 150_0000000n;
 /** The new wallet also needs the network cost, and what Stellar keeps in every account. */
 const SPARE = 5_0000000n;

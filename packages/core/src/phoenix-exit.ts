@@ -1,7 +1,7 @@
 import {
   Asset, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, type Transaction,
 } from '@stellar/stellar-sdk';
-import { READER, stellarTime, tryCall, type Clock, type Reader } from './connection.js';
+import { READER, inTime, stellarTime, tryCall, type Clock, type Reader } from './connection.js';
 import { Stop } from './errors.js';
 import { highestCost } from './sending.js';
 import { call, invocation, minimumsFromTrial, newWalletAccount, struct } from './exit.js';
@@ -100,6 +100,8 @@ const toWake = (server: Reader, networkPassphrase: string, owner: string, uses: 
 async function finished(
   server: Builder, networkPassphrase: string, owner: string, built: Transaction, sim: rpc.Api.SimulateTransactionSuccessResponse, shown: bigint,
 ): Promise<{ transaction: Transaction; maxCost: bigint; waking: bigint }> {
+  // The person signs only as the sender. No other kind of approval belongs in here.
+  if (sim.result?.auth.some((a) => a.credentials.type !== 'sorobanCredentialsSourceAccount')) throw new Stop('TRIAL_DIFFERS', 'The trial did something we did not expect, so we stopped. Nothing moved.');
   const transaction = rpc.assembleTransaction(built, sim).build();
   const waking = await toWake(server, networkPassphrase, owner, sim.transactionData.build());
   const maxCost = highestCost(transaction, waking);
@@ -151,15 +153,20 @@ export async function preparePhoenixRewards(
 
 /**
  * Builds the exit for the person's own wallet to sign. It is tried once more, now with the least amounts in it.
- * It stops while rewards wait, unless the person has seen them and leaves them behind.
+ * It stops while rewards wait, unless the person has seen them and leaves them behind. `others` are more
+ * connections. One of them must answer about the rewards too, because one alone could hide them.
  */
 export async function preparePhoenixExit(
-  server: Builder, plan: PhoenixPlan, { giveUpRewards = false } = {},
+  server: Builder, plan: PhoenixPlan, { giveUpRewards = false, others = [] }: { giveUpRewards?: boolean; others?: readonly Reader[] } = {},
 ): Promise<{ transaction: Transaction; maxCost: bigint; waking: bigint }> {
   onlyPhoenix(plan.networkPassphrase, plan.pool);
   if (plan.stakedSince !== undefined) {
     const seen = (token: string) => (giveUpRewards ? plan.rewards.find((r) => r.token === token)?.amount ?? 0n : 0n);
-    const waiting = (await phoenixRewards(server, plan.networkPassphrase, plan.pool, plan.owner)).find((r) => r.amount > seen(r.token));
+    const ask = (from: Reader) => phoenixRewards(from, plan.networkPassphrase, plan.pool, plan.owner);
+    const [first, ...second] = await Promise.all([ask(server), ...others.map((o) => inTime(ask(o), 10_000).catch(() => undefined))]);
+    const answers = [first, ...second.filter((a) => a !== undefined)];
+    if (others.length > 0 && answers.length < 2) throw new Stop('NO_CONNECTION', 'Only one connection answered about your rewards, and one alone could be wrong. Nothing moved. Try again in a minute.');
+    const waiting = answers.flat().find((r) => r.amount > seen(r.token));
     if (waiting) throw new Stop('REWARDS_FIRST', 'Phoenix still owes you rewards, and forgets them when you leave. Take them first. Nothing moved.', waiting.token);
   }
   const now = await stellarTime(server), args = withdraw(plan, plan.atLeast, now);

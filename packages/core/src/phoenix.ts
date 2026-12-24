@@ -51,8 +51,11 @@ export async function phoenixPool(server: Reader, networkPassphrase: string, add
 /** Every pool that still holds money, the biggest first. */
 export const phoenixPools = async (server: Reader): Promise<Pool[]> => (await phoenixAllPools(server)).pools;
 
-/** Also the pools that Phoenix has emptied. Their shares are worth nothing, but they can still owe rewards. */
-export async function phoenixAllPools(server: Reader): Promise<{ pools: Pool[]; emptied: Pool[] }> {
+/**
+ * Also the pools that Phoenix has emptied. Their shares are worth nothing, but they can still owe rewards.
+ * `missing` counts the real pools that are not in the answer, or not as we know them.
+ */
+export async function phoenixAllPools(server: Reader): Promise<{ pools: Pool[]; emptied: Pool[]; missing: number }> {
   const answer = await view(server, NETWORK, PHOENIX.factory, 'query_all_pools_details');
   if (!Array.isArray(answer)) throw new Stop('NO_CONNECTION', 'Phoenix’s contract did not give its list of pools. Try again in a minute.');
   const all = answer.map(readPool).filter(isPhoenixPool), full = (p: Pool) => p.shares > 0n && p.holds.every((h) => h.amount > 0n);
@@ -60,6 +63,7 @@ export async function phoenixAllPools(server: Reader): Promise<{ pools: Pool[]; 
   return {
     pools: pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p),
     emptied: all.filter((p) => !full(p) && p.staking !== p.address),
+    missing: PHOENIX_POOLS.length - new Set(all.map((p) => p.address)).size,
   };
 }
 
@@ -155,5 +159,9 @@ export async function phoenixRewards(server: Reader, networkPassphrase: string, 
   const answer = await view(server, networkPassphrase, pool.staking, 'query_withdrawable_rewards', Address.fromString(owner).toScVal());
   const { rewards } = (answer ?? {}) as { rewards?: { reward_address: string; reward_amount: bigint }[] };
   if (!Array.isArray(rewards)) throw new Stop('NO_CONNECTION', 'Phoenix did not say if rewards are waiting for you, so we stopped. Nothing moved. Try again in a minute.');
+  // On mainnet Phoenix pays rewards only in PHO. Another token there could be a stranger's own "USDC".
+  if (networkPassphrase === NETWORK && rewards.some((r) => r.reward_address !== contractOf('PHO'))) {
+    throw new Stop('TRIAL_DIFFERS', 'A connection named rewards that Phoenix does not pay, so we stopped. Nothing moved.');
+  }
   return rewards.map((r) => ({ token: r.reward_address, amount: BigInt(r.reward_amount) }));
 }

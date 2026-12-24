@@ -130,6 +130,18 @@ We also fixed its four smaller findings: the way out stays open when Phoenix can
 rises by more than a tenth stops us, the page says when leaving costs more than it brings, and a claim that is not
 confirmed gets a "Look again" too.
 
+### Round 6: only the Phoenix page, from zero, a new reviewer
+
+Nothing critical and nothing high. Two medium findings, both fixed:
+
+| Finding | What we did |
+|---|---|
+| A part that is too expensive blocked every part behind it. Today that is real: leaving one pool costs about 91 XLM, and the same people have rewards in another one | "Look at the next part" stands on every screen, and [what pays off comes first](../demo/pages.mjs) |
+| One connection alone could hide rewards | [A second, independent connection](../packages/core/test/phoenix-exit.test.ts) must answer too before anybody signs an exit |
+
+We also fixed three smaller ones: rewards that are not in PHO are refused, pools that are missing in an answer are
+counted, and the browser asks before you close the page while something is being sent.
+
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
@@ -143,5 +155,7 @@ confirmed gets a "Look again" too.
   you to another contract. Before rescues with real money, two connections must agree.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
 - **We have not left the real Phoenix with real money**, and have not taken real rewards there. We only ran trials.
-- **One connection could hide rewards** by saying that there are none. Then you would lose them when you leave.
+- **Phoenix's own team can replace its contracts.** Then our page stops, or behaves in a way that we did not test.
+- **One connection could say "too late, nothing moved"** about an exit that it kept and sends later. The money
+  still goes only to its owner, but the page would be wrong for some minutes.
 - **We did not test** a finger on a phone with the new contract, and nothing was sent on mainnet.

@@ -55,8 +55,10 @@ test('pools: the empty one is left out, the biggest is first, the total uses the
   const pools = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   expect(pools.map((p) => p.address)).toEqual([EURC_POOL, POOL]);
   // The emptied one can still owe rewards, so it is kept apart and not forgotten.
-  const { emptied } = await phoenixAllPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
+  const { emptied, missing } = await phoenixAllPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
   expect(emptied.map((p) => p.address)).toEqual([EMPTIED]);
+  // Ten of the thirteen real pools are not in this answer. That must not look like "we asked every pool".
+  expect(missing).toBe(10);
   // XLM costs 0.1 here: 2 x 100 USDC, and 2 x 5000 XLM = 1000 USDC.
   expect(phoenixTotal(pools)).toBe(1200n);
   const worth = phoenixWorth(pools);

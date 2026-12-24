@@ -65,7 +65,7 @@ export async function send(server: Pick<rpc.Server, 'sendTransaction' | 'getTran
       // The same transaction may have run before, for example when somebody presses twice.
       const ran = await outcome(server, transaction, 1).catch((e: unknown) => { if (e instanceof Stop && e.code !== 'NOT_CONFIRMED') throw e; });
       if (ran) return ran;
-      throw new Stop('SEND_FAILED', 'Stellar did not accept the transaction. Nothing moved.', sent.status);
+      throw new Stop('SEND_FAILED', 'Stellar did not accept this transaction, so it moved nothing.', sent.status);
     }
     lost ||= !sent;
   }

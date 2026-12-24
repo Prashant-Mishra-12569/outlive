@@ -136,9 +136,9 @@ function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
         <div className="sheet" aria-busy="true"><h3>{deposits ? 'Trying to leave' : 'Looking inside'}</h3><Reading rows={4}>{deposits ? 'Asking the pool to pay out…' : 'Asking every pool…'}</Reading></div>
       )}
       {state.at === 'found' && exit && (left[now]
-        ? <Out exit={exit} left={left[now]} sample={sample} more={exits.length - Object.keys(left).length} onNext={() => setNow(exits.findIndex((_, i) => !left[i]))} />
+        ? <Out exit={exit} left={left[now]} sample={sample} more={exits.length - Object.keys(left).length} onNext={onAgain} />
         : <Take key={now} exit={exit} xlm={state.found.xlm} sample={sample} {...(wallet && { wallet })} connecting={connecting} onConnect={onConnect} onAgain={onAgain}
-            onOut={(done) => setLeft((l) => ({ ...l, [now]: done }))} {...(exits.length > now + 1 && { onSkip: () => setNow(now + 1) })} />
+            onOut={(done) => setLeft((l) => ({ ...l, [now]: done }))} {...(exits.length > 1 && { onSkip: () => setNow((now + 1) % exits.length) })} />
       )}
     </section>
   );
@@ -166,9 +166,18 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
     setProblem(undefined); setBusy(doing);
     try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
   };
+  // While we send, the browser asks before it closes this page. Otherwise nobody would hear how it ended.
+  useEffect(() => {
+    if (!busy) return;
+    const stay = (e: Event) => e.preventDefault();
+    addEventListener('beforeunload', stay);
+    return () => removeEventListener('beforeunload', stay);
+  }, [busy]);
   const lookAgain = problem?.title === PRICE_MOVED || problem?.title === REWARDS_FIRST;
   const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem}>{lookAgain && <button onClick={onAgain}>Look again</button>}</Problem>}{!busy && !problem && connecting}</>;
   const connect = <button className="main" onClick={onConnect}>Connect a wallet to leave</button>;
+  /** On every screen. A part that is too expensive must not stand in the way of the others. */
+  const next = onSkip && <button className="quiet" disabled={!!busy} onClick={onSkip}>Look at the next part</button>;
 
   if (stopped?.code === 'NEW_WALLET_CANNOT_HOLD') {
     const token = stopped.detail, code = names[part.pool.holds.findIndex((h) => h.token === token)];
@@ -181,6 +190,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
           await (await import('./phoenix-wallet')).accept(token, wallet, (sample ? NETWORK : MAINNET).passphrase);
           onAgain();
         })}>Accept {code}</button> : !passkey && connect}
+        {next}
       </div>
     );
   }
@@ -236,7 +246,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
           ? <button className="main" disabled={!!busy} onClick={() => sign(({ accept }, by) => accept(closed.token, by, network.passphrase))}>Accept {closed.code}</button>
           : <button className={claim.loses ? undefined : 'main'} disabled={!!busy} onClick={() => void run('Trying it one more time…', async () => untilKnown((await import('./phoenix-wallet')).takeRewards(part, claim.cost, network.passphrase, wallet, setBusy), onAgain))}>Take my rewards</button>}
         {plan && <button className="quiet" disabled={!!busy} onClick={() => { setProblem(undefined); setGiveUp(true); }}>Leave without these rewards</button>}
-        {!plan && onSkip && <button className="quiet" disabled={!!busy} onClick={onSkip}>Look at the next part</button>}
+        {next}
       </div>
     );
   }
@@ -244,7 +254,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
     return (
       <Problem title="Phoenix did not answer everything" text="Without its answer we could forget something of yours, so we do not go on. Nothing moved. Try again in a minute." detail={stopped.detail}>
         <button onClick={onAgain}>Try again</button>
-        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+        {next}
       </Problem>
     );
   }
@@ -253,12 +263,12 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       <div className="sheet">
         <h3>Rewards are waiting there</h3>
         <p className="soft">Phoenix owes this address {waitingText}. The address is a contract, for example a passkey wallet, and we cannot take them out for it yet. They stay in Phoenix’s contracts until then.</p>
-        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+        {next}
       </div>
     ) : (
-      <Problem title="The trial did not work" text="We asked the pool for your money and it said no, so we stopped. Nothing moved. It may work later." detail={stopped?.detail ?? ''}>
+      <Problem title="The trial did not work" text={!stopped || stopped.code === 'TRIAL_FAILED' ? 'We asked the pool for your money and it said no, so we stopped. Nothing moved. It may work later.' : 'Something was not as it should be, so we stopped. Nothing moved. Try again in a minute.'} detail={stopped ? `${stopped.code}: ${stopped.detail}` : ''}>
         <button onClick={onAgain}>Try again</button>
-        {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+        {next}
       </Problem>
     );
   }
@@ -284,7 +294,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
       {passkey ? (
         <>
           <p className="soft">{waiting.length > 0 && `Phoenix also owes it ${waitingText} in rewards. `}This address is a contract, for example a passkey wallet. We cannot take its money out of Phoenix yet. It stays in Phoenix’s contracts until then.</p>
-          {onSkip && <button onClick={onSkip}>Look at the next part</button>}
+          {next}
         </>
       ) : (
         <>
@@ -293,6 +303,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
             await untilKnown((await import('./phoenix-wallet')).leavePhoenix(plan, wallet, giveUp, setBusy), onOut);
           })}>Take my money out</button> : connect}
           <p className="soft">{sample ? 'Your test wallet lives in this browser tab only.' : 'Your own wallet sends this to Phoenix’s own contract. Our contract is not in between, and we never see your keys.'}</p>
+          {next}
         </>
       )}
     </div>

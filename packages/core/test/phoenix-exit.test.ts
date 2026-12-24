@@ -93,9 +93,9 @@ test('a wallet that cannot hold USDC hears it before the trial', async () => {
 
 // Phoenix pays rewards for a stake. When the stake ends before they are taken, it forgets them.
 test('rewards that wait are named, and a stake does not leave without them by mistake', async () => {
-  const waiting = phoenix({ rewards: [[pho, 12n], [xlm, 0n]] });
+  const waiting = phoenix({ rewards: [[pho, 12n]] });
   const planned = await planPhoenixExit(waiting.server, Networks.PUBLIC, staked!);
-  expect(planned.rewards).toEqual([{ token: pho, amount: 12n }, { token: xlm, amount: 0n }]);
+  expect(planned.rewards).toEqual([{ token: pho, amount: 12n }]);
   await expect(preparePhoenixExit(waiting.server, planned)).rejects.toMatchObject({ code: 'REWARDS_FIRST' });
   // Only when the person says so, and only for as much as they saw.
   await expect(preparePhoenixExit(waiting.server, planned, { giveUpRewards: true })).resolves.toMatchObject({ transaction: expect.anything() });
@@ -183,4 +183,15 @@ test('a price that rises by more than a tenth needs a new yes', async () => {
   const { server } = phoenix({ rewards: [[pho, 12n]], sleeps: 9_0000000n }), take = (shown: bigint) => preparePhoenixRewards(server, Networks.PUBLIC, pool, owner, shown);
   await expect(take(8_3000000n)).resolves.toMatchObject({ waking: 9_0000000n });
   await expect(take(8_0000000n)).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
+});
+
+test('one connection alone cannot hide rewards, or invent some', async () => {
+  const honest = phoenix({ rewards: [[pho, 12n]] }).server, hides = phoenix().server, silent = phoenix({ rewards: 'broken' }).server;
+  const planned = await planPhoenixExit(hides, Networks.PUBLIC, staked!), go = (...others: Reader[]) => preparePhoenixExit(hides, planned, { others });
+  await expect(go(honest)).rejects.toMatchObject({ code: 'REWARDS_FIRST' });
+  await expect(go(silent, honest)).rejects.toMatchObject({ code: 'REWARDS_FIRST' });
+  await expect(go(silent)).rejects.toMatchObject({ code: 'NO_CONNECTION' });
+  await expect(go(silent, hides)).resolves.toMatchObject({ transaction: expect.anything() });
+  // Phoenix pays only PHO. With another token somebody could make a wallet accept a "USDC" of their own.
+  await expect(planPhoenixRewards(phoenix({ rewards: [[pho, 12n], [place(7), 5000n]] }).server, Networks.PUBLIC, pool, owner)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
 });

@@ -205,6 +205,27 @@ const checks = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await done();
   },
+  'Phoenix: a part that costs too much does not block the next one': async () => {
+    const owner = Keypair.random().publicKey();
+    // The thread that reads from Stellar gives a made-up answer here, so that the expensive part comes first.
+    const answer = `const pool = { address: 'P', holds: [{ token: 'a', amount: 1n }, { token: 'b', amount: 1n }], shareToken: 's', shares: 1n, staking: 't' }, part = { pool, owner: '${owner}', shares: 5n };
+      const dear = { part: { ...part, stakedSince: 1700000000n }, names: ['PHO', 'USDC'], loses: true, plan: { ...part, networkPassphrase: 'x', receives: [41000000n, 800000n], atLeast: [40000000n, 790000n], cost: 907400000n, waking: 907000000n, seconds: 1, rewards: [] } };
+      const old = { part, names: ['PHO', 'USDC'], claim: { owed: [{ code: 'PHO', token: 'a', amount: 4960800000n, decimals: 7, accepted: true }], cost: 92200000n, waking: 92000000n, loses: false } };
+      onmessage = ({ data: { id, ask } }) => { if (ask.what === 'leaving') postMessage({ id, reply: { is: 'done', value: { deposits: [[{ code: 'PHO', amount: 41000000n }, { code: 'USDC', amount: 800000n }]], exits: [dear, old], xlm: 100000000n, unread: 0 } } }); };`;
+    const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: `/phoenix#${owner}`, before: async (p) => { await silent(p); await p.route('**/assets/read.worker-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: answer })); } });
+    const leave = page.locator('.leave'), next = page.getByRole('button', { name: 'Look at the next part' });
+    await leave.getByText('You can leave').waitFor();
+    assert.match(await leave.textContent(), /90\.74 XLM.*wakes it up, and that alone costs about 90\.70 XLM.*you would pay more than you get\. It is better to wait.*holds 10\.00 XLM/);
+    await picture(page, 'phoenix-too-expensive-375');
+    await next.click();
+    await leave.getByText('Rewards are waiting for you').waitFor();
+    assert.match(await leave.textContent(), /The pool itself is empty now.*PHO496\.08.*Network cost9\.22 XLM/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await picture(page, 'phoenix-old-pool-375');
+    await next.click();
+    await leave.getByText('You can leave').waitFor();
+    await done();
+  },
   'when Stellar does not answer, the home page says so and shows no number': async () => {
     const { page, done } = await open({}, { path: '/', before: silent });
     const phoenix = page.locator('.phoenix');
