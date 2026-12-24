@@ -1,6 +1,7 @@
 import { Address, Networks, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { tryCall, view, type Reader } from './connection.js';
 import { Stop } from './errors.js';
+import { PHOENIX_POOLS } from './phoenix-pools.js';
 import { KNOWN_TOKENS } from './tokens.js';
 
 /** Phoenix is a trading app on Stellar mainnet. We only read from it here. */
@@ -28,6 +29,18 @@ function readPool(entry: unknown): Pool {
   return { address, holds: [asset(r.asset_a), asset(r.asset_b)], shareToken: share.token, shares: share.amount, staking: r.stake_address as string };
 }
 
+/** Is this one of Phoenix's real pools, with its real share token, staking contract and tokens? */
+export const isPhoenixPool = ({ address, shareToken, staking, holds }: Pool): boolean => PHOENIX_POOLS.some(([pool, share, stake, a, b]) =>
+  pool === address && share === shareToken && stake === staking && contractOf(a) === holds[0].token && contractOf(b) === holds[1].token);
+
+/** Nobody signs for a contract that only a connection told us about. On testnet there is only our own sample pool. */
+export function onlyPhoenix(networkPassphrase: string, pool: Pool): void {
+  const money = [...KNOWN_TOKENS[networkPassphrase] ?? []].map((t) => t.contract).concat(pool.holds.map((h) => h.token));
+  if ((networkPassphrase === NETWORK && !isPhoenixPool(pool)) || money.includes(pool.shareToken)) {
+    throw new Stop('TRIAL_DIFFERS', 'This is not one of Phoenix’s pools, so we stopped. Nothing moved.', pool.address);
+  }
+}
+
 /** One pool by its address, also on testnet, where our sample pool runs the same code. */
 export async function phoenixPool(server: Reader, networkPassphrase: string, address: string): Promise<Pool> {
   const answer = await view(server, networkPassphrase, address, 'query_pool_info_for_factory');
@@ -42,7 +55,7 @@ export const phoenixPools = async (server: Reader): Promise<Pool[]> => (await ph
 export async function phoenixAllPools(server: Reader): Promise<{ pools: Pool[]; emptied: Pool[] }> {
   const answer = await view(server, NETWORK, PHOENIX.factory, 'query_all_pools_details');
   if (!Array.isArray(answer)) throw new Stop('NO_CONNECTION', 'Phoenix’s contract did not give its list of pools. Try again in a minute.');
-  const all = answer.map(readPool), full = (p: Pool) => p.shares > 0n && p.holds.every((h) => h.amount > 0n);
+  const all = answer.map(readPool).filter(isPhoenixPool), full = (p: Pool) => p.shares > 0n && p.holds.every((h) => h.amount > 0n);
   const pools = all.filter(full), value = pricer(pools);
   return {
     pools: pools.map((p) => [p, value(p)] as const).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([p]) => p),
@@ -62,6 +75,17 @@ function pricer(pools: readonly Pool[]): (pool: Pool) => bigint {
   return (p) => {
     if (side(p, usdc)) return 2n * side(p, usdc);
     return main ? 2n * side(p, xlm) * side(main, usdc) / side(main, xlm) : 0n;
+  };
+}
+
+/** What an amount of a token is worth in USDC with 7 decimals, at the prices inside these pools. Undefined when no pool says it. */
+export function phoenixWorth(pools: readonly Pool[]): (token: string, amount: bigint) => bigint | undefined {
+  const value = pricer(pools), usdc = contractOf('USDC'), side = (p: Pool, token: string) => p.holds.find((h) => h.token === token)?.amount ?? 0n;
+  return (token, amount) => {
+    if (token === usdc) return amount;
+    // Both sides of a pool are worth the same. The biggest pool has the best price.
+    const [best] = pools.filter((p) => side(p, token) > 0n && value(p) > 0n).sort((x, y) => (value(y) > value(x) ? 1 : -1));
+    return best && amount * (value(best) / 2n) / side(best, token);
   };
 }
 

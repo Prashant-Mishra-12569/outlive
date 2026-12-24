@@ -36,7 +36,7 @@ export async function takeRewards({ pool, owner }: PhoenixPart, cost: bigint, pa
   say(`Look at ${wallet.name}. It asks you to approve.`);
   const signed = await wallet.sign(transaction);
   say('Sending it to Stellar and waiting until it is final…');
-  await send(server, signed);
+  await untilSure(() => send(server, signed), () => outcome(server, signed, 10), async () => undefined);
 }
 
 /** The wallet says yes to a token, so that a pool can pay it. */

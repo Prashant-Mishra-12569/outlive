@@ -1,22 +1,24 @@
 import { Networks, TransactionBuilder, nativeToScVal, scValToNative, type Transaction } from '@stellar/stellar-sdk';
 import { expect, test } from 'vitest';
-import { KNOWN_TOKENS, PHOENIX, phoenixAllPools, phoenixDeposits, phoenixPools, phoenixTotal, readThrough, tryLeavingPhoenix, type Reader } from '../src/index.js';
+import { PHOENIX_POOLS } from '../src/phoenix-pools.js';
+import { KNOWN_TOKENS, PHOENIX, phoenixAllPools, phoenixDeposits, phoenixPools, phoenixTotal, phoenixWorth, readThrough, tryLeavingPhoenix, type Reader } from '../src/index.js';
 
 const token = (code: string) => KNOWN_TOKENS[Networks.PUBLIC]!.find((t) => t.code === code)!.contract;
 const POOL = 'CBHCRSVX3ZZ7EGTSYMKPEFGZNWRVCSESQR3UABET4MIW52N4EVU6BIZX';
 const STAKING = 'CAF3UJ45ZQJP6USFUIMVMGOUETUTXEC35R2247VJYIVQBGKTKBZKNBJ3';
-const SHARE = 'CBTCSVZBJFGMW7E2LKFKRIUARUKZK2DTBUC7X5QPQJLXMAH42DB3ALE5';
-const pool = (address: string, a: [string, bigint], b: [string, bigint], shares: bigint) => ({
+/** The answer of Phoenix's factory about one of its real pools. */
+const pool = (address: string, a: [string, bigint], b: [string, bigint], shares: bigint, share = PHOENIX_POOLS.find((p) => p[0] === address)![1]) => ({
   pool_address: address,
   pool_response: {
     asset_a: { address: token(a[0]), amount: a[1] }, asset_b: { address: token(b[0]), amount: b[1] },
-    asset_lp_share: { address: SHARE, amount: shares }, stake_address: STAKING,
+    asset_lp_share: { address: share, amount: shares }, stake_address: PHOENIX_POOLS.find((p) => p[0] === address)![2],
   },
 });
+const [EMPTIED, EURC_POOL] = ['CD5XNK', 'CBISUL'].map((start) => PHOENIX_POOLS.find(([p]) => p.startsWith(start))![0]) as [string, string];
 const POOLS = [
-  pool('CB5QUVK5GS3IU23TMFZQ3P5J24YBBZP5PHUQAEJ2SP5K55PFTJRUQG2L', ['PHO', 0n], ['USDC', 0n], 890n),
+  pool(EMPTIED, ['PHO', 0n], ['USDC', 0n], 890n),
   pool(POOL, ['XLM', 1000n], ['USDC', 100n], 400n),
-  pool(PHOENIX.factory, ['XLM', 5000n], ['EURC', 7n], 100n),
+  pool(EURC_POOL, ['XLM', 5000n], ['EURC', 7n], 100n),
 ];
 
 /** A connection that gives these answers. A text means that the contract refuses. */
@@ -51,12 +53,14 @@ test('the known tokens have the addresses that Phoenix’s pools use', () => {
 
 test('pools: the empty one is left out, the biggest is first, the total uses the pools’ own price', async () => {
   const pools = await phoenixPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
-  expect(pools.map((p) => p.address)).toEqual([PHOENIX.factory, POOL]);
+  expect(pools.map((p) => p.address)).toEqual([EURC_POOL, POOL]);
   // The emptied one can still owe rewards, so it is kept apart and not forgotten.
   const { emptied } = await phoenixAllPools(answering({ query_all_pools_details: nativeToScVal(POOLS) }).server);
-  expect(emptied.map((p) => p.address)).toEqual(['CB5QUVK5GS3IU23TMFZQ3P5J24YBBZP5PHUQAEJ2SP5K55PFTJRUQG2L']);
+  expect(emptied.map((p) => p.address)).toEqual([EMPTIED]);
   // XLM costs 0.1 here: 2 x 100 USDC, and 2 x 5000 XLM = 1000 USDC.
   expect(phoenixTotal(pools)).toBe(1200n);
+  const worth = phoenixWorth(pools);
+  expect([worth(token('USDC'), 7n), worth(token('XLM'), 1000n), worth(token('EURC'), 7n), worth(token('PHO'), 7n)]).toEqual([7n, 100n, 500n, undefined]);
 });
 
 test('a trial exit uses the shares of Phoenix’s staking contract, and says what it costs', async () => {
@@ -102,4 +106,15 @@ test('many questions: never more than the limit at once, and a broken connection
 test('when no connection answers, it says so and does not invent an answer', async () => {
   const full = { simulateTransaction: async () => { throw { code: -32004, message: 'preflight queue full' }; } };
   await expect(readThrough([full, full] as never).simulateTransaction({} as never)).rejects.toMatchObject({ code: 'NO_CONNECTION', detail: expect.stringContaining('queue full') });
+});
+
+test('a pool that only a connection knows is not shown, and neither is a real one with another share token', async () => {
+  const usdc = token('USDC'), lies = [pool(POOL, ['XLM', 50_000n], ['USDC', 6000n], 6000n, usdc), { ...pool(POOL, ['XLM', 50_000n], ['USDC', 6000n], 6000n, usdc), pool_address: PHOENIX.factory }];
+  const { pools, emptied } = await phoenixAllPools(answering({ query_all_pools_details: nativeToScVal([...lies, ...POOLS]) }).server);
+  expect([...pools, ...emptied].map((p) => p.address)).toEqual([EURC_POOL, POOL, EMPTIED]);
+  expect(pools.some((p) => p.shareToken === usdc)).toBe(false);
+  // The list in our code: thirteen pools, no address twice, and no share token that is real money.
+  expect(PHOENIX_POOLS).toHaveLength(13);
+  for (const column of [0, 1]) expect(new Set(PHOENIX_POOLS.map((p) => p[column])).size).toBe(13);
+  expect(PHOENIX_POOLS.some(([, share]) => KNOWN_TOKENS[Networks.PUBLIC]!.some((t) => t.contract === share))).toBe(false);
 });

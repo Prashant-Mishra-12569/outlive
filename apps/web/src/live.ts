@@ -10,10 +10,10 @@ export interface FoundToken { net: 'real' | 'test'; token: Holding }
 /** One exit out of Phoenix: the plan from its trial, or the reason why the trial stopped. */
 /** Something that Phoenix owes for a stake. `accepted` says if the wallet can receive this token already. */
 export interface Owed { code: string; token: string; amount: bigint; decimals: number; accepted: boolean }
-/** What waits in one pool, and what it costs to take it. The cost is only known when the wallet accepts every token. */
-export interface Claim { owed: Owed[]; cost: bigint; waking: bigint }
+/** What waits in one pool, and what it costs to take it. The cost is only known when the wallet accepts every token. `loses` means that it costs more than it brings. */
+export interface Claim { owed: Owed[]; cost: bigint; waking: bigint; refused?: string; loses: boolean }
 /** With a claim and no plan, the pool itself is empty and only rewards are left. */
-export interface Exit { part: PhoenixPart; names: [string, string]; claim?: Claim; plan?: PhoenixPlan; stopped?: { code: StopCode; detail: string } }
+export interface Exit { part: PhoenixPart; names: [string, string]; claim?: Claim; plan?: PhoenixPlan; loses?: boolean; stopped?: { code: StopCode; detail: string } }
 /** `unread` counts the pools that gave no answer. */
 export interface Leaving { deposits: Part[][]; exits: Exit[]; xlm: bigint; unread: number }
 

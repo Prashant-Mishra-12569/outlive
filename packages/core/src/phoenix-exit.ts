@@ -5,7 +5,7 @@ import { READER, stellarTime, tryCall, type Clock, type Reader } from './connect
 import { Stop } from './errors.js';
 import { highestCost } from './sending.js';
 import { call, invocation, minimumsFromTrial, newWalletAccount, struct } from './exit.js';
-import { phoenixRewards, type Deposit, type Pool, type Reward } from './phoenix.js';
+import { onlyPhoenix, phoenixRewards, type Deposit, type Pool, type Reward } from './phoenix.js';
 import { balanceOf } from './tokens.js';
 import { canPay, wakes, wakingCost } from './waking.js';
 
@@ -66,6 +66,7 @@ function readPaid(value: unknown): readonly [bigint, bigint] {
 
 /** Tries one exit without signing or sending it, and plans the least that must arrive. Works with any address. */
 export async function planPhoenixExit(server: Reader & Clock, networkPassphrase: string, part: PhoenixPart): Promise<PhoenixPlan> {
+  onlyPhoenix(networkPassphrase, part.pool);
   // A normal account must accept a token before a pool can pay it. Without this the trial would fail with a riddle.
   const native = Asset.native().contractId(networkPassphrase);
   const tokens = part.pool.holds.map((h) => h.token).filter((t) => t !== native);
@@ -95,23 +96,27 @@ type Builder = Reader & Clock & Pick<rpc.Server, 'getAccount'>;
 const toWake = (server: Reader, networkPassphrase: string, owner: string, uses: xdr.SorobanTransactionData) =>
   wakingCost(server, networkPassphrase, owner.startsWith('G') ? owner : READER, wakes(uses));
 
-/** The person said yes to the cost of the first trial. Much more than that needs a new yes. */
+/** The person said yes to the cost of the first trial. More than a tenth above it needs a new yes. */
 async function finished(
   server: Builder, networkPassphrase: string, owner: string, built: Transaction, sim: rpc.Api.SimulateTransactionSuccessResponse, shown: bigint,
 ): Promise<{ transaction: Transaction; maxCost: bigint; waking: bigint }> {
   const transaction = rpc.assembleTransaction(built, sim).build();
   const waking = await toWake(server, networkPassphrase, owner, sim.transactionData.build());
   const maxCost = highestCost(transaction, waking);
-  if (maxCost > shown * 2n + 1_000_000n) throw new Stop('COST_TOO_HIGH', 'The network cost went up, so we stopped. Look again. Nothing moved.', `${maxCost} stroops`);
+  if (maxCost > shown + shown / 10n + 1_000_000n) throw new Stop('COST_TOO_HIGH', 'The network cost went up, so we stopped. Look again. Nothing moved.', `${maxCost} stroops`);
   if (waking) await canPay(server, networkPassphrase, owner, waking);
   return { transaction, maxCost, waking };
 }
 
-/** What Phoenix owes one address in one pool, and what it costs to take it. `closed` is a token that the wallet must accept first. */
-export interface PhoenixClaim { rewards: Reward[]; closed?: string; cost: bigint; waking: bigint }
+/**
+ * What Phoenix owes one address in one pool, and what it costs to take it. `closed` is a token that the wallet must
+ * accept first. `refused` says why Phoenix does not pay the rewards now. The way out of the pool stays open then.
+ */
+export interface PhoenixClaim { rewards: Reward[]; closed?: string; refused?: string; cost: bigint; waking: bigint }
 
 /** Undefined when nothing waits. Nothing is sent. */
 export async function planPhoenixRewards(server: Reader, networkPassphrase: string, pool: Pool, owner: string): Promise<PhoenixClaim | undefined> {
+  onlyPhoenix(networkPassphrase, pool);
   const rewards = await phoenixRewards(server, networkPassphrase, pool, owner);
   if (!rewards.some((r) => r.amount > 0n)) return undefined;
   // Phoenix sends every kind of reward in one go, also an amount of zero. So the wallet must accept each of them.
@@ -119,7 +124,7 @@ export async function planPhoenixRewards(server: Reader, networkPassphrase: stri
   const refused = rewards.find((_, i) => balances[i] === undefined);
   if (refused) return { rewards, closed: refused.token, cost: 0n, waking: 0n };
   const answer = await tryCall(server, networkPassphrase, pool.staking, 'withdraw_rewards', place(owner));
-  if ('refused' in answer) throw failed(answer.refused);
+  if ('refused' in answer) return { rewards, refused: answer.refused, cost: 0n, waking: 0n };
   return { rewards, cost: answer.cost, waking: await toWake(server, networkPassphrase, owner, answer.uses.build()) };
 }
 
@@ -128,7 +133,9 @@ export async function preparePhoenixRewards(
   server: Builder, networkPassphrase: string, pool: Pool, owner: string, shown: bigint,
 ): Promise<{ transaction: Transaction; maxCost: bigint; waking: bigint }> {
   const claim = await planPhoenixRewards(server, networkPassphrase, pool, owner);
-  if (claim?.closed) throw new Stop('NEW_WALLET_CANNOT_HOLD', 'Your wallet must accept this token first.', claim.closed);
+  if (!claim) throw new Stop('BAD_PLAN', 'No rewards wait for you here any more. Look again.');
+  if (claim.closed) throw new Stop('NEW_WALLET_CANNOT_HOLD', 'Your wallet must accept this token first.', claim.closed);
+  if (claim.refused) throw failed(claim.refused);
   const take = call(pool.staking, 'withdraw_rewards', [place(owner)]);
   const built = new TransactionBuilder(await newWalletAccount(server, owner), { fee: FEE, networkPassphrase })
     .addOperation(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(take), auth: [] }))
@@ -149,6 +156,7 @@ export async function preparePhoenixRewards(
 export async function preparePhoenixExit(
   server: Builder, plan: PhoenixPlan, { giveUpRewards = false } = {},
 ): Promise<{ transaction: Transaction; maxCost: bigint; waking: bigint }> {
+  onlyPhoenix(plan.networkPassphrase, plan.pool);
   if (plan.stakedSince !== undefined) {
     const seen = (token: string) => (giveUpRewards ? plan.rewards.find((r) => r.token === token)?.amount ?? 0n : 0n);
     const waiting = (await phoenixRewards(server, plan.networkPassphrase, plan.pool, plan.owner)).find((r) => r.amount > seen(r.token));

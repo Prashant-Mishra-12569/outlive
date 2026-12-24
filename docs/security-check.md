@@ -117,6 +117,19 @@ real stakers, from public history and without sending anything:
 We checked the repair with some of the same real accounts, again without sending anything: what was blocked before
 is now ready to sign, with its real price. No real person has done it with our page yet.
 
+### Round 5: from zero again, a new reviewer
+
+Nothing critical, high or medium in the rescue, the extension or the contract, for the third round in a row. One
+**high** finding on the Phoenix page, again with a script that showed it:
+
+| Finding | What we did |
+|---|---|
+| We took the list of Phoenix's pools from a public connection. A hacked one could add the contract of a thief and call your own USDC its "shares". You would have signed them away | [Phoenix's 13 real pools](../packages/core/src/phoenix-pools.ts) now stand in our code. Three independent connections gave the same list. Every other pool is [refused before we ask anything](../packages/core/test/phoenix-exit.test.ts) |
+
+We also fixed its four smaller findings: the way out stays open when Phoenix cannot pay the rewards, a price that
+rises by more than a tenth stops us, the page says when leaving costs more than it brings, and a claim that is not
+confirmed gets a "Look again" too.
+
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
@@ -126,8 +139,8 @@ is now ready to sign, with its real price. No real person has done it with our p
 - **One key can stop the contract forever.** It cannot move money. [What it can do](../SECURITY.md#the-guard-key)
 - **A move can carry extra text**, and our contract repeats it in its public log. No money is at risk, both wallets
   must sign it, and our page refuses it. Do not trust text in that log.
-- **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs. Before
-  real money, two connections must agree.
+- **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs, or lead
+  you to another contract. Before rescues with real money, two connections must agree.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
 - **We have not left the real Phoenix with real money**, and have not taken real rewards there. We only ran trials.
 - **One connection could hide rewards** by saying that there are none. Then you would lose them when you leave.

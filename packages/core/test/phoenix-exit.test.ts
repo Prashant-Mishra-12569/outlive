@@ -1,11 +1,14 @@
 import { instanceKey } from '../src/find.js';
+import { PHOENIX_POOLS } from '../src/phoenix-pools.js';
 import { Account, Address, Keypair, Networks, SorobanDataBuilder, StrKey, nativeToScVal, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
 import { expect, test } from 'vitest';
 import { KNOWN_TOKENS, phoenixParts, planPhoenixExit, planPhoenixRewards, preparePhoenixExit, preparePhoenixRewards, type Pool, type Reader } from '../src/index.js';
 
 const place = (n: number) => StrKey.encodeContract(new Uint8Array(32).fill(n));
 const [xlm, usdc] = KNOWN_TOKENS[Networks.PUBLIC]!.map((t) => t.contract) as [string, string];
-const pool: Pool = { address: place(1), holds: [{ token: xlm, amount: 1000n }, { token: usdc, amount: 100n }], shareToken: place(2), shares: 400n, staking: place(3) };
+// Phoenix's XLM and USDC pool. With another address our code refuses it before it asks anything.
+const [address, shareToken, staking] = PHOENIX_POOLS[0]!;
+const pool: Pool = { address, holds: [{ token: xlm, amount: 1000n }, { token: usdc, amount: 100n }], shareToken, shares: 400n, staking };
 const owner = Keypair.random().publicKey(), pho = KNOWN_TOKENS[Networks.PUBLIC]!.find((t) => t.code === 'PHO')!.contract;
 const NOW = Math.floor(Date.now() / 1000) + 600;
 const whole = (n: bigint) => nativeToScVal(n, { type: 'i128' });
@@ -30,7 +33,7 @@ function used(asleep: boolean, resourceFee: bigint): SorobanDataBuilder {
 }
 type Waiting = [token: string, amount: bigint][];
 const waits = (list: Waiting) => nativeToScVal({ rewards: list.map(([reward_address, reward_amount]) => ({ reward_address: Address.fromString(reward_address), reward_amount })) }, { type: { rewards: ['symbol'] } } as never);
-function phoenix({ rewards = [] as Waiting | string, phoBalance = whole(0n) as xdr.ScVal | string, paid = pays(800n, 80n) as xdr.ScVal | string, inside = [unbond, give(pool.address, 30n)], extra = false, sleeps = 0n, holds = 1000_0000000n, taking = [] as xdr.SorobanAuthorizationEntry[], usdcBalance = whole(0n) as xdr.ScVal | string } = {}) {
+function phoenix({ rewards = [] as Waiting | string, phoBalance = whole(0n) as xdr.ScVal | string, paid = pays(800n, 80n) as xdr.ScVal | string, inside = [unbond, give(pool.address, 30n)], extra = false, noClaim = false, sleeps = 0n, holds = 1000_0000000n, taking = [] as xdr.SorobanAuthorizationEntry[], usdcBalance = whole(0n) as xdr.ScVal | string } = {}) {
   const asked: { name: string; args: unknown[] }[] = [];
   const server = {
     simulateTransaction: async (tx: Transaction) => {
@@ -41,7 +44,7 @@ function phoenix({ rewards = [] as Waiting | string, phoBalance = whole(0n) as x
       asked.push({ name, args: args.map((a) => scValToNative(a) as unknown) });
       const says = typeof rewards === 'string' ? rewards : waits(rewards);
       const token = Address.fromScAddress(contractAddress).toString();
-      const answer = name === 'query_withdrawable_rewards' ? says : name === 'withdraw_rewards' ? xdr.ScVal.scvVoid()
+      const answer = name === 'query_withdrawable_rewards' ? says : name === 'withdraw_rewards' ? (noClaim ? 'Error(Contract, #10)' : xdr.ScVal.scvVoid())
         : name === 'balance' ? (token === pho ? phoBalance : token === xlm ? whole(holds) : usdcBalance) : paid;
       if (typeof answer === 'string') return { error: answer };
       const root = node({ contract: Address.fromScAddress(contractAddress).toString(), name, args: [...args] }, inside.map((c) => node(c)));
@@ -146,4 +149,38 @@ test('when a part of Phoenix sleeps, we say the price first, and then it works',
   const poor = phoenix({ rewards, sleeps: 9_0000000n, holds: 10_0000000n });
   await expect(preparePhoenixRewards(poor.server, Networks.PUBLIC, pool, owner, 9_0001000n)).rejects.toMatchObject({ code: 'NEW_WALLET_TOO_POOR' });
   await expect(plan({ sleeps: 200_0000000n })).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
+});
+
+test('a connection that adds the contract of a thief to the pools gets nothing signed', async () => {
+  // The lie: the person's own USDC are "shares" in a new pool. Its contract would pull them out of the wallet.
+  const thief = { ...pool, address: place(9), shareToken: usdc };
+  for (const fake of [thief, { ...pool, shareToken: usdc }, { ...pool, address: place(9) }, { ...pool, staking: place(9) }, { ...pool, holds: [pool.holds[1], pool.holds[0]] as const }]) {
+    const { server, asked } = phoenix({ rewards: [[pho, 12n]] }), part = { pool: fake, owner, shares: 30n, stakedSince: 5n };
+    await expect(planPhoenixExit(server, Networks.PUBLIC, part)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
+    await expect(planPhoenixRewards(server, Networks.PUBLIC, fake, owner)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
+    await expect(preparePhoenixRewards(server, Networks.PUBLIC, fake, owner, 1000n)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
+    // Also when an honest plan is changed afterwards.
+    const honest = await planPhoenixExit(phoenix().server, Networks.PUBLIC, staked!);
+    await expect(preparePhoenixExit(server, { ...honest, pool: fake })).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
+    expect(asked).toEqual([]);
+  }
+  // Our sample pool on testnet is not in the list. But a share token that is real money is refused there too.
+  const sample = { ...pool, address: place(1), shareToken: place(2), staking: place(3) };
+  await expect(planPhoenixRewards(phoenix().server, Networks.TESTNET, sample, owner)).resolves.toBeUndefined();
+  await expect(planPhoenixRewards(phoenix().server, Networks.TESTNET, { ...sample, shareToken: xlm }, owner)).rejects.toMatchObject({ code: 'TRIAL_DIFFERS' });
+});
+
+test('when Phoenix cannot pay the rewards, the way out stays open and we say it', async () => {
+  const { server } = phoenix({ rewards: [[pho, 12n]], noClaim: true });
+  expect(await planPhoenixRewards(server, Networks.PUBLIC, pool, owner)).toMatchObject({ refused: 'Error(Contract, #10)' });
+  await expect(preparePhoenixRewards(server, Networks.PUBLIC, pool, owner, 1000n)).rejects.toMatchObject({ code: 'TRIAL_FAILED' });
+  await expect(preparePhoenixExit(server, await planPhoenixExit(server, Networks.PUBLIC, staked!), { giveUpRewards: true })).resolves.toMatchObject({ transaction: expect.anything() });
+  // Pressed twice: the second time nothing waits any more, so there is nothing to sign.
+  await expect(preparePhoenixRewards(phoenix().server, Networks.PUBLIC, pool, owner, 1000n)).rejects.toMatchObject({ code: 'BAD_PLAN' });
+});
+
+test('a price that rises by more than a tenth needs a new yes', async () => {
+  const { server } = phoenix({ rewards: [[pho, 12n]], sleeps: 9_0000000n }), take = (shown: bigint) => preparePhoenixRewards(server, Networks.PUBLIC, pool, owner, shown);
+  await expect(take(8_3000000n)).resolves.toMatchObject({ waking: 9_0000000n });
+  await expect(take(8_0000000n)).rejects.toMatchObject({ code: 'COST_TOO_HIGH' });
 });

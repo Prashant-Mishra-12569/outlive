@@ -1,7 +1,7 @@
 // Reads from Stellar in its own thread, so that the page never stops for it, not even on a weak phone.
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
-  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixAllPools, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixRewards, phoenixTotal, planPhoenixExit, planPhoenixRewards, readThrough, readToken, stellarTime, tryLeavingApp, tryLeavingPhoenix, walletType,
+  KNOWN_TOKENS, Stop, balanceOf, checkWallet, holdings, phoenixAllPools, phoenixDeposits, phoenixParts, phoenixPool, phoenixPools, phoenixRewards, phoenixTotal, phoenixWorth, planPhoenixExit, planPhoenixRewards, readThrough, readToken, stellarTime, tryLeavingApp, tryLeavingPhoenix, walletType,
   type Holding, type Pool,
 } from '@outlive/core';
 import { MAINNET, NETWORK, SAMPLE, SAMPLE_POOL } from '@outlive/ui/network';
@@ -75,11 +75,18 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   const [server, network] = sample ? [testnet, NETWORK.passphrase] : [mainnet, MAINNET.passphrase];
   const xlm = KNOWN_TOKENS[network]!.find((t) => t.code === 'XLM')!.contract;
   let unread = 0;
+  const all = sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => ({ pools: [p], emptied: [] })) : phoenixAllPools(server);
+  /** Would the person pay more than they get? Only when Phoenix's own pools say a price for everything. */
+  const loses = async (gets: { token: string; amount: bigint }[], cost: bigint) => {
+    if (sample) return false;
+    const worth = phoenixWorth((await all).pools), values = gets.filter((g) => g.amount > 0n).map((g) => worth(g.token, g.amount)), price = worth(xlm, cost);
+    return price !== undefined && values.every((w) => w !== undefined) && values.reduce<bigint>((sum, w) => sum + w!, 0n) < price;
+  };
   /** What waits in one pool. It is the same for every part of this pool, so we ask once. */
   const claims = new Map<string, Promise<Claim | undefined>>();
   const claimIn = (pool: Pool) => {
     const asked = claims.get(pool.address) ?? planPhoenixRewards(server, network, pool, address).then(async (claim) => claim && {
-      cost: claim.cost, waking: claim.waking,
+      cost: claim.cost, waking: claim.waking, ...(claim.refused && { refused: claim.refused }), loses: await loses(claim.rewards, claim.cost),
       owed: await Promise.all(claim.rewards.map(async ({ token, amount }) => {
         const known = await readToken(server, network, token);
         return { code: known?.code ?? codeOf(token), token, amount, decimals: known?.decimals ?? 7, accepted: token !== claim.closed };
@@ -89,8 +96,7 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
     return asked;
   };
   const [{ deposits, emptied }, balance] = await Promise.all([
-    (sample ? phoenixPool(server, network, SAMPLE_POOL.pool).then((p) => ({ pools: [p], emptied: [] })) : phoenixAllPools(server))
-      .then(async (all) => ({ emptied: all.emptied, deposits: await phoenixDeposits(server, all.pools, address, network, () => { unread++; }) })),
+    all.then(async ({ pools, emptied: old }) => ({ emptied: old, deposits: await phoenixDeposits(server, pools, address, network, () => { unread++; }) })),
     balanceOf(server, network, xlm, address),
   ]);
   tell({ is: 'news', deposits: deposits.map((d) => parts(d.pool, d.worth)) });
@@ -99,7 +105,8 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
     const names = nameOf(part.pool);
     try {
       const [plan, claim] = await Promise.all([planPhoenixExit(server, network, part), part.stakedSince === undefined ? undefined : claimIn(part.pool)]);
-      return { part, names, plan, ...(claim && { claim }) };
+      const gets = part.pool.holds.map((h, i) => ({ token: h.token, amount: plan.receives[i]! }));
+      return { part, names, plan, loses: await loses(gets, plan.cost), ...(claim && { claim }) };
     } catch (e) {
       if (!(e instanceof Stop)) throw e;
       return { part, names, stopped: { code: e.code, detail: e.detail ?? e.message } };
