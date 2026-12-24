@@ -28,7 +28,7 @@ Phoenix’s contract.
 | Only our website, and the same page on your own computer (`localhost`, ports 4180 to 4189), may send it a message. All others are refused | [manifest test](apps/extension/test/manifest.test.ts), [origin test](apps/extension/test/requests.test.ts) |
 | It makes the text for the passkey itself. The first time it is random and only finds your wallet. The second time it is the rescue on your screen | [App.tsx](apps/extension/src/App.tsx), [rescue.ts](packages/core/src/rescue.ts) |
 | It tries the rescue before it asks for the approval. If the trial fails, it stops | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [test](packages/core/test/rescue.test.ts) |
-| You type the last 6 characters of your new wallet. They stay hidden until you typed them. Then you see the full address | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [script](demo/rescue.mjs) |
+| You paste the address of your new wallet, copied from that wallet. The extension compares all 56 characters with the one that our page sent, and does not show it before | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
 | It sends no transaction. It gives the approval once, only to the tab that asked | [test](apps/extension/test/requests.test.ts) |
 | It keeps a rescue only in the memory of the browser. Web pages cannot read it | [store.ts](apps/extension/src/store.ts) |
 
@@ -53,14 +53,14 @@ from Stellar and real passkey signatures: `an_approval_works_once`, `an_approval
 | Use somebody else's passkey | The old wallet checks the passkey and refuses | [refused on testnet](EVIDENCE.md#three-attacks-refused) |
 | Change the amount or the new address after the approval | It is no longer what the passkey signed | [refused on testnet](EVIDENCE.md#three-attacks-refused) |
 | A page sends the extension something to sign | Only an address is accepted | [test](apps/extension/test/requests.test.ts) |
-| A page sends its own address as your new wallet | You compare the last 6 characters with your real wallet, and then the full address. This depends on you | [MoveStep.tsx](apps/extension/src/MoveStep.tsx) |
+| A page sends its own address as your new wallet | You paste the address from your real wallet, and all 56 characters are compared. This helps only if you copy it from your wallet and not from the page | [test](apps/extension/test/requests.test.ts) |
 | Somebody gives our page a changed approval | The page builds the rescue again and refuses any difference | [test](packages/core/test/rescue.test.ts) |
 | The new wallet's app changes the transaction before it signs | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
-| A bad connection asks for a huge network cost | We stop above 5 XLM | [test](packages/core/test/sending.test.ts) |
+| A bad connection asks for a huge network cost | We stop above 5 XLM. Waking up an old wallet that sleeps can cost more, but never more than 150 XLM, and you see it first | [test](packages/core/test/sending.test.ts) |
 | Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
 | Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
 | The old wallet runs code we do not know | We stop and do not guess | [wallet.ts](packages/core/src/wallet.ts), [script](demo/rescue.mjs) |
-| The old wallet has more signers, limits or special rules | We stop | [test](packages/core/test/rescue.test.ts) |
+| No rule lets your passkey approve everything alone, because of more signers or limits | We stop | [test](packages/core/test/rescue.test.ts) |
 | A bad connection asks for approval of something else | We sign only the rescue that we built ourselves. If the trial wants more, we stop | [test](packages/core/test/rescue.test.ts) |
 | A token lies about its name to get into your new wallet | The name must give the same address | [test](packages/core/test/tokens.test.ts) |
 | A token says it moved, and did not, or takes a fee | The contract compares the balances of both wallets and undoes everything | [test](contracts/rescue/src/test.rs), `a_token_that_does_not_move_in_full_undoes_everything` |
@@ -86,7 +86,9 @@ The key belongs to us. If we find a mistake in the contract, we use it so that n
 | Stop new rescues with this contract, forever | Move money, or choose where it goes |
 | | Change the code, or anything else |
 | | Start the contract again |
-| | Give its power to another key |
+
+The contract never changes its guard. The guard is a normal Stellar account, so we can give this account a new
+key, for example when the old one may have leaked.
 
 If somebody steals this key, they can stop the contract, and nobody can prevent that. The tokens
 then stay in the old wallets, and a new contract can still move them. [Tests](contracts/rescue/src/test.rs):
@@ -115,18 +117,24 @@ safety net. It does not know every dangerous function.
 - **Only wallets made with Smart Account Kit**, with one passkey that may approve
   everything. For passkey-kit wallets we find the address but cannot move the tokens.
 - **We may not see every token.** We check a [known list](packages/core/src/tokens.ts), and you can add more.
-- **The last 6 characters are a check against mistakes.** With a lot of computing, someone
-  could make another address with the same end. Compare the full address too.
+- **A stranger can buy the address of a dead website.** Passkeys belong to the address, so your browser would
+  offer yours to him, and he could ask it for all your tokens. No extension can stop that. When a site
+  answers, we warn you. The best defence is to move your tokens soon.
 - **A test wallet is weaker.** Its key stays in the browser tab
-  ([new-wallet.ts](apps/web/src/new-wallet.ts)), and you read its address on our own page. If somebody
-  changed that page, the last 6 characters would not help.
+  ([new-wallet.ts](apps/web/src/new-wallet.ts)), and you copy its address from our own page. If somebody
+  changed that page, the check of the address would not help. Test wallets exist only on the test network.
+- **We trust one web address.** The extension listens to `outlive-stellar.vercel.app`. If somebody else got this
+  address, they could start a rescue to their own wallet. Your pasted address would then not fit.
+- **An installed extension does not update itself.** Our page notices an old one and asks you to add the new one.
 - **Another program on your computer could use one of these ports.** It could ask the extension to open a
   rescue, but it cannot approve anything. Close a rescue tab that you did not open.
 - **A bad Stellar connection can lie to your eyes.** It can show wrong balances. It cannot
   change what the passkey signs. The page shows the highest cost before the new wallet signs. You can check a result on another Stellar website.
-- **Somebody could put a strange contract at an address that belongs to a passkey-kit wallet.** The public
-  toolkits share their naming keys. We would then show the wrong wallet, but its signer does not
-  match, so nothing could move.
+- **Somebody could put a strange contract at the address that we work out from your passkey.** The public
+  toolkits share their naming keys, so anybody can. It cannot take your tokens, but it could hide your real
+  wallet. We look past it when we can, and you can always press "This is not my wallet" and paste the address.
+- **A wallet with the oldest code and more than one rule may be open to others already.** See
+  [the known weakness](docs/security-check.md#the-known-weakness-in-the-oldest-wallet-code). We can only move the tokens out.
 - **A changed computer or browser.** If somebody controls it, we cannot protect you.
 
 ## Report a problem

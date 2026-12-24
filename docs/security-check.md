@@ -1,0 +1,106 @@
+# How we checked the rescue
+
+This is our own work. It is **not an audit**, and nobody outside this project has checked the code.
+Here is what we ran on 23 and 24 December 2026, what it found, and what is still a risk.
+
+## The tools
+
+| Tool | What it found | What it means here |
+|---|---|---|
+| `cargo clippy`, warnings count as errors | Nothing | GitHub runs it on every push |
+| `npm audit` | Nothing | GitHub runs it on every push |
+| `cargo audit` 0.23.0 | 2 weak spots, 2 packages that nobody looks after | None of them is in the finished contract, [see below](#cargo-audit) |
+| [Scout](https://github.com/CoinFabrik/scout-audit) 0.3.19 for Soroban | 2 "critical", 3 "medium", 1 "enhancement" | None is a fault, [see below](#scout) |
+| [cargo-mutants](mutation-test.md) 27.1.0 | It broke the rescue contract in 32 ways | The tests noticed all 32 |
+| Random input | 48 random cases for each rule on every run | [The contract](../contracts/rescue/src/test.rs), [with real signatures](../tests/rescue/src/real.rs) |
+
+### Scout
+
+| What Scout says | Where | Why it is no fault |
+|---|---|---|
+| Critical: this could overflow | `deadline - now` | The lines before refuse a deadline that lies in the past, so the result is never below zero. If it ever were, the contract would stop: `overflow-checks` is on in [Cargo.toml](../Cargo.toml) |
+| Critical: this could overflow | `i + 1` | `i` counts the tokens in the list, and there are at most 8 |
+| Medium: unsafe `unwrap` | `guard()` | The guard is set in the same moment in which the contract is created. Without it the call would stop, and nothing would move |
+| Medium: storage without access control | `all.push_back(…)` | This is a list in memory for the balances. Nothing is saved |
+| Medium: a list as input, not checked | `moves` | `check_moves` checks every entry before anything else happens |
+| Enhancement: no event | `stop()` | It does publish one, `Stopped`. Scout does not see it |
+
+Scout could not read its own list of known weak packages. `cargo audit` did that part.
+
+### cargo audit
+
+| Package | What is known | Where we use it |
+|---|---|---|
+| `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387, a secret could leak through the time a calculation takes | Only in tests. Stellar's test tools bring it |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620, only on computers that use AVX-512 | Only in tests. Our Rust version does not use that part |
+| `chrono`, `paste` | Nobody looks after them any more | `paste` only in tests, `chrono` is only named in the lock file |
+
+## The known weakness in the oldest wallet code
+
+We accept three wallet codes. The oldest, `1b5f4534…`, is from before the fix of
+[GHSA-jpg9-m7w4-c7wc](https://github.com/OpenZeppelin/stellar-contracts/security/advisories/GHSA-jpg9-m7w4-c7wc).
+The weakness needs a rule with another kind of signer: another account that points back to the wallet.
+The fix came with version 0.7.3. A rescue uses only a rule with one passkey and nothing else, and this
+weakness does not open such a rule. Three tests with the real wallet code show it:
+
+- [In the oldest code the weakness is real](../tests/rescue/src/real.rs), when a wallet has such a rule:
+  `the_known_weakness_is_real_in_the_oldest_code_with_another_kind_of_rule`.
+- With only a passkey it opens nothing: `the_known_weakness_does_not_open_a_wallet_with_only_a_passkey`.
+- We never sign with any other kind of rule: [one passkey that may approve everything](../packages/core/test/rescue.test.ts).
+
+**What stays true:** a wallet can have several rules. If the oldest code has a passkey rule and also a weak one,
+the wallet is already open to others, with or without Outlive. We still let you move the tokens out, because
+refusing would leave them in an open wallet.
+
+## The attack reviews
+
+Each time, somebody who had not written the code tried to steal, lock or destroy money. Each review
+started from zero. The [list of threats](threats.md) grew with them.
+
+### Round 1: the contract and the rescue code
+
+Nothing critical and nothing high. Two medium findings, both fixed:
+
+| Finding | What we did |
+|---|---|
+| Waking up an old wallet can cost 40 to 90 XLM on mainnet. We stopped at 5 XLM, and only after the passkey | [We ask for the price before the passkey](../packages/core/src/waking.ts), show it, and stop when the new wallet cannot pay |
+| A test failed now and then for a reason that had nothing to do with the contract | The test no longer depends on a cost limit |
+
+It also found tests that passed for a wrong reason, for example a changed approval that was refused only because
+something else was missing. They now run once with an honest approval too, and then they must work.
+
+### Round 2: from zero again, two reviewers
+
+One attacked the contract, with 252 tricks by a bad token and 28 deliberate changes of the code. **In the
+contract: nothing critical, high or medium.** The finished file did not have to change. The other attacked the
+extension, the website and the rescue code. Nothing critical, nothing high for test money, five medium findings,
+all fixed:
+
+| Finding | What we did |
+|---|---|
+| The throwaway wallet of our try page could have become the new wallet for real money. Its key is gone when the tab closes | [It does not exist outside the test network](../apps/web/test/real-money.test.ts) |
+| For a fraction of 1 XLM a stranger could hide your real wallet from our search, and there was no way to type the address | [We look past it](../packages/core/test/find.test.ts), and "This is not my wallet" is always there |
+| A thief can buy the address of the dead site. Our screen sent people there | The screen now says that somebody else may own it, and [the list](threats.md#fake-sites) names it. Nobody can stop it |
+| The last 6 characters of an address can be copied in about 24 minutes on a small computer | [You paste the whole address](../apps/extension/test/requests.test.ts), and all 56 characters are compared |
+| When the line broke right after sending, the page said "Nothing moved", although everything had moved | [We say that we are not sure](../packages/core/test/sending.test.ts), and look again. We found this one ourselves at the same time |
+
+From the smaller findings we also fixed these: a permission that stayed when a tab was copied, an approval that
+could be handed over twice to the same page, tokens with strange names or impossible numbers, a token that vanished
+from the list when a connection failed, a price that left out sleeping tokens, an extension that is too old for the
+page, a page that fills the browser with tabs, and a connection that lies about the time.
+
+ROUND3
+
+## What is still a risk
+
+- **Nobody outside this project has checked it.** Our own reviews can miss things.
+- **A thief who owns the dead site's address** can ask your passkey for everything. We only warn.
+- **Our own page can be attacked.** The address that you paste from your wallet is the defence. It does not help
+  when you copy it from the page.
+- **One key can stop the contract forever.** It cannot move money. [What it can do](../SECURITY.md#the-guard-key)
+- **A move can carry extra text**, and our contract repeats it in its public log. No money is at risk, both wallets
+  must sign it, and our page refuses it. Do not trust text in that log.
+- **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs. Before
+  real money, two connections must agree.
+- **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
+- **We did not test** a finger on a phone with the new contract, and nothing was sent on mainnet.

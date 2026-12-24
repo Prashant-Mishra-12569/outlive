@@ -51,22 +51,22 @@ flowchart TD
     subgraph ext ["2. The Outlive extension"]
         direction LR
         site["Type the name of<br>the old website.<br>If it still answers,<br>we warn you"] --> find["<b>Use your passkey</b><br>It finds your<br>old wallet"]
-        find --> trial["Try the whole exit<br>on Stellar.<br>Nothing moves"]
-        trial --> approve["<b>Use your passkey</b><br>It approves one exit:<br>these tokens, amounts<br>and this new wallet"]
+        find --> trial["Try the whole rescue<br>on Stellar.<br>Nothing moves"]
+        trial --> approve["<b>Use your passkey</b><br>It approves one rescue:<br>these tokens, amounts<br>and this new wallet"]
     end
 
     ext -- "the approval, good for about 5 minutes" --> page2
 
     subgraph page2 ["3. Our website"]
         direction LR
-        again["Read the approval and<br>try the exit once more"] --> sign["Your new wallet signs<br>and pays the network cost"]
+        again["Read the approval and<br>try the rescue once more"] --> sign["Your new wallet signs<br>and pays the network cost"]
     end
 
     page2 -- "one transaction" --> chain
 
     subgraph chain ["4. Stellar"]
         direction LR
-        exit["The exit contract moves<br>everything in one step"] --> compare["It compares the balances<br>before and after"]
+        move["The rescue contract moves<br>everything in one step"] --> compare["It compares the balances<br>before and after"]
     end
 
     chain --> out(["Your tokens are in your new wallet"])
@@ -82,12 +82,14 @@ flowchart TD
 
 - **Find.** The address of a passkey wallet follows from the passkey and a public name that
   the wallet kits use. So the passkey alone tells us the address.
-- **Try.** We run the whole exit as a trial on Stellar first. Nothing moves in a trial.
-- **Approve.** Your passkey signs one exact exit: these tokens, these amounts, this new wallet.
-- **Move.** Our [exit contract](contracts/exit/src/lib.rs) compares the balances before and
-  after. If one amount is too small, nothing moves.
+- **Try.** We run the whole rescue as a trial on Stellar first. Nothing moves in a trial.
+- **Approve.** Your passkey signs one exact rescue: these tokens, these amounts, this new wallet.
+- **Move.** Our [rescue contract](contracts/rescue/src/lib.rs) can only move tokens from the old
+  wallet to the new one. It compares the balances before and after. If one token does not
+  arrive in full, nothing moves.
 
-There is no server and no fee. We never see a key.
+There is no server and no fee. We never see your keys. One key of ours can stop the contract, and
+it can never move money: [the guard key](SECURITY.md#the-guard-key).
 
 ## Run the whole story with one command
 
@@ -155,7 +157,7 @@ extension. If you use your phone for the passkey, turn on Bluetooth on the phone
 | 4 | Press "Use this wallet", then "Start the rescue" | A new tab: "Which site made your wallet?" |
 | 5 | Type `tea-caddy-wallet.vercel.app`, press "Check this site" and allow it in Chrome | "This site still answers". That is right, we keep it online for you. Type the name again |
 | 6 | Press "Use your passkey" and choose the passkey from step 2 | "We found your wallet", with 100 XLM, and "We tried it, and nothing moved" |
-| 7 | Type the last 6 characters of your new wallet. A test wallet shows them on the Outlive page. Press "Move these tokens" and use the passkey again | "Your passkey approved it". Nothing has moved yet |
+| 7 | Copy the address of your new wallet and paste it there. A test wallet shows it on the Outlive page. Press "Move these tokens" and use the passkey again | "Your passkey approved it". Nothing has moved yet |
 | 8 | Go back to the Outlive page and press "Move these tokens" | "Your tokens are out", with a link to the transaction |
 
 Afterwards you can remove the extension in `chrome://extensions`.
@@ -189,7 +191,7 @@ State on 23 December 2026.
 | The same, into the person's own Varial (formerly Freighter) wallet, with everything online | Works on testnet. The website was still there, so the extension warned first | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [the full story](EVIDENCE.md#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
 | One-command demo | Works on testnet with the real extension and a virtual passkey reader | [one run](EVIDENCE.md#one-command-shows-it-all), [script](demo/demo.mjs) |
 | Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [transactions](EVIDENCE.md#three-attacks-in-the-same-run-all-refused) |
-| Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/39b05d8b8da1927707fed8f7de6501003bf01827c9441fc8bd8a51ba8175401d), [script](demo/rescue.mjs), [tests](apps/extension/test) |
+| Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/72934a378c9c35baef5bec7bbb809ecfaab0ec8158817577f83250ad28d6c9a1), [script](demo/rescue.mjs), [tests](apps/extension/test) |
 | Only a browser: our page online, the extension from its download button, and a wallet of another website | Works on testnet with a virtual passkey reader | [transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd), [script](demo/online.mjs) |
 | Try page: make a wallet, lose its website, rescue it | Works on testnet with a virtual passkey reader. A person also did it with a finger on an Android phone, [without a saved transaction](EVIDENCE.md#the-try-page) | [transaction](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3), [script](demo/pages.mjs) |
 | Leaving Phoenix with your own wallet | On mainnet we ran trials only and sent no real exit yet. On testnet a full exit works, stake included, in a pool that runs Phoenix's own code | [transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a), [the full story](EVIDENCE.md#leaving-phoenix), [tests](packages/core/test/phoenix-exit.test.ts) |
@@ -197,14 +199,19 @@ State on 23 December 2026.
 | Sample app: a savings app of our own that never had a website | On testnet. Anyone can try the exit on our home page without a wallet | [real exit](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e), [address](EVIDENCE.md#the-sample-app), [tests](contracts/sample-app/src/test.rs) |
 | Check for wallet teams | Works on testnet. It reads mainnet too, but we have not run it on a mainnet passkey wallet. It does not test the passkey itself | [our sample wallet](EVIDENCE.md#the-check-for-wallet-teams), [tests](packages/core/test/check.test.ts) |
 | Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/rescue-without-screens.mjs) |
-| Exit contract | On testnet | [tests](contracts/exit/src/test.rs), [addresses](EVIDENCE.md#contracts) |
+| Rescue contract: moves tokens out of a passkey wallet, and can do nothing else | On testnet | [tests](contracts/rescue/src/test.rs), [tests with the real wallet codes](tests/rescue/src/real.rs), [address](EVIDENCE.md#contracts) |
+| A wallet that nobody used for months, so Stellar put it to sleep | Found and rescued on a private network with the real Stellar software, for all three wallet codes that we accept | [script](tests/asleep/run.mjs), [one run](EVIDENCE.md#a-wallet-that-sleeps) |
+| Exit contract: our older one, only for the sample app | On testnet. [Do not send tokens to it](SECURITY.md#the-older-exit-contract) | [tests](contracts/exit/src/test.rs), [address](EVIDENCE.md#contracts) |
 | Every page works for a screen reader and with the Tab key alone | Tested by a script at two sizes, not yet by a person who needs it | [script](demo/pages.mjs) |
 | Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
 | The rescue of another site's passkey on a phone | Not possible. Phone browsers do not run our extension | |
-| Rescue of wallets on mainnet | Not yet. Our exit contract is on testnet only, until experts have checked it | |
-| Security audit | Not done | [what we did instead](SECURITY.md) |
+| Rescue of wallets on mainnet | Not yet. Our rescue contract is on testnet only | |
+| Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
 
-We broke the contracts on purpose in 52 small ways, and the tests noticed all 52:
+The rescues by a person, and the ones on our online pages, still ran with our older contract.
+[EVIDENCE.md](EVIDENCE.md#contracts) says which run used which.
+
+We broke the contracts on purpose in 84 small ways, and the tests noticed all 84:
 [docs/mutation-test.md](docs/mutation-test.md)
 
 ## For developers
@@ -216,9 +223,9 @@ We broke the contracts on purpose in 52 small ways, and the tests noticed all 52
 |---|---|
 | [apps/web](apps/web) | The website |
 | [apps/extension](apps/extension) | The Chrome extension |
-| [packages/core](packages/core) | Finds wallets, tries exits, builds and checks the approval. No screens |
+| [packages/core](packages/core) | Finds wallets, tries rescues, builds and checks the approval. No screens |
 | [packages/ui](packages/ui) | The parts that the website and the extension share |
-| [contracts](contracts) | The exit contract and the sample app, in Rust |
+| [contracts](contracts) | The rescue contract, the older exit contract and the sample app, in Rust |
 | [demo](demo) | The demo, the browser tests and the sample wallet site |
 | [deployments](deployments) | Every address on testnet |
 
@@ -233,6 +240,7 @@ We broke the contracts on purpose in 52 small ways, and the tests noticed all 52
     npm run test:rescue    every screen of the extension, with every problem that we can cause
     npm run test:online    our page online, the extension it offers, a wallet of another site online
     npm run test:no-screens    a rescue without the screens, and three attacks
+    npm run test:asleep    a wallet that Stellar put to sleep. Needs Docker, not a browser
     npm run test:dead-site     by hand: does your own passkey work when its website is off?
 
 </details>
@@ -241,6 +249,7 @@ We broke the contracts on purpose in 52 small ways, and the tests noticed all 52
 <summary><b>Put the contracts on testnet yourself</b></summary>
 
     npm run deploy              needs Rust and Stellar CLI 30.1 or newer
+    npm run deploy -- rescue    only the rescue contract, from the file in this repository
     npm run deploy -- sample    only the sample app, next to the exit contract that is there
     npm run deploy -- pool      only the sample pool with Phoenix's code
 
