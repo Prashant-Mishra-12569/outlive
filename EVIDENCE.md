@@ -8,15 +8,40 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 
 | Contract | Address | File size | Code fingerprint |
 |---|---|---|---|
-| Exit | [`CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA`](https://stellar.expert/explorer/testnet/contract/CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA) | 6,462 bytes | `2b4809a9d1f68e89…` |
+| Rescue: moves tokens out of a passkey wallet | [`CAUAFFOPIFPARWDKOO7QEAFMEDN3ZG6IMJ6EPK77NGC2OWOAVBOBYPRX`](https://stellar.expert/explorer/testnet/contract/CAUAFFOPIFPARWDKOO7QEAFMEDN3ZG6IMJ6EPK77NGC2OWOAVBOBYPRX) | 5,951 bytes | `8fd1088650d0739e…` |
+| Exit: our older contract, only for the sample app | [`CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA`](https://stellar.expert/explorer/testnet/contract/CA5Y3GA6UWNXB4VQOI3V4VIEIKJ52GC4NVUPE4NSDQD37POJC4EKBGFA) | 6,462 bytes | `2b4809a9d1f68e89…` |
 
-The deploy script downloads the contract again and checks that it is byte for byte
-the file we built. GitHub also builds it from a fresh clone on
-Linux. [Its file](https://github.com/Prashant-Mishra-12569/outlive/actions/runs/51254557911)
-has the same fingerprint as the one on testnet. It is paid for until ledger
-9,326,129, 169 days after 23 December 2026.
+The deploy script downloads each contract again and checks that it is byte for byte
+the file we built. The finished file of the rescue contract is
+[in this repository](deployments/outlive_rescue.wasm). GitHub builds it again from the source on Linux
+and stops when one byte differs ([the check](.github/workflows/tests.yml)). It also built the exit contract:
+[that file](https://github.com/Prashant-Mishra-12569/outlive/actions/runs/51254557911)
+has the same fingerprint as the one on testnet. The rescue contract is paid for until ledger
+9,341,590 and the exit contract until ledger 9,326,129, both about 169 days after 23 December 2026.
 
-## Transactions
+**Which contract a rescue used:** the rescues in this file that were done by a person, and the ones on our
+online pages, used the exit contract. The rescue contract is newer. Each section says which one it was.
+
+## The rescue contract
+
+| What | Network cost | Transaction |
+|---|---|---|
+| Upload rescue code | 1.0637056 XLM | [f9c9957a…](https://stellar.expert/explorer/testnet/tx/f9c9957a6cfe7d109c0714a4cc3d63019929655e3bdc0f8989aa8c45daef4ae8) |
+| Create rescue contract | 0.0042131 XLM | [17cd340e…](https://stellar.expert/explorer/testnet/tx/17cd340e53a646238f7478411b21059bbc424b5b54bd217b81f169ad59ca30f4) |
+| Keep rescue address alive | 0.0867613 XLM | [1caf3836…](https://stellar.expert/explorer/testnet/tx/1caf3836a5dde9d6f8a77c07710df750f3398df8eac627d030e44d031ce718ee) |
+| Keep rescue code alive | 24.7200794 XLM | [5f3e6be5…](https://stellar.expert/explorer/testnet/tx/5f3e6be568e4157ab8cd89e37d30ca0df5b63acfb4e07bad657ff6b5801c2a01) |
+| One real rescue of 100 XLM | 0.0013017 XLM | [bc80b1b0…](https://stellar.expert/explorer/testnet/tx/bc80b1b0c330e28b900bb7e4edde5edd8f7383dc3d1e44954c06b74d4c89c659) |
+| Create a second copy of the rescue contract | 0.0042131 XLM | [dd99f079…](https://stellar.expert/explorer/testnet/tx/dd99f0799c5311425318ceafe34924d7ec0d4433df7ea384536d4a6a9dc67bfb) |
+| The guard stops the second copy | 0.0010779 XLM | [1f8613b3…](https://stellar.expert/explorer/testnet/tx/1f8613b3e50abe96c863ded3f737aeff242ef09523785eb4b84a19da2380c628) |
+
+The first rescue moved 100 XLM between two throwaway accounts with ordinary keys. The rescues with a
+passkey are [below](#a-passkey-rescue-after-the-website-is-gone).
+
+**We tried the emergency stop for real.** We made a second copy with the same code and the same guard,
+[`CC63ABZKXJM5OQW7FJKRCH3Q6TA5PQQ6HXVWJ4YWCSYK4EZCHHDT5C2L`](https://stellar.expert/explorer/testnet/contract/CC63ABZKXJM5OQW7FJKRCH3Q6TA5PQQ6HXVWJ4YWCSYK4EZCHHDT5C2L),
+and the guard stopped it. That copy now refuses every rescue with error 1. The real one still works.
+
+## The exit contract
 
 | What | Network cost | Transaction |
 |---|---|---|
@@ -108,16 +133,16 @@ wallet website. This is one run on 23 December 2026. Yours gives new wallets and
 
 | Step | Transaction |
 |---|---|
-| Made a wallet with a passkey | [961f4fdb…](https://stellar.expert/explorer/testnet/tx/961f4fdbe0a9033138520d5a75873a63dff70470018ac674e9bf7d82b8946357) |
-| Put 100 XLM in it | [0e94f872…](https://stellar.expert/explorer/testnet/tx/0e94f8725f070c3a796af54fb52a34c4654fac668f86f7c60b61b2e6bd51273c) |
-| Turned its website off, then rescued it with Outlive | [5abe19f2…](https://stellar.expert/explorer/testnet/tx/5abe19f2dd77d970f474c281f22fcc1e7e2e301140215ce9b5e80ac802160187) |
+| Made a wallet with a passkey | [b88005d5…](https://stellar.expert/explorer/testnet/tx/b88005d5e00332c5c0f12a1d0bb9000210f2f938286b7dcba99614ba327f5a55) |
+| Put 100 XLM in it | [ebe858ca…](https://stellar.expert/explorer/testnet/tx/ebe858ca70c4beccbd739aef080e8f61bd88f2ff7409be738aed2a0776622079) |
+| Turned its website off, then rescued it with Outlive | [fdc31922…](https://stellar.expert/explorer/testnet/tx/fdc31922f0b7dc9c83a4e4489c8e6d9bfd84363610e0e67e891a77047cea9b5e) |
 
 | | Before | After |
 |---|---|---|
 | Old wallet | 100.0000000 XLM | 0.0000000 XLM |
-| New wallet | 10000.0000000 XLM | 10099.9721428 XLM |
+| New wallet | 10000.0000000 XLM | 10099.9567815 XLM |
 
-The network cost was 0.0278572 XLM, paid by the new wallet.
+The network cost was 0.0432185 XLM, paid by the new wallet. This run used the rescue contract.
 
 ### Three attacks in the same run, all refused
 
@@ -125,9 +150,9 @@ They were sent to Stellar just before the money moved, while the old wallet was 
 
 | Attack | Transaction |
 |---|---|
-| Someone else's passkey | [f715dda2…](https://stellar.expert/explorer/testnet/tx/f715dda2340350eaacd3d5207d3feb14976179df5043c99689d945a4c892b1ae) |
-| Amount changed after the approval | [4c7d02a9…](https://stellar.expert/explorer/testnet/tx/4c7d02a926064c0ce570501daa82fa657e39fa5a31876819fa61cd6ab0e5cc66) |
-| New address changed after the approval | [ba01b1dd…](https://stellar.expert/explorer/testnet/tx/ba01b1ddac203b9a8316774e7b7b6dc6b8962d53dda91edde0e5bf0cd9683c8d) |
+| Someone else's passkey | [924d5de5…](https://stellar.expert/explorer/testnet/tx/924d5de56c6aae1999092dbb3a3cf1ed2ca648b476b1df5428a3c639d4596db3) |
+| Amount changed after the approval | [7b466db8…](https://stellar.expert/explorer/testnet/tx/7b466db8b0975d17a74363336f7302f43b5a38816a0ddc07a9a54fe2c2a753a5) |
+| New address changed after the approval | [ebf051d2…](https://stellar.expert/explorer/testnet/tx/ebf051d2b744903b4915a2823165364b5617dedaecaf3ec1fb27e59dd0005e40) |
 
 **What this does not show:** the passkey reader is virtual, and a script pressed the buttons
 and allowed the permission that Chrome asks for. A person did it by hand
@@ -154,7 +179,7 @@ We have not run the check on a passkey wallet on mainnet. It never tests the pas
 
 On <https://outlive-stellar.vercel.app/try> anyone can do a real rescue with their own passkey.
 [The script](demo/pages.mjs) did it on that same online page, with a virtual passkey
-reader, on 23 December 2026, at the size of a phone and of a computer. Each time it checked these things:
+reader, on 23 December 2026, at the size of a phone and of a computer, still with the exit contract. Each time it checked these things:
 
 - After the website is "gone", the page has nothing left: no address on the screen
   or in the link, and nothing kept in the browser.
@@ -192,7 +217,7 @@ deleted, and its address answers 404.
 | Old wallet | 100.0000000 XLM | 0.0000000 XLM |
 | New wallet | 10,000.0000000 XLM | 10,099.9743123 XLM |
 
-The network cost was 0.0256877 XLM, paid by the new wallet.
+The network cost was 0.0256877 XLM, paid by the new wallet. This rescue used the exit contract.
 [See the transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc).
 
 ![The last screen of the rescue](docs/images/real-rescue-done.png)
@@ -224,7 +249,7 @@ connected their own Varial (formerly Freighter) wallet on
 | Old wallet | 100.0000000 XLM | 0.0000000 XLM |
 | New wallet | 4,999.7059788 XLM | 5,099.6675942 XLM |
 
-The network cost was 0.0383846 XLM, paid by the new wallet.
+The network cost was 0.0383846 XLM, paid by the new wallet. This rescue used the exit contract.
 [See the transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c).
 
 The transaction itself shows this:
@@ -245,16 +270,17 @@ wallet address that the kit had shown.
 
 | What | Result | Network cost | Transaction |
 |---|---|---|---|
-| The sample wallet is made | worked | 0.0132763 XLM | [21c2cca4…](https://stellar.expert/explorer/testnet/tx/21c2cca46614963b89bd6ebc7c8eeeff021d9d63257def7619a53f898d93877c) |
-| 100 XLM goes into it | worked | 0.0119389 XLM | [5562c9ed…](https://stellar.expert/explorer/testnet/tx/5562c9ed5954318bb68d5478704cabf24128d09e225f179ecfe249e0f98db40c) |
-| The rescue | worked | 0.0253041 XLM | [dd8f3004…](https://stellar.expert/explorer/testnet/tx/dd8f300427584b0ed7bcb5fecb946b85057f9f2ce4e594e86d60c9c9e0d76089) |
+| The sample wallet is made | worked | 0.0219476 XLM | [44f060b3…](https://stellar.expert/explorer/testnet/tx/44f060b3118edf0b089f63b6b89aa55d5a57b750616819b0d88c3cc70f177524) |
+| 100 XLM goes into it | worked | 0.0205723 XLM | [d3dd5783…](https://stellar.expert/explorer/testnet/tx/d3dd57839d053028ea2877d3368c65c9b61fbfcd3616acbb8621fe4e3530a534) |
+| The rescue | worked | 0.0431387 XLM | [d02e7b75…](https://stellar.expert/explorer/testnet/tx/d02e7b755ecb109b3d8c40be1c65f795032773435ac0486452d54c8f334350a7) |
 
 | | Before | After |
 |---|---|---|
 | Old wallet | 100.0000000 XLM | 0.0000000 XLM |
-| New wallet | 9,999.9936453 XLM | 10,099.9683412 XLM |
+| New wallet | 9,999.9938127 XLM | 10,099.9506740 XLM |
 
-The new wallet got the full 100 XLM and paid the 0.0253041 XLM network cost.
+The new wallet got the full 100 XLM and paid the 0.0431387 XLM network cost. This run used the
+rescue contract.
 
 ### Three attacks, refused
 
@@ -264,9 +290,9 @@ that fails for another reason does not count.
 
 | Attack | Why the network refused | Transaction |
 |---|---|---|
-| Someone else's passkey | The wallet checked the passkey and said no (error 3002) | [47d4f756…](https://stellar.expert/explorer/testnet/tx/47d4f75645bf48eb57d8dc26978d63e05aff6a19379a4e8576d874736da0b1a0) |
-| Amount changed after the approval | Not the call that was approved | [12f3695c…](https://stellar.expert/explorer/testnet/tx/12f3695cf8f0e2ff525cfcde668474ced401a443dccdcc1c3662e632b2f602eb) |
-| New address changed after the approval | Not the call that was approved | [688fb402…](https://stellar.expert/explorer/testnet/tx/688fb4023561598c86d64f114b5db57e1c3f52fad25a91ec4490b9e47e30b96a) |
+| Someone else's passkey | The wallet checked the passkey and said no (error 3002) | [0316b40d…](https://stellar.expert/explorer/testnet/tx/0316b40dd2d89d69ce3ddd7469dc94f4aecf9060632dfbf42ace748005ec2452) |
+| Amount changed after the approval | Not the call that was approved | [3a5143ba…](https://stellar.expert/explorer/testnet/tx/3a5143bae0cb5b3d5039df5b5464c4b593f5cfb0bc0225ba42302799163870ca) |
+| New address changed after the approval | Not the call that was approved | [1211ec9f…](https://stellar.expert/explorer/testnet/tx/1211ec9f399a69e79ceb6af7a45e575f3bcb359cf9badc82da94f5d0e19fbab9) |
 
 After the attacks the old wallet still held 100 XLM.
 
@@ -285,22 +311,42 @@ internet, first with Node's own crypto and then with our code.
 
 Run on 23 December 2026 with `npm run test:rescue`. This time everything went
 through the real screens: our page made a new wallet and sent only its address to
-the extension. The extension found the old wallet, tried the exit, asked for the
+the extension. The extension found the old wallet, tried the rescue, asked for the
 passkey and gave the approval back. Then the new wallet signed on our page.
 
 It moved 100 XLM and 25.50 SAMPLE, a token of our own, in
-[one transaction](https://stellar.expert/explorer/testnet/tx/39b05d8b8da1927707fed8f7de6501003bf01827c9441fc8bd8a51ba8175401d).
+[one transaction](https://stellar.expert/explorer/testnet/tx/72934a378c9c35baef5bec7bbb809ecfaab0ec8158817577f83250ad28d6c9a1), with the rescue contract.
 The script read the balances from Stellar itself, not from the screen.
 
 On the way it caused these problems for real, and each one stopped the rescue
 with nothing moved: a site that still answers, no passkey, a passkey of another
 wallet, an unknown wallet type, no internet, a token the new wallet did not accept
-yet, a passkey that was cancelled, and a closed tab.
+yet, a token that its maker had locked, a passkey that was cancelled, and a closed tab. Only the warning
+for an old wallet that sleeps was made by the script. The real thing is [here](#a-wallet-that-sleeps).
 
 **What this does not show:** the passkey reader was virtual. The test build of the
 extension may use `localhost` from the start, because a script cannot answer
 Chrome's permission question. [A test](apps/extension/test/manifest.test.ts)
 checks that nothing else differs from the real build.
+
+## A wallet that sleeps
+
+Stellar puts everything to sleep that nobody uses for some months. A dead website causes exactly that.
+We cannot wait for months, so [the script](tests/asleep/run.mjs) starts a private Stellar network with the
+real Stellar software, where everything falls asleep after about a minute. Run on 23 December 2026 with
+`npm run test:asleep`. It made one passkey wallet with each of the three wallet codes that we accept,
+waited until all three lay in Stellar's archive, and rescued them with the rescue contract.
+
+| Wallet code | What we said before | Real cost |
+|---|---|---|
+| `1b5f4534…` | at most 0.0389032 XLM | 0.0342299 XLM |
+| `203e2970…` | at most 0.0369026 XLM | 0.0323360 XLM |
+| `c514d35e…` | at most 0.0373706 XLM | 0.0327892 XLM |
+
+Each time all 100 XLM arrived. **What this does not show:** the prices of mainnet. There, whoever wakes up
+an old wallet also pays for the next months of its code, and that can cost 40 to 90 XLM. We read this from
+mainnet with trials that send nothing. The extension says the price before it asks for the passkey.
+A private network has no public links, so there is no transaction to open.
 
 ## Only a browser, everything online
 
@@ -309,7 +355,7 @@ Run on 23 December 2026 with [`npm run test:online`](demo/online.mjs). A wallet 
 <https://outlive-stellar.vercel.app/rescue>. The site still answered, so the extension warned and
 asked for its name. Then the passkey opened the wallet, and 100 XLM moved in
 [one transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd).
-Afterwards the extension gave back the permission for the site.
+Afterwards the extension gave back the permission for the site. This rescue used the exit contract.
 
 **What this does not show:** the passkey reader was virtual, and a script allowed the permission
 on Chrome’s own extensions page, because no script can press that button.
