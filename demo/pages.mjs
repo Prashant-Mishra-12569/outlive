@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
+import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
 import axe from 'axe-core';
 import { chromium, devices } from 'playwright';
 import { addReader, serveFolder } from './browser.mjs';
@@ -193,6 +193,27 @@ const checks = {
     await page.waitForTimeout(900);
     await page.setViewportSize({ width: 375, height: 800 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await done();
+  },
+  'Phoenix: a part that costs too much does not block the next one': async () => {
+    const owner = Keypair.random().publicKey();
+    // The thread that reads from Stellar gives a made-up answer here, so that the expensive part comes first.
+    const answer = `const pool = { address: 'P', holds: [{ token: 'a', amount: 1n }, { token: 'b', amount: 1n }], shareToken: 's', shares: 1n, staking: 't' }, part = { pool, owner: '${owner}', shares: 5n };
+      const dear = { part: { ...part, stakedSince: 1700000000n }, names: ['PHO', 'USDC'], loses: true, plan: { ...part, networkPassphrase: 'x', receives: [41000000n, 800000n], atLeast: [40000000n, 790000n], cost: 907400000n, waking: 907000000n, seconds: 1, rewards: [] } };
+      const old = { part, names: ['PHO', 'USDC'], claim: { owed: [{ code: 'PHO', token: 'a', amount: 4960800000n, decimals: 7, accepted: true }], cost: 92200000n, waking: 92000000n, loses: false } };
+      onmessage = ({ data: { id, ask } }) => { if (ask.what === 'leaving') postMessage({ id, reply: { is: 'done', value: { deposits: [[{ code: 'PHO', amount: 41000000n }, { code: 'USDC', amount: 800000n }]], exits: [dear, old], xlm: 100000000n, unread: 0 } } }); };`;
+    const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: `/phoenix#${owner}`, before: async (p) => { await silent(p); await p.route('**/assets/read.worker-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: answer })); } });
+    const leave = page.locator('.leave'), next = page.getByRole('button', { name: 'Look at the next part' });
+    await leave.getByText('You can leave').waitFor();
+    assert.match(await leave.textContent(), /90\.74 XLM.*wakes it up, and that alone costs about 90\.70 XLM.*you would pay more than you get\. It is better to wait.*holds 10\.00 XLM/);
+    await picture(page, 'phoenix-too-expensive-375');
+    await next.click();
+    await leave.getByText('Rewards are waiting for you').waitFor();
+    assert.match(await leave.textContent(), /The pool itself is empty now.*PHO496\.08.*Network cost9\.22 XLM/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await picture(page, 'phoenix-old-pool-375');
+    await next.click();
+    await leave.getByText('You can leave').waitFor();
     await done();
   },
   'when Stellar does not answer, the home page says so and shows no number': async () => {
@@ -407,12 +428,22 @@ const live = {
     const first = await visit(375), second = await visit(1440);
     // Rewards that come at the last moment. Our sample pool pays none, so for this the script changes one answer of
     // Stellar until the person has taken them. The transaction that takes them is real.
-    let taken = false;
+    // It also says once that the history of the rewards sleeps, as it does on mainnet, so that we see the price.
+    let taken = false, sleeps = true;
     await second.page.route('https://soroban-testnet.stellar.org/**', async (route) => {
       const { method, params } = route.request().postDataJSON();
       const [op] = params?.transaction ? TransactionBuilder.fromXDR(params.transaction, Networks.TESTNET).operations : [];
+      if (op?.type === 'restoreFootprint') return route.fulfill({ json: { jsonrpc: '2.0', id: 1, result: { minResourceFee: '92000000', transactionData: new SorobanDataBuilder().build().toXdr('base64'), latestLedger: 1 } } });
       const name = op?.func?.type === 'hostFunctionTypeInvokeContract' ? op.func.invokeContract.functionName.toString() : '';
       if (method === 'sendTransaction' && name === 'withdraw_rewards') taken = true;
+      if (sleeps && method === 'simulateTransaction' && name === 'withdraw_rewards') {
+        const response = await route.fetch(), json = await response.json(), { resources, resourceFee } = xdr.SorobanTransactionData.fromXdr(json.result.transactionData, 'base64');
+        const { readOnly, readWrite } = resources.footprint, uses = new SorobanDataBuilder().setReadWrite([...readWrite, ...readOnly]).build().resources;
+        const ext = xdr.SorobanTransactionDataExt.resourceExt(new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: [0] }));
+        json.result.transactionData = new xdr.SorobanTransactionData({ ext, resources: uses, resourceFee }).toXdr('base64');
+        json.result.minResourceFee = String(92_000_000 + Number(json.result.minResourceFee));
+        return route.fulfill({ response, json });
+      }
       if (taken || method !== 'simulateTransaction' || name !== 'query_withdrawable_rewards') return route.continue();
       const response = await route.fetch(), json = await response.json();
       const one = xdr.ScVal.scvMap([['reward_address', Address.fromString(SAMPLE_TOKEN).toScVal()], ['reward_amount', nativeToScVal(5_0000000n, { type: 'u128' })]]
@@ -426,12 +457,17 @@ const live = {
     await second.leave.getByText('Take your rewards first').waitFor({ timeout: 40_000 });
     assert.match(await second.leave.textContent(), /SAMPLE5\.00.*Phoenix forgets these rewards when your stake ends/);
     assert.equal(await second.page.getByRole('button', { name: 'Take my money out' }).count(), 0, 'the exit is there although rewards wait');
+    assert.match(await second.leave.textContent(), /Network cost9\.\d\d XLM.*wakes it up, and that alone costs about 9\.20 XLM/);
     await picture(second.page, 'phoenix-rewards-1440');
+    sleeps = false;
     await second.press('Leave without these rewards');
     await second.leave.getByText('You leave 5.00 SAMPLE behind').waitFor();
     await picture(second.page, 'phoenix-give-up-1440');
     await second.press('Take the rewards first');
     await second.press('Take my rewards');
+    await second.leave.getByText('Your rewards are in your wallet').waitFor({ timeout: 60_000 });
+    await picture(second.page, 'phoenix-rewards-taken-1440');
+    await second.press('Go on');
     await second.leave.getByText('You can leave').waitFor({ timeout: 60_000 });
     assert.ok(taken, 'nobody took the rewards');
     await second.out();

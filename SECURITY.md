@@ -56,7 +56,9 @@ an approval cannot send the tokens anywhere else.
 | The new wallet's app changes the transaction before it signs | We compare the transaction and stop | [test](packages/core/test/sending.test.ts) |
 | A bad connection asks for a huge network cost | We stop above 5 XLM | [test](packages/core/test/sending.test.ts) |
 | You leave Phoenix, and lose rewards that still wait for your stake | We ask Phoenix before every exit, and again before you sign. Rewards come out first. You can only leave them behind with a button that says so | [test](packages/core/test/phoenix-exit.test.ts) |
+| A part of Phoenix sleeps on Stellar, and waking it up costs you 9 to 91 XLM | We ask for this price first, show it, and stop above 150 XLM or when your wallet cannot pay | [test](packages/core/test/phoenix-exit.test.ts), `when a part of Phoenix sleeps…` |
 | Phoenix’s pool, or a bad connection, asks for approval of more than the exit | We compare it with the exact calls we expect, and stop | [test](packages/core/test/phoenix-exit.test.ts) |
+| A bad connection invents a Phoenix pool, and you sign for the contract of a thief | [Phoenix’s real pools](packages/core/src/phoenix-pools.ts) stand in our code. We refuse every other one | [test](packages/core/test/phoenix-exit.test.ts), `a connection that adds the contract of a thief…` |
 | Something foreign on our website | The page may load only its own code, and talk only to the Stellar connections we name | [index.html](apps/web/index.html), [vercel.json](apps/web/public/vercel.json) |
 | The old wallet runs code we do not know | We stop and do not guess | [wallet.ts](packages/core/src/wallet.ts), [script](demo/rescue.mjs) |
 | The old wallet has more signers, limits or special rules | We stop | [test](packages/core/test/exit.test.ts) |
@@ -99,7 +101,7 @@ amount that must arrive.
   changed that page, the last 6 characters would not help.
 - **Another program on your computer could use one of these ports.** It could ask the extension to open a
   rescue, but it cannot approve anything. Close a rescue tab that you did not open.
-- **A bad Stellar connection can lie to your eyes.** It can show wrong balances. It cannot
+- **A bad Stellar connection can lie to your eyes.** It can show wrong balances, or hide rewards that Phoenix owes you. It cannot
   change what the passkey signs. The page shows the highest cost before the new wallet signs. You can check a result on another Stellar website.
 - **Somebody could put a strange contract at an address that belongs to a passkey-kit wallet.** The public
   toolkits share their naming keys. We would then show the wrong wallet, but its signer does not

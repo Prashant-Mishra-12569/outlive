@@ -44,8 +44,8 @@ export function Found({ address, onBusy, onAgain }: { address: string; onBusy: (
 }
 
 function Answer({ address, looked: { real, test }, more, onMore }: { address: string; looked: Looked; more: Holding[]; onMore: (t: Holding) => void }) {
-  const deposits = real?.deposits ?? [];
-  const nothing = !real?.tokens.length && !test?.tokens.length && !deposits.length && !more.length;
+  const deposits = real?.deposits ?? [], rewards = real?.rewards ?? [];
+  const nothing = !real?.tokens.length && !test?.tokens.length && !deposits.length && !rewards.length && !more.length;
   const missing = !real ? 'Stellar mainnet did not answer, so we cannot say what is there.'
     : real.unread ? 'Some of Phoenix’s pools did not answer. There may be something in them.' : !test ? 'The test network did not answer, so we cannot say what is there.' : '';
   return (
@@ -58,9 +58,10 @@ function Answer({ address, looked: { real, test }, more, onMore }: { address: st
             <p className="soft">We looked for the tokens we know and for money in Phoenix. We may not see every token.</p>
           </div>
         )}
-        {deposits.length > 0 && (
+        {deposits.length + rewards.length > 0 && (
           <Group name="In Phoenix" pill={<Pill>Website paused</Pill>}>
             {deposits.map((d, i) => <Deposited key={i} parts={d} />)}
+            {rewards.map((r) => <li key={r.code}>Rewards that wait for you<b><span>{amount(r.amount)} {r.code}</span></b></li>)}
           </Group>
         )}
         {!!real?.tokens.length && <Group name="On Stellar">{real.tokens.map((t) => <Line key={t.contract} token={t} />)}</Group>}
@@ -87,14 +88,15 @@ const Deposited = ({ parts }: { parts: Part[] }) => (
 function Next({ address, looked: { real, test } }: { address: string; looked: Looked }) {
   const passkey = address.startsWith('C');
   const steps: ReactNode[] = [];
-  if (real?.deposits.length) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Phoenix’s contracts still answer without its website. You can take this out with your own wallet.</p><a className="button main" href={`/phoenix#${address}`}>Leave Phoenix</a></div>);
+  const phoenix = !!real && real.deposits.length + real.rewards.length > 0;
+  if (phoenix) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Phoenix’s contracts still answer without its website. You can take this out with your own wallet.</p><a className="button main" href={`/phoenix#${address}`}>Leave Phoenix</a></div>);
   if (test?.type === 'known') {
     steps.push(<div key="rescue"><h3>Rescue this wallet</h3><p className="soft">This is a passkey wallet on the test network. If its website is gone, your passkey can still move the tokens to a new wallet.</p><a className="button main" href="/rescue">Rescue this wallet</a></div>);
   } else if (real?.type === 'known') {
     steps.push(<div key="wait"><h3>This is a passkey wallet</h3><p className="soft">Our rescue can open this type. It runs on the test network only until experts have checked it, so please do not hurry. We never ask you for secret words.</p></div>);
   } else if (real?.type === 'unknown' || test?.type === 'unknown') {
     steps.push(<div key="unknown"><h3>We do not know this type yet</h3><p className="soft">There is a contract at this address, but not a wallet that our rescue can open.</p></div>);
-  } else if (!passkey && !real?.deposits.length && (real?.tokens.length || test?.tokens.length)) {
+  } else if (!passkey && !phoenix && (real?.tokens.length || test?.tokens.length)) {
     steps.push(<div key="key"><h3>These tokens are not stuck</h3><p className="soft">An address with G belongs to secret words or a secret key, not to one website. Any Stellar wallet app opens it with them.</p></div>);
   }
   if (!steps.length) steps.push(<div key="other"><h3>Is it another address?</h3><p className="soft">If you used a passkey and do not know your address, you do not need it. Your passkey finds the wallet.</p><a className="button" href="/rescue">Rescue a passkey wallet</a></div>);

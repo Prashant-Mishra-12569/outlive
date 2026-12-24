@@ -6,6 +6,7 @@ export type StopCode =
   | 'BAD_PLAN'
   | 'NEW_WALLET_MISSING'
   | 'NEW_WALLET_CANNOT_HOLD'
+  | 'NEW_WALLET_TOO_POOR'
   | 'TRIAL_FAILED'
   | 'TRIAL_DIFFERS'
   | 'PRICE_MOVED'

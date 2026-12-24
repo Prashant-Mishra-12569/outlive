@@ -1,18 +1,32 @@
 import {
-  Account, Contract, TransactionBuilder, rpc, scValToNative, type xdr,
+  Account, Contract, TransactionBuilder, rpc, scValToNative, type SorobanDataBuilder, type xdr,
 } from '@stellar/stellar-sdk';
 import { Stop } from './errors.js';
 
 /** Any valid address will do for reading: nothing is signed, sent or paid. */
-const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+export const READER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
-/** The first connection that answers. Public connections do fail sometimes. */
+export const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+/** A connection that says nothing for this long counts as broken. */
+export async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<never>((_, no) => {
+      timer = setTimeout(() => no(new Error('no answer in time')), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+/** The first connection that answers. A weak line drops a question now and then, so we ask everyone three times. */
 export async function connect(urls: readonly string[]): Promise<rpc.Server> {
-  for (const url of urls) {
-    const server = new rpc.Server(url);
-    try {
-      if ((await server.getHealth()).status === 'healthy') return server;
-    } catch { /* try the next one */ }
+  for (let round = 0; round < 3; round++) {
+    if (round > 0) await pause(700 * round);
+    for (const url of urls) {
+      const server = new rpc.Server(url);
+      try {
+        if ((await inTime(server.getHealth(), 8000)).status === 'healthy') return server;
+      } catch { /* try the next one */ }
+    }
   }
   throw new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
@@ -20,7 +34,6 @@ export async function connect(urls: readonly string[]): Promise<rpc.Server> {
 export type Line = Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>;
 export type Reader = Pick<Line, 'simulateTransaction'>;
 
-/** A connection that says nothing for this long counts as broken. */
 const PATIENCE = 12_000;
 const TRIES = 5;
 
@@ -47,18 +60,14 @@ export function readThrough(connections: readonly (string | Line)[], atOnce = 4)
   const ask = async <T>(question: (server: Line) => Promise<T>): Promise<T> => {
     let last: unknown;
     for (let i = 0; i < TRIES; i++) {
-      if (i > 0) await new Promise((ok) => setTimeout(ok, 250 * i));
+      if (i > 0) await pause(250 * i);
       const line = await free();
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await Promise.race([question(line.server), new Promise<never>((_, no) => {
-          timer = setTimeout(() => no(new Error('no answer in time')), PATIENCE);
-        })]);
+        return await inTime(question(line.server), PATIENCE);
       } catch (e) {
         last = e;
         line.trouble++;
       } finally {
-        clearTimeout(timer);
         line.busy--;
         // Everyone looks again, because the least troubled connection may be another one now.
         waiting.splice(0).forEach((go) => go());
@@ -79,15 +88,15 @@ const question = (networkPassphrase: string, contract: string, method: string, a
     .setTimeout(30)
     .build();
 
-/** Tries a call without sending it. Says if it works, what it gives, what it costs and who would have to approve it. */
+/** Tries a call without sending it. Says if it works, what it gives, what it costs, who would have to approve it and what it uses. */
 export async function tryCall(
   server: Reader, networkPassphrase: string, contract: string, method: string, ...args: xdr.ScVal[]
-): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[] } | { refused: string }> {
+): Promise<{ gives: unknown; cost: bigint; auth: xdr.SorobanAuthorizationEntry[]; uses: SorobanDataBuilder } | { refused: string }> {
   const sim = await server.simulateTransaction(question(networkPassphrase, contract, method, args));
   if (rpc.Api.isSimulationError(sim)) return { refused: sim.error };
   if (!sim.result) return { refused: 'no result' };
   const waking = rpc.Api.isSimulationRestore(sim) ? BigInt(sim.restorePreamble.minResourceFee) : 0n;
-  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n, auth: sim.result.auth };
+  return { gives: scValToNative(sim.result.retval) as unknown, cost: BigInt(sim.minResourceFee) + waking + 100n, auth: sim.result.auth, uses: sim.transactionData };
 }
 
 /**

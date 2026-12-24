@@ -24,6 +24,10 @@ export const STOPS: Record<StopCode, Message> = {
     title: 'Your new wallet must accept this token first',
     text: 'Go to the Outlive page and press the "Add" button there. Then come back and try again.',
   },
+  NEW_WALLET_TOO_POOR: {
+    title: 'Your new wallet needs more XLM first',
+    text: 'Waking up something that sleeps on Stellar costs more than your new wallet holds. Send XLM to your new wallet, then try again.',
+  },
   TRIAL_FAILED: { title: 'We tried it and it did not work', text: 'We tried the exit and it did not work, so we stopped. Nothing moved.' },
   TRIAL_DIFFERS: {
     title: 'We tried it and something was not right',
