@@ -15,6 +15,7 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 
 - [A person rescues a wallet from a deleted website](#a-person-rescues-a-wallet-from-a-deleted-website)
 - [A person rescues a wallet into Varial (formerly Freighter)](#a-person-rescues-a-wallet-into-varial-formerly-freighter)
+- [A person moves one token at a time](#a-person-moves-one-token-at-a-time)
 - [A real finger, 23 December 2026](#a-real-finger-23-december-2026)
 
 **Rescues by a script**
@@ -67,7 +68,7 @@ State on 25 December 2026.
 | Every page works for a screen reader and with the Tab key alone | Tested by a script at two sizes, not yet by a person who needs it | [script](demo/pages.mjs) |
 | Wallets made with passkey-kit | Works on testnet with the real extension and a virtual passkey reader, for two of the oldest codes. Ten codes pass our tests. [In four of them](#wallets-made-with-passkey-kit) anybody can replace the passkey, and then nobody can help | [transaction](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [transaction](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef), [script](demo/kit-wallets.mjs), [tests](tests/rescue/src/real/kit.rs) |
 | The rescue of another site's passkey on a phone | Not yet. Phone browsers do not run our extension | |
-| The way for real money: one token, one approval, no contract of ours | Works on testnet with the real extension and a virtual passkey reader | [transactions](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
+| The way for real money: one token, one approval, no contract of ours | Works on testnet. A person did it with a finger on a phone and Varial (formerly Freighter), and a script does it with attacks | [transactions of the person](#a-person-moves-one-token-at-a-time), [of the script](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
 | The same with real rescues switched on | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
 | A rescue of real money | Not done yet. The choice is visible on our page and locked | [the setting](packages/ui/src/real-rescues.ts) |
 | Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
@@ -87,8 +88,8 @@ and stops when one byte differs ([the check](.github/workflows/tests.yml)). It a
 has the same fingerprint as the one on testnet. The rescue contract is paid for until ledger
 9,341,590 and the exit contract until ledger 9,326,129, both about 169 days after 23 December 2026.
 
-**Which contract a rescue used:** the rescues in this file that were done by a person, and the ones on our
-online pages, used the exit contract. The rescue contract is newer. Each section says which one it was.
+**Which contract a rescue used:** the two rescues by a person on 23 December 2026, and the ones on our
+online pages, used the exit contract. The one on 25 December 2026 used no contract of ours. The rescue contract is newer. Each section says which one it was.
 
 ## The rescue contract
 
@@ -420,6 +421,26 @@ wallet only. Whoever still has the right passkey can move everything out before 
 [Tests with the real files of ten codes](tests/rescue/src/real/kit.rs) try the right passkey, a wrong one, a changed amount, a
 changed new wallet, an approval used twice, a passkey that has run out, a passkey with limits, and a wallet that sleeps.
 On testnet we did a whole rescue with two of the ten.
+
+## A person moves one token at a time
+
+On 25 December 2026 a person did this by hand on testnet, with our website and the extension that were online then (version
+0.3.0). It is the way that we built for real money, without a contract of ours. The passkey was on an Android phone, and the
+person told us that it asked for a finger. The new wallet was the real Varial (formerly Freighter).
+
+Old wallet: [`CDIPVB66QQRAX7SBH75IA42XVW27GOHTVMMRFQE6IMKMFHGJBA4GGPHA`](https://stellar.expert/explorer/testnet/contract/CDIPVB66QQRAX7SBH75IA42XVW27GOHTVMMRFQE6IMKMFHGJBA4GGPHA),
+made on our sample wallet site.
+
+| What moved | Time (UTC) | Network cost | Transaction |
+|---|---|---|---|
+| First a small part: 1 XLM | 08:15:44 | 0.0204465 XLM | [22f2385f…](https://stellar.expert/explorer/testnet/tx/22f2385fbd7e9609eb1a19450200ef36dbe4293b620c53ba0a9a907a3d5d7730) |
+| Then the rest: 99 XLM | 08:18:34 | 0.0012769 XLM | [d0f9e19f…](https://stellar.expert/explorer/testnet/tx/d0f9e19fb564760ffd9915f22693da06c6167cc85716a42f4ea90f3c4eae9029) |
+
+It worked. But the person did not always know which tab to go to, or why only 1 XLM moved first. So we changed it in version
+0.3.1: the right tab opens by itself, the screen says that it goes in two parts, and the page says when we see nothing more.
+[The script](demo/one-by-one.mjs) checks this now.
+
+**What this does not show:** it was test money, and the sample wallet site was still online.
 
 ## One token at a time, without our contract
 

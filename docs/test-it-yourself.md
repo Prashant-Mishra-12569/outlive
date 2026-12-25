@@ -37,7 +37,7 @@ extension. If you use your phone for the passkey, turn on Bluetooth on the phone
 | 5 | Type `tea-caddy-wallet.vercel.app`, press "Check this site" and allow it in Chrome | "This site still answers". That is right, we keep it online for you. Type the name again |
 | 6 | Press "Use your passkey" and choose the passkey from step 2 | "We found your wallet", with 100 XLM, and "We tried it, and nothing moved" |
 | 7 | Copy the address of your new wallet and paste it there. A test wallet shows it on the Outlive page. Press "Move these tokens" and use the passkey again | "Your passkey approved it". Nothing has moved yet |
-| 8 | Go back to the Outlive page and press "Move these tokens" | "Your tokens are out", with a link to the transaction |
+| 8 | The Outlive page opens by itself. Press "Move these tokens" there | "Your tokens are out", with a link to the transaction |
 
 Afterwards you can remove the extension in `chrome://extensions`.
 
@@ -57,8 +57,8 @@ Do test 2, with one change. In step 3, after you choose "Test money", press "Pra
 
 | | Do this | You see |
 |---|---|---|
-| 1 | Go on like in test 2, up to "We found your wallet" | "One token at a time. Your passkey approves each one." First only 1.00 XLM moves |
+| 1 | Go on like in test 2, up to "We found your wallet" | "One token at a time. Your passkey approves each one." "This goes in two parts": first only 1.00 XLM, then the other 99.00 |
 | 2 | Paste the whole address of your new wallet, press "Move this token" and use your passkey | "Your passkey approved it". Nothing has moved yet |
-| 3 | On the Outlive page, press "Move this token" | "This token has arrived", with both balances and a link |
-| 4 | Go back to the rescue tab | The rest, 99.00 XLM, is ready to move in the same way |
-| 5 | When everything has moved, press "I am finished" | The Outlive page lists every transaction |
+| 3 | The Outlive page opens by itself. Press "Move this token" there | "This token has arrived", with both balances and a link |
+| 4 | Wait a few seconds | The rescue tab opens by itself, with the other 99.00 XLM. Move them in the same way |
+| 5 | Do nothing more | The Outlive page says "You are finished" and lists both transactions |

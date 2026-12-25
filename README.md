@@ -99,7 +99,7 @@ Nothing here was done with real money yet. "Script" means that a script pressed 
 |---|---|---|---|---|
 | A wallet is rescued after its website was deleted, with our older contract | A person, with a phone and a laptop | Testnet | 23 Dec 2026 | [transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc), [story](EVIDENCE.md#a-person-rescues-a-wallet-from-a-deleted-website) |
 | The tokens go into the person's own Varial (formerly Freighter), with our older contract | A person | Testnet | 23 Dec 2026 | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [story](EVIDENCE.md#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
-| The way for real money: one token, one approval, no contract of ours | Script | Testnet | 25 Dec 2026 | [transaction](https://stellar.expert/explorer/testnet/tx/d3ba1133358db3c45fadeb62aea68bfe2261a5a9a3e7c70892707012ca82f411), [story](EVIDENCE.md#one-token-at-a-time-without-our-contract) |
+| The way for real money: one token, one approval, no contract of ours | A person, with a finger on a phone and Varial | Testnet | 25 Dec 2026 | [first 1 XLM](https://stellar.expert/explorer/testnet/tx/22f2385fbd7e9609eb1a19450200ef36dbe4293b620c53ba0a9a907a3d5d7730), [then 99 XLM](https://stellar.expert/explorer/testnet/tx/d0f9e19fb564760ffd9915f22693da06c6167cc85716a42f4ea90f3c4eae9029), [story](EVIDENCE.md#a-person-moves-one-token-at-a-time) |
 | The same screens with real rescues switched on | Script | A private network with the name of mainnet | 25 Dec 2026 | [script](tests/real-money/run.mjs), [story](EVIDENCE.md#a-dress-rehearsal-for-real-money) |
 | Old passkey-kit wallets are rescued | Script | Testnet | 25 Dec 2026 | [first](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [second](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef) |
 | Somebody else's passkey, a changed amount and a changed address are refused | Script | Testnet | 23 Dec 2026 | [three refused transactions](EVIDENCE.md#three-attacks-in-the-same-run-all-refused) |
@@ -168,7 +168,7 @@ a test browser. The passkey reader is virtual here, and a script presses the but
 |---|---|
 | `npm run demo -- --show` | The same in a window that you can watch |
 | `npm run verify` | Checks our saved transactions and contracts on Stellar again |
-| `npm run web` | Opens the website on your computer, at <http://localhost:4180> |
+| `npm run web` | Opens the website on your computer, at <http://localhost:4180>. Varial does not sign on such a page at first. The page says which setting to change |
 | `npm test` and `cargo test` | All tests. `cargo test` needs Rust, the right version installs itself |
 | `npm run check -- --wallet C...` | For wallet teams: could your users leave if you close? [The same as a page](https://outlive-stellar.vercel.app/check) |
 
