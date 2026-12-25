@@ -1,5 +1,5 @@
 import {
-  Account, Address, Asset, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, Operation, type Transaction,
+  Account, Address, Asset, Networks, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, Operation, type Transaction,
 } from '@stellar/stellar-sdk';
 import { signAuthEntryWithSigners } from 'smart-account-kit';
 import { Stop } from './errors.js';
@@ -32,6 +32,8 @@ export interface RescuePlan {
 export function planRescue(input: Omit<RescuePlan, 'deadline'>, now: number): RescuePlan {
   const bad = (why: string) => new Stop('BAD_PLAN', why);
   const { rescueContract, from, to, moves } = input;
+  // Our contract is on the test network only. Real money goes with transfer.ts.
+  if (input.networkPassphrase === Networks.PUBLIC) throw bad('Our contract does not move real money.');
   if (!StrKey.isValidContract(rescueContract)) throw bad('The rescue contract address is not valid.');
   if (!StrKey.isValidContract(from)) throw bad('The old wallet address is not valid.');
   if (from === rescueContract) throw bad('This is our contract, not a wallet.');
@@ -59,7 +61,7 @@ export function approvedCalls(plan: RescuePlan): xdr.SorobanAuthorizedInvocation
     invocation(call(m.token, 'transfer', [address(plan.from), address(plan.to), i128(m.amount)]))));
 }
 
-type Server = Pick<rpc.Server, 'simulateTransaction' | 'getAccount' | 'getLedgerEntries'>;
+export type Server = Pick<rpc.Server, 'simulateTransaction' | 'getAccount' | 'getLedgerEntries'>;
 
 /** The most that we offer for a place in the next block. Stellar takes less when it is not busy. */
 const FEE = '10000';
@@ -72,7 +74,7 @@ function rescueTransaction(source: Account, plan: RescuePlan, auth: xdr.SorobanA
 }
 
 /** Can the new wallet hold these tokens? A normal account must first say yes to each. */
-export async function checkNewWallet(server: Server, plan: RescuePlan): Promise<Account> {
+export async function checkNewWallet(server: Server, plan: Pick<RescuePlan, 'networkPassphrase' | 'to' | 'moves'>): Promise<Account> {
   const account = await newWalletAccount(server, plan.to);
   const native = Asset.native().contractId(plan.networkPassphrase);
   const others = plan.moves.filter((m) => m.token !== native);
@@ -82,7 +84,7 @@ export async function checkNewWallet(server: Server, plan: RescuePlan): Promise<
   return account;
 }
 
-const trialFailed = (detail: string) => new Stop('TRIAL_FAILED', 'We tried the rescue and it did not work, so we stopped. Nothing moved.', detail);
+export const trialFailed = (detail: string) => new Stop('TRIAL_FAILED', 'We tried the rescue and it did not work, so we stopped. Nothing moved.', detail);
 
 /** The tokens that do not even move alone, for example because their maker has frozen them. */
 async function stuck(server: Server, plan: RescuePlan): Promise<string[]> {
@@ -120,7 +122,7 @@ export async function tryRescue(server: Server, plan: RescuePlan, wallet: Wallet
 }
 
 /** What a wallet needs to check its passkey. A trial does not run that check, so it does not show what sleeps there. */
-const sleepingParts = (server: Server, wallet: Wallet, others: readonly string[]) => (wallet.kind === 'passkey-kit'
+export const sleepingParts = (server: Server, wallet: Wallet, others: readonly string[]) => (wallet.kind === 'passkey-kit'
   ? sleeping(server, [wallet.address, ...others], [signerEntries(wallet.address, wallet.credentialId)[1]])
   : sleeping(server, [wallet.address, wallet.verifier, ...others]));
 
@@ -133,18 +135,32 @@ export async function signRescue(
 ): Promise<string> {
   if (wallet.address !== plan.from) throw new Stop('BAD_PLAN', 'The plan is for another wallet.');
   const { sequence } = await server.getLatestLedger();
+  // One rule number for the rescue and one for every transfer inside it.
+  return approve({ networkPassphrase: plan.networkPassphrase, until: sequence + VALID_LEDGERS, calls: approvedCalls(plan), rules: 1 + plan.moves.length }, wallet, ask);
+}
+
+interface Approval {
+  networkPassphrase: string;
+  /** The last ledger in which it works. */
+  until: number;
+  calls: xdr.SorobanAuthorizedInvocation;
+  /** How many calls there are. Smart Account Kit's wallets want to know a rule for each. */
+  rules: number;
+}
+/** The passkey approves exactly these calls. The answer is checked here, before anybody else sees it. */
+export async function approve({ networkPassphrase, until, calls, rules }: Approval, wallet: Wallet, ask: AskPasskey): Promise<string> {
   const nonce = new DataView(crypto.getRandomValues(new Uint8Array(8)).buffer).getBigInt64(0);
   const unsigned = new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
-      address: Address.fromString(plan.from).toScAddress(),
+      address: Address.fromString(wallet.address).toScAddress(),
       nonce,
-      signatureExpirationLedger: sequence + VALID_LEDGERS,
+      signatureExpirationLedger: until,
       signature: xdr.ScVal.scvVoid(),
     })),
-    rootInvocation: approvedCalls(plan),
+    rootInvocation: calls,
   });
   if (wallet.kind === 'passkey-kit') {
-    const challenge = approvalMessage(unsigned, plan.networkPassphrase);
+    const challenge = approvalMessage(unsigned, networkPassphrase);
     const answer = await ask(challenge, wallet.credentialId);
     const raw = await checkOwner(wallet, answer, challenge);
     return withSignature(unsigned, kitSignature(wallet.credentialId, answer, raw)).toXdr('base64');
@@ -161,11 +177,10 @@ export async function signRescue(
       return bytes(encodeAnswer(answer, raw));
     },
   }], {
-    networkPassphrase: plan.networkPassphrase,
-    // One rule number for the rescue and one for every transfer inside it.
-    contextRuleIds: Array.from({ length: 1 + plan.moves.length }, () => wallet.ruleId),
+    networkPassphrase,
+    contextRuleIds: Array.from({ length: rules }, () => wallet.ruleId),
     authDigestScheme: wallet.scheme,
-    expiration: sequence + VALID_LEDGERS,
+    expiration: until,
   });
 }
 

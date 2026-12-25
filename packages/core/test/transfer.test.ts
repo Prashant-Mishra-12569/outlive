@@ -1,0 +1,176 @@
+import { Account, Address, Asset, Keypair, Networks, SorobanDataBuilder, StrKey, hash, nativeToScVal, scValToNative, xdr, type Transaction, type rpc } from '@stellar/stellar-sdk';
+import { computeEntryAuthDigest } from 'smart-account-kit';
+import { describe, expect, test } from 'vitest';
+import {
+  allSay, connectTo, nextAmount, planRescue, planTransfer, prepareTransfer, readSignedRescue, readSignedTransfer, signRescue, signTransfer, transferTokens, tryTransfer,
+  type KitWallet, type SmartAccount, type StopCode, type TransferPlan, type Wallet,
+} from '../src/index.js';
+import { approvalMessage } from '../src/passkey-kit.js';
+import { approvedTransfer } from '../src/transfer.js';
+import { memoryPasskey } from './fake-passkey.js';
+
+const [real, test_] = [Networks.PUBLIC, Networks.TESTNET];
+const contract = (name: string) => StrKey.encodeContract(hash(new TextEncoder().encode(name)));
+const [from, verifier, rescueContract] = ['old wallet', 'verifier', 'rescue'].map(contract) as [string, string, string];
+const to = Keypair.random().publicKey(), passkey = memoryPasskey();
+const token = (code: string, network: string = real) => transferTokens(network).find((t) => t.code === code)!.contract;
+const plan = (change: Partial<TransferPlan> = {}): TransferPlan => ({ networkPassphrase: real, from, to, token: token('XLM'), amount: 5_0000000n, ...change });
+const stops = (code: StopCode) => expect.objectContaining({ name: 'Stop', code });
+const base = { address: from, codeHash: 'x', publicKey: passkey.publicKey, credentialId: passkey.credentialId };
+const smart: SmartAccount = { ...base, kind: 'smart-account-kit', scheme: 'preimage-v1', ruleId: 3, verifier };
+const kit: KitWallet = { ...base, kind: 'passkey-kit', open: true };
+
+describe('what may move with real money', () => {
+  test('only XLM, USDC and EURC, by their exact addresses', () => {
+    expect(transferTokens(real).map((t) => [t.code, t.contract, t.most, t.first])).toEqual([
+      ['XLM', 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA', 500_0000000n, 1_0000000n],
+      ['USDC', 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75', 100_0000000n, 1_0000000n],
+      ['EURC', 'CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV', 100_0000000n, 1_0000000n],
+    ]);
+    expect(transferTokens('another network')).toEqual([]);
+    const other = new Asset('USDC', Keypair.random().publicKey()).contractId(real);
+    // A token of the other network, an unknown one with a famous name, and one that we know but do not allow.
+    for (const no of [token('XLM', test_), other, new Asset('AQUA', 'GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA').contractId(real)]) {
+      expect(() => planTransfer(plan({ token: no }))).toThrow(stops('BAD_PLAN'));
+    }
+  });
+
+  test('up to our limit and not one unit more', () => {
+    for (const [code, most] of [['XLM', 500_0000000n], ['USDC', 100_0000000n], ['EURC', 100_0000000n]] as const) {
+      expect(planTransfer(plan({ token: token(code), amount: most })).amount).toBe(most);
+      expect(() => planTransfer(plan({ token: token(code), amount: most + 1n }))).toThrow(stops('BAD_PLAN'));
+    }
+    for (const change of [{ amount: 0n }, { amount: -1n }, { to: from }, { to: 'nonsense' }, { from: to }]) expect(() => planTransfer(plan(change))).toThrow(stops('BAD_PLAN'));
+  });
+
+  test('first a small part, then the rest up to the limit', () => {
+    const xlm = transferTokens(real)[0]!;
+    expect([nextAmount(xlm, 5_0000000n, false), nextAmount(xlm, 4_0000000n, true)]).toEqual([1_0000000n, 4_0000000n]);
+    expect([nextAmount(xlm, 40n, false), nextAmount(xlm, 900_0000000n, true)]).toEqual([40n, 500_0000000n]);
+  });
+
+  test('our contract never gets real money', () => {
+    const rescue = (networkPassphrase: string) => planRescue({ networkPassphrase, rescueContract, from, to, moves: [{ token: token('XLM'), amount: 1n }] }, 1);
+    expect(rescue(test_).moves).toHaveLength(1);
+    expect(() => rescue(real)).toThrow(stops('BAD_PLAN'));
+  });
+});
+
+describe('the approval of one transfer', () => {
+  test('the passkey sees exactly this transfer, with one rule number, for 60 ledgers', async () => {
+    const signed = await signTransfer(1000, plan(), smart, passkey.ask);
+    const { authDigest } = computeEntryAuthDigest(real, signed, 1060, [3], 'preimage-v1');
+    expect(Buffer.from(passkey.asked.at(-1)!)).toEqual(Buffer.from(authDigest));
+    const { entry, plan: read } = readSignedTransfer(signed, { networkPassphrase: real, to });
+    expect(read).toEqual(plan());
+    if (entry.credentials.type !== 'sorobanCredentialsAddress') throw new Error('wrong type');
+    expect(entry.credentials.address.signatureExpirationLedger).toBe(1060);
+    expect((scValToNative(entry.credentials.address.signature) as { context_rule_ids: number[] }).context_rule_ids).toEqual([3]);
+    expect(entry.rootInvocation.subInvocations).toEqual([]);
+
+    const old = await signTransfer(1000, plan(), kit, passkey.ask);
+    expect(passkey.asked.at(-1)).toEqual(approvalMessage(xdr.SorobanAuthorizationEntry.fromXdr(old, 'base64'), real));
+    expect(readSignedTransfer(old, { networkPassphrase: real, to }).plan).toEqual(plan());
+  });
+
+  test('another passkey, another wallet or too much is refused before anything is sent', async () => {
+    await expect(signTransfer(1, plan(), smart, memoryPasskey().ask)).rejects.toEqual(stops('WRONG_PASSKEY'));
+    await expect(signTransfer(1, plan({ from: contract('another') }), smart, passkey.ask)).rejects.toEqual(stops('BAD_PLAN'));
+    const asked = passkey.asked.length;
+    await expect(signTransfer(1, plan({ amount: 500_0000001n }), smart, passkey.ask)).rejects.toEqual(stops('BAD_PLAN'));
+    expect(passkey.asked).toHaveLength(asked);
+  });
+
+  test('the page refuses everything that is not our transfer to this wallet on this network', async () => {
+    const signed = await signTransfer(1000, plan(), smart, passkey.ask), expected = { networkPassphrase: real, to };
+    expect(() => readSignedTransfer(signed, { ...expected, to: Keypair.random().publicKey() })).toThrow(stops('BAD_APPROVAL'));
+    // On the other network this token is another one, so nothing of it fits.
+    expect(() => readSignedTransfer(signed, { ...expected, networkPassphrase: test_ })).toThrow(stops('BAD_PLAN'));
+    expect(() => readSignedTransfer('garbage', expected)).toThrow(stops('BAD_APPROVAL'));
+
+    const changed = (inv: xdr.SorobanAuthorizedInvocation, by?: string) => {
+      const { credentials } = xdr.SorobanAuthorizationEntry.fromXdr(signed, 'base64');
+      if (credentials.type !== 'sorobanCredentialsAddress') throw new Error('wrong type');
+      const { address, ...rest } = credentials.address;
+      return new xdr.SorobanAuthorizationEntry({
+        rootInvocation: inv, credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({ nonce: rest.nonce, signatureExpirationLedger: rest.signatureExpirationLedger, signature: rest.signature, address: by ? Address.fromString(by).toScAddress() : address })),
+      }).toXdr('base64');
+    };
+    const mine = approvedTransfer(plan());
+    const sneaky = new xdr.SorobanAuthorizedInvocation({ function: mine.function, subInvocations: [approvedTransfer(plan({ amount: 1n }))] });
+    const other = (name: string) => {
+      if (mine.function.type !== 'sorobanAuthorizedFunctionTypeContractFn') throw new Error('not a call');
+      const { contractAddress, args } = mine.function.contractFn;
+      return new xdr.SorobanAuthorizedInvocation({ subInvocations: [], function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({ contractAddress, functionName: name, args })) });
+    };
+    expect(readSignedTransfer(changed(mine), expected).plan).toEqual(plan());
+    for (const bad of [changed(sneaky), changed(other('approve')), changed(mine, contract('another'))]) {
+      expect(() => readSignedTransfer(bad, expected)).toThrow(stops('BAD_APPROVAL'));
+    }
+    expect(() => readSignedTransfer(changed(approvedTransfer(plan({ amount: 500_0000001n }))), expected)).toThrow(stops('BAD_PLAN'));
+  });
+
+  test('an approval of one way is not accepted on the other', async () => {
+    const server = { getLatestLedger: async () => ({ sequence: 1000 }) } as never, onTest = plan({ networkPassphrase: test_, token: token('XLM', test_) });
+    const whole = await signRescue(server, planRescue({ networkPassphrase: test_, rescueContract, from, to, moves: [{ token: onTest.token, amount: 5n }] }, 1), smart, passkey.ask);
+    const single = await signTransfer(1000, onTest, smart, passkey.ask);
+    expect(() => readSignedTransfer(whole, { networkPassphrase: test_, to })).toThrow(stops('BAD_PLAN'));
+    expect(() => readSignedRescue(single, { networkPassphrase: test_, rescueContract, to })).toThrow(stops('BAD_APPROVAL'));
+  });
+});
+
+describe('the trial of one transfer', () => {
+  /** Says what Stellar would say. The new wallet accepts every token here, or none. */
+  const chain = (rootInvocation: xdr.SorobanAuthorizedInvocation, { error, accepts = true, extra = [] as unknown[] }: { error?: string; accepts?: boolean; extra?: unknown[] } = {}) => ({
+    getAccount: async (id: string) => new Account(id, '1'),
+    getLedgerEntries: async () => ({ entries: [], latestLedger: 1000 }),
+    simulateTransaction: async (tx: Transaction) => {
+      const [op] = tx.operations;
+      if (op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract.functionName.toString() === 'balance') {
+        return accepts ? { result: { retval: nativeToScVal(0n, { type: 'i128' }) } } : { error: 'trustline entry is missing' };
+      }
+      if (error) return { error };
+      return {
+        transactionData: new SorobanDataBuilder(), minResourceFee: '200000', latestLedger: 1000,
+        result: { retval: xdr.ScVal.scvVoid(), auth: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation }, ...extra] },
+      };
+    },
+  }) as unknown as Parameters<typeof tryTransfer>[0];
+  const run = (server: ReturnType<typeof chain>, p = plan(), wallet: Wallet = smart) => tryTransfer(server, p, wallet);
+
+  test('passes when Stellar needs exactly our transfer, and says what it costs at most', async () => {
+    for (const wallet of [smart, kit]) await expect(run(chain(approvedTransfer(plan())), plan(), wallet)).resolves.toEqual({ cost: 510_000n, waking: 0n });
+  });
+
+  test('stops when it wants anything else, more approvals, or does not work', async () => {
+    const mine = approvedTransfer(plan());
+    await expect(run(chain(approvedTransfer(plan({ amount: 6_0000000n }))))).rejects.toEqual(stops('TRIAL_DIFFERS'));
+    await expect(run(chain(mine, { extra: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation: mine }] }))).rejects.toEqual(stops('TRIAL_DIFFERS'));
+    await expect(run(chain(mine, { error: 'balance is not sufficient' }))).rejects.toEqual(stops('TRIAL_FAILED'));
+    const usdc = plan({ token: token('USDC') });
+    await expect(run(chain(approvedTransfer(usdc), { accepts: false }), usdc)).rejects.toEqual(expect.objectContaining({ code: 'NEW_WALLET_CANNOT_HOLD', detail: usdc.token }));
+  });
+
+  test('a changed approval stops at the trial with the real approval', async () => {
+    const signed = await signTransfer(1000, plan(), smart, passkey.ask);
+    await expect(prepareTransfer(chain(approvedTransfer(plan()), { error: 'Error(Auth, InvalidAction)' }), signed, { networkPassphrase: real, to }, 1)).rejects.toEqual(stops('TRIAL_FAILED'));
+  });
+});
+
+describe('two connections must agree', () => {
+  const says = (...answers: unknown[]) => ({ get: () => (answers.length > 1 ? answers.shift() : answers[0]) }) as unknown as rpc.Server;
+  const ask = (s: rpc.Server) => Promise.resolve((s as unknown as { get(): unknown }).get());
+
+  test('the same answer passes, also when one of them is a moment behind', async () => {
+    await expect(allSay([says([1n, new Uint8Array([1])]), says([1n, new Uint8Array([1])])], ask, 1)).resolves.toEqual([1n, new Uint8Array([1])]);
+    await expect(allSay([says(5n), says(4n, 5n)], ask, 1)).resolves.toBe(5n);
+  });
+  test('different answers stop, and so does one that does not answer', async () => {
+    for (const [a, b] of [[5n, 6n], [5n, 5], [undefined, 0n], [{ codeHash: 'a' }, { codeHash: 'b' }]]) await expect(allSay([says(a), says(b)], ask, 1)).rejects.toEqual(stops('NOT_AGREED'));
+    await expect(allSay([says(1n), {} as rpc.Server], ask, 1)).rejects.toThrow();
+    await expect(allSay([], ask, 1)).rejects.toThrow();
+  });
+  test('two names of the same connection are not two connections', async () => {
+    await expect(connectTo(['https://one.example/a', 'https://one.example/b'], 2)).rejects.toThrow('Not enough different connections');
+  });
+});

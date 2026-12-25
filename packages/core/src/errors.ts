@@ -20,6 +20,7 @@ export type StopCode =
   | 'SEND_FAILED'
   | 'NOT_CONFIRMED'
   | 'WRONG_CLOCK'
+  | 'NOT_AGREED'
   | 'NO_CONNECTION';
 
 export class Stop extends Error {

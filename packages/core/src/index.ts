@@ -7,6 +7,10 @@ export { PHOENIX, isPhoenixPool, phoenixAllPools, phoenixDeposits, phoenixPool, 
 export { phoenixParts, planPhoenixExit, planPhoenixRewards, preparePhoenixExit, preparePhoenixRewards, type PhoenixClaim, type PhoenixPart, type PhoenixPlan } from './phoenix-exit.js';
 export { KNOWN_TOKENS, acceptToken, balanceOf, holdings, readToken, type Holding, type Token } from './tokens.js';
 export { checkOwner, readWallet, walletType, type KitWallet, type SmartAccount, type Wallet, type WalletType } from './wallet.js';
+export {
+  nextAmount, planTransfer, prepareTransfer, readSignedTransfer, signTransfer, transferTokens, tryTransfer, type LimitedToken, type TransferPlan,
+} from './transfer.js';
+export { allSay, connectTo } from './agree.js';
 export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';
 export { highestCost, outcome, readSigned, send, type Sent } from './sending.js';
 export { toStellarSignature, type AskPasskey, type PasskeyAnswer } from './signature.js';
