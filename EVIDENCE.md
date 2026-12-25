@@ -1,8 +1,76 @@
 # Evidence
 
-Every contract and transaction here is ours. All of it is on Stellar **testnet**.
+Every contract and transaction here is ours. All of it is on Stellar **testnet**. Two tests ran on a private
+network instead. They say so, and have no links.
 Each transaction was checked on Horizon, a second source next to the connection
 that sent it. The same facts for programs: [deployments/testnet.json](deployments/testnet.json).
+
+## Contents
+
+**State**
+
+- [What works and what does not](#what-works-and-what-does-not)
+
+**Rescues by a person**
+
+- [A person rescues a wallet from a deleted website](#a-person-rescues-a-wallet-from-a-deleted-website)
+- [A person rescues a wallet into Varial (formerly Freighter)](#a-person-rescues-a-wallet-into-varial-formerly-freighter)
+- [A real finger, 23 December 2026](#a-real-finger-23-december-2026)
+
+**Rescues by a script**
+
+- [One command shows it all](#one-command-shows-it-all)
+- [One token at a time, without our contract](#one-token-at-a-time-without-our-contract)
+- [A dress rehearsal for real money](#a-dress-rehearsal-for-real-money)
+- [Our own small story, with test money](#our-own-small-story-with-test-money)
+- [Wallets made with passkey-kit](#wallets-made-with-passkey-kit)
+- [The same rescue through the extension](#the-same-rescue-through-the-extension)
+- [A passkey rescue after the website is gone](#a-passkey-rescue-after-the-website-is-gone)
+- [Only a browser, everything online](#only-a-browser-everything-online)
+- [The try page](#the-try-page)
+- [A wallet that sleeps](#a-wallet-that-sleeps)
+
+**Phoenix and the sample app**
+
+- [Leaving Phoenix](#leaving-phoenix)
+- [The sample app](#the-sample-app)
+
+**Contracts and costs**
+
+- [Contracts](#contracts)
+- [The rescue contract](#the-rescue-contract)
+- [The exit contract](#the-exit-contract)
+- [The very first deployment](#the-very-first-deployment)
+- [The check for wallet teams](#the-check-for-wallet-teams)
+
+## What works and what does not
+
+State on 25 December 2026.
+
+| Part | State | Proof |
+|---|---|---|
+| A person rescues a wallet from a deleted website | Works on testnet. A finger on a phone found the wallet, and a laptop PIN approved the exit | [transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc), [the full story](#a-person-rescues-a-wallet-from-a-deleted-website) |
+| The same, into the person's own Varial (formerly Freighter) wallet, with everything online | Works on testnet. The website was still there, so the extension warned first | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [the full story](#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
+| One-command demo | Works on testnet with the real extension and a virtual passkey reader | [one run](#one-command-shows-it-all), [script](demo/demo.mjs) |
+| Someone else's passkey, a changed amount, a changed address | All three refused by testnet, nothing moved | [transactions](#three-attacks-in-the-same-run-all-refused) |
+| Every screen of the extension and the page for the new wallet | Works on testnet, also in a run that causes every problem it can | [transaction](https://stellar.expert/explorer/testnet/tx/9ace30f0835e9dfe3671de7e0eb2a4e66fb74c9185906e9c625b49dccc028420), [script](demo/rescue.mjs), [tests](apps/extension/test) |
+| Only a browser: our page online, the extension from its download button, and a wallet of another website | Works on testnet with a virtual passkey reader | [transaction](https://stellar.expert/explorer/testnet/tx/51788fdf1a7bc21e6fcb5fed865ff173773680b3bf8624dcfd5a37139c9bb8dd), [script](demo/online.mjs) |
+| Try page: make a wallet, lose its website, rescue it | Works on testnet with a virtual passkey reader. A person also did it with a finger on an Android phone, [without a saved transaction](#the-try-page) | [transaction](https://stellar.expert/explorer/testnet/tx/fb6fd8d7bd2bf3e6502d94c71c4db561eb73f0fba50b4815abb55bded08afcf3), [script](demo/pages.mjs) |
+| Leaving Phoenix with your own wallet | On mainnet we ran trials only and sent no real exit yet. On testnet a full exit works, stake included, in a pool that runs Phoenix's own code | [transaction](https://stellar.expert/explorer/testnet/tx/6799c3c231656e6b82592e82d69de29197c173dc628d221d0f888f208845c73a), [the full story](#leaving-phoenix), [tests](packages/core/test/phoenix-exit.test.ts) |
+| Home page: looks inside an address, tries an exit from every Phoenix pool | Works. It reads live from Stellar mainnet and moves nothing | [script](demo/pages.mjs), [tests](packages/core/test/phoenix.test.ts) |
+| Sample app: a savings app of our own that never had a website | On testnet. Anyone can try the exit on our home page without a wallet | [real exit](https://stellar.expert/explorer/testnet/tx/c78145f1fe7958f885c46c2529daae9576d092174c6372230af8e2189f6b572e), [address](#the-sample-app), [tests](contracts/sample-app/src/test.rs) |
+| Check for wallet teams | Works on testnet. It reads mainnet too, but we have not run it on a mainnet passkey wallet. It does not test the passkey itself | [our sample wallet](#the-check-for-wallet-teams), [tests](packages/core/test/check.test.ts) |
+| Wallet finder | Same address as the passkey-kit package and as a real Smart Account Kit wallet | [test](tests/finder/passkey-kit.test.js), [rescue script](demo/rescue-without-screens.mjs) |
+| Rescue contract: moves tokens out of a passkey wallet, and can do nothing else | On testnet | [tests](contracts/rescue/src/test.rs), [tests with the real wallet codes](tests/rescue/src/real.rs), [address](#contracts) |
+| A wallet that nobody used for months, so Stellar put it to sleep | Found and rescued on a private network with the real Stellar software, for all three wallet codes that we accept | [script](tests/asleep/run.mjs), [one run](#a-wallet-that-sleeps) |
+| Exit contract: our older one, only for the sample app | On testnet. [Do not send tokens to it](SECURITY.md#the-older-exit-contract) | [tests](contracts/exit/src/test.rs), [address](#contracts) |
+| Every page works for a screen reader and with the Tab key alone | Tested by a script at two sizes, not yet by a person who needs it | [script](demo/pages.mjs) |
+| Wallets made with passkey-kit | Works on testnet with the real extension and a virtual passkey reader, for two of the oldest codes. Ten codes pass our tests. [In four of them](#wallets-made-with-passkey-kit) anybody can replace the passkey, and then nobody can help | [transaction](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [transaction](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef), [script](demo/kit-wallets.mjs), [tests](tests/rescue/src/real/kit.rs) |
+| The rescue of another site's passkey on a phone | Not yet. Phone browsers do not run our extension | |
+| The way for real money: one token, one approval, no contract of ours | Works on testnet with the real extension and a virtual passkey reader | [transactions](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
+| The same with real rescues switched on | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
+| A rescue of real money | Not done yet. The choice is visible on our page and locked | [the setting](packages/ui/src/real-rescues.ts) |
+| Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
 
 ## Contracts
 
@@ -353,6 +421,68 @@ wallet only. Whoever still has the right passkey can move everything out before 
 changed new wallet, an approval used twice, a passkey that has run out, a passkey with limits, and a wallet that sleeps.
 On testnet we did a whole rescue with two of the ten.
 
+## One token at a time, without our contract
+
+Run on 25 December 2026 with `npm run test:one-by-one`, on testnet. This is the way that we built for real money. No
+contract of ours is in between: the passkey approves one plain transfer on the token itself, and the new wallet sends it and
+pays the cost. [The script](demo/one-by-one.mjs) went through our real pages and the real extension code. The website of the
+wallet was switched off before.
+
+Old wallet: [`CA7C6WT574UMO3DQUGOPBXGGOI2LNNLWQELH7LRHLMWH3RSZV44IHLLC`](https://stellar.expert/explorer/testnet/contract/CA7C6WT574UMO3DQUGOPBXGGOI2LNNLWQELH7LRHLMWH3RSZV44IHLLC)
+
+| What moved | Network cost | Transaction |
+|---|---|---|
+| First a small part: 1 XLM | 0.0209575 XLM | [d3ba1133…](https://stellar.expert/explorer/testnet/tx/d3ba1133358db3c45fadeb62aea68bfe2261a5a9a3e7c70892707012ca82f411) |
+| Then the rest: 99 XLM | 0.0013115 XLM | [1ef3ca22…](https://stellar.expert/explorer/testnet/tx/1ef3ca2256ed661c2e7e988d75b950701a2ca625de0d02e422ad79b637be1ee8) |
+| 3 test USDC | 0.0013336 XLM | [3b699a47…](https://stellar.expert/explorer/testnet/tx/3b699a47bb93a96724c0081afce57296e6461c23bea1685038099eefd3580109) |
+
+Before the first move the screen said that it costs at most 0.0428279 XLM.
+
+One token could not go at first, because the new wallet did not accept it yet. The other one went without it. The
+script also tried three attacks with a real approval: the same approval twice, a new wallet of somebody else, and a bigger
+amount. Stellar refused all three in the trial. They were not sent, so there are no links.
+
+[Tests with the real files of all thirteen wallet codes](tests/rescue/src/real/direct.rs) try the right passkey, a wrong one, a
+changed amount, a changed new wallet, an approval used twice, and one that is too old.
+
+**What this does not show:** the passkey reader was virtual, a script did the clicking, and it was test money.
+
+## A dress rehearsal for real money
+
+Run on 25 December 2026 with `npm run test:real-money`. We send nothing on mainnet to test our screens. So
+[the script](tests/real-money/run.mjs) starts a private Stellar network on the computer and gives it the name of mainnet. The
+website and the extension were built with real rescues switched on. They cannot see a difference, except that the money is worth nothing.
+
+| What moved | Network cost |
+|---|---|
+| First a small part: 1 XLM | 0.0209 XLM |
+| Then 500 XLM, our limit for one move | 0.0013 XLM |
+| Then the last 99 XLM | 0.0013 XLM |
+
+The script also caused these problems, and nothing moved each time:
+
+- One of the two connections lied about the wallet, or only one answered. The rescue stopped.
+- Varial (formerly Freighter) was on the wrong network, also right before the signature. Nothing was signed until it was right again.
+- We came from the page with test money. The test wallet was forgotten, and none was offered.
+
+**What this does not show:** real money, a real passkey reader, or the real prices of mainnet. A private network has no public links.
+
+## Our own small story, with test money
+
+Run on 25 December 2026 with `npm run test:own-money`, on testnet. It is the exact story that we want to do later with 5 XLM of
+our own real money. [The script](demo/own-money.mjs) made a wallet on [a small site of our own](demo/own-money-site),
+deleted that site, saw the answer 404, and rescued the money one token at a time.
+
+| Step | Transaction |
+|---|---|
+| The wallet is made | [ee363d57…](https://stellar.expert/explorer/testnet/tx/ee363d57e06e099667f0215acd62d31a14e497a1c97474edd236a639079362d2) |
+| 5 XLM go into it | [0180ccb0…](https://stellar.expert/explorer/testnet/tx/0180ccb0c7fb47aaff737a9b874e8372c039e7489a54bc1af33678d9d748228b) |
+| Rescued: 1 XLM | [f1f67d24…](https://stellar.expert/explorer/testnet/tx/f1f67d247a198d8b5a8df6bc70c6ab5764817fdbf394e4b27696190a91c57cc1) |
+| Rescued: the other 4 XLM | [4b6a1a3a…](https://stellar.expert/explorer/testnet/tx/4b6a1a3a4e611973f841b339cb1c1e5534a1427ab932e1a66d075f449f2cbb48) |
+
+**What this does not show:** the site was on the computer and not on the internet, the passkey reader was virtual, and the money was
+test money. No real money was moved yet.
+
 ## A wallet that sleeps
 
 Stellar puts everything to sleep that nobody uses for some months. A dead website causes exactly that.
@@ -396,7 +526,9 @@ real first-time costs. That contract is not used.
 | One real exit of 100 XLM | 0.0015099 XLM | [5b212cc7…](https://stellar.expert/explorer/testnet/tx/5b212cc7a9b597493055869392ce927f1168319a98a092d496b374b15634b511) |
 
 **Keeping code alive is the expensive part.** Testnet keeps new contract code
-for only 7 days. Making it last 170 days cost 57.5 XLM. Mainnet has its own prices. We have not measured them.
+for only 7 days. Making it last 170 days cost 57.5 XLM. Mainnet has its own prices. On 25 December 2026
+we asked mainnet for them, without sending anything: uploading our rescue contract would cost 9.86 XLM, with 120 days of life for its
+code. We do not need it there, because [the way for real money](#one-token-at-a-time-without-our-contract) uses no contract of ours.
 
 ## A real finger, 23 December 2026
 

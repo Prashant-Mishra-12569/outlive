@@ -5,14 +5,21 @@ what Outlive does with that power, what stops misuse, and what is not done yet.
 Every point links to the code or the test that shows it. [A longer list](docs/threats.md) goes
 through every way of stealing that we could think of, each with its test.
 
-**Not audited.** The rescue of a passkey wallet works on Stellar testnet only. The page for
-leaving Phoenix works with real money, but uses no contract of ours: your own wallet calls
+**Beta, not audited.** Today the rescue of a passkey wallet works with test money. There are two ways:
+
+| | Test money | Real money |
+|---|---|---|
+| State | Works on testnet | Built, but [switched off](packages/ui/src/real-rescues.ts) until we have rescued 5 XLM of our own. Everybody can [practise it with test money](docs/test-it-yourself.md#test-3-the-way-for-real-money-with-test-money) |
+| How | All tokens in one step, through our [rescue contract](#the-rescue-contract) | [One token at a time](#the-way-for-real-money), without any contract of ours |
+| Connections to Stellar | One | Two, run by different people, that must say the same |
+
+The page for leaving Phoenix works with real money, but uses no contract of ours: your own wallet calls
 Phoenix’s contract.
 
 ## What we protect
 
 - **The tokens in the old wallet.** The ones you choose go to the one new wallet that you
-  approve, in the full amount, or nothing moves.
+  approve, in the full amount, or nothing moves. With real money that is one token at a time.
 - **Your passkey.** The browser and your device keep it. We only get an answer to one question.
 - **Your access to other sites.** The extension may use a site only after Chrome
   asks you.
@@ -26,25 +33,33 @@ Phoenix’s contract.
 | It warns when the site still answers. You must type the site's name to go on | [test of the check](apps/extension/test/site.test.ts), [script through the screens](demo/rescue.mjs) |
 | A page may send it one thing: the address of the new wallet. A message with anything more is refused | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
 | Only our website, and the same page on your own computer (`localhost`, ports 4180 to 4189), may send it a message. All others are refused | [manifest test](apps/extension/test/manifest.test.ts), [origin test](apps/extension/test/requests.test.ts) |
-| It makes the text for the passkey itself. The first time it is random and only finds your wallet. The second time it is the rescue on your screen | [App.tsx](apps/extension/src/App.tsx), [rescue.ts](packages/core/src/rescue.ts) |
+| It makes the text for the passkey itself. The first time it is random and only finds your wallet. After that it is the move on your screen, once for each approval | [App.tsx](apps/extension/src/App.tsx), [rescue.ts](packages/core/src/rescue.ts) |
 | It tries the rescue before it asks for the approval. If the trial fails, it stops | [MoveStep.tsx](apps/extension/src/MoveStep.tsx), [test](packages/core/test/rescue.test.ts) |
 | You paste the address of your new wallet, copied from that wallet. The extension compares all 56 characters with the one that our page sent, and does not show it before | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
 | It sends no transaction. It gives the approval once, only to the tab that asked | [test](apps/extension/test/requests.test.ts) |
+| Test money or real money: it learns this from the address of our page, which Chrome tells it, and not from the message. When the page changes its money, everything from before is forgotten and the rescue tab closes | [requests.ts](apps/extension/src/requests.ts), [test](apps/extension/test/requests.test.ts) |
+| While real rescues are switched off, it does not listen to a page that asks for real money | [test](apps/extension/test/requests.test.ts) |
 | It keeps a rescue only in the memory of the browser. Web pages cannot read it | [store.ts](apps/extension/src/store.ts) |
 
 We have no server. The extension talks to the site you typed, to see if it answers, and
-to one public Stellar testnet connection ([its address](deployments/testnet.json)).
+to public connections to Stellar: one for test money, and two that must agree for real money
+([their addresses](packages/ui/src/network.ts)).
 All its code and fonts are inside the package.
 
 ## What an approval can do
 
-The passkey signs one exact rescue: this old wallet, these amounts, this new wallet
+**With test money, through our contract.** The passkey signs one exact rescue: this old wallet, these amounts, this new wallet
 ([test](packages/core/test/sample.test.ts)). The approval works once, for about 5 minutes, and
 only on one network. It also needs the new wallet to sign. So whoever steals an approval cannot
 send the tokens anywhere else. [These tests](tests/rescue/src/real.rs) use the real wallet codes
 from Stellar and real passkey signatures: `an_approval_works_once`, `an_approval_runs_out`,
 `a_signed_approval_fits_nothing_else`, `an_approval_for_one_network_is_worth_nothing_on_the_other`,
 `the_wrong_people_move_nothing`.
+
+**One token at a time, the way for real money.** The passkey signs one plain transfer: this token, this amount, this new
+wallet. It works once, for about 5 minutes, and only on one network. Here the new wallet does not have to approve. So
+somebody who steals the approval could send it, but the money can only go to your new wallet.
+[These tests](tests/rescue/src/real/direct.rs) use all thirteen wallet codes that we accept.
 
 ## What could someone try?
 
@@ -70,9 +85,23 @@ from Stellar and real passkey signatures: `an_approval_works_once`, `an_approval
 | One token fails halfway | Everything is undone | [test](contracts/rescue/src/test.rs), `all_or_nothing` |
 | A stranger starts a rescue for you | Both wallets must approve | [test](contracts/rescue/src/test.rs), `both_wallets_must_approve` |
 
+## The way for real money
+
+- **Nothing of ours is in between.** The old wallet approves a plain transfer on the token itself. The new wallet sends it
+  and pays the cost. [The code](packages/core/src/transfer.ts), [its tests](packages/core/test/transfer.test.ts)
+- **Only XLM, USDC and EURC**, by their exact addresses.
+- **Not more than 500 XLM, 100 USDC or 100 EURC in one move.** The first move is a small part, at most 1.
+- **Two connections must agree** about the wallet, the balances and the trial. If they do not, or only one answers, we stop.
+- **You see before every approval:** the token, the exact amount, the whole new address and the highest cost.
+- **You must tick "I understand"** next to "Beta, not audited" before you sign.
+- **Afterwards we read both balances** from Stellar and show them.
+
+What our contract does and this way does not: it moves all tokens in one step, and it undoes everything when a balance is
+not right. Here each token goes alone. That is why only three well-known tokens may go this way.
+
 ## The rescue contract
 
-The [rescue contract](contracts/rescue/src/lib.rs) moves the tokens of a passkey wallet. It takes
+The [rescue contract](contracts/rescue/src/lib.rs) moves the tokens of a passkey wallet with test money. It takes
 only a list of tokens and amounts. It can call `transfer` from the old wallet to the new one, and
 nothing else that moves money. It holds no money, and it has no function to change its code
 ([test](demo/test/threats.test.mjs), it reads the finished file).
@@ -114,7 +143,9 @@ safety net. It does not know every dangerous function.
 
 - **No audit.** We broke the contracts on purpose in 84 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
-- **The rescue is on testnet only.** The [rescue contract](deployments/testnet.json) is not on mainnet.
+- **Nobody has rescued real money yet.** The way for it was tested on testnet, and on
+  [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money), both by a script. It stays switched
+  off until we have done it with 5 XLM of our own. Our [rescue contract](deployments/testnet.json) is on testnet only.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
   exits that we link to are on testnet, out of a pool with the same code as Phoenix’s.
 - **Only wallets made with Smart Account Kit or passkey-kit**, with one passkey that may approve
@@ -134,7 +165,7 @@ safety net. It does not know every dangerous function.
 - **An installed extension does not update itself.** Our page notices an old one and asks you to add the new one.
 - **Another program on your computer could use one of these ports.** It could ask the extension to open a
   rescue, but it cannot approve anything. Close a rescue tab that you did not open.
-- **A bad Stellar connection can lie to your eyes.** It can show wrong balances, or hide rewards that Phoenix owes you. It cannot
+- **A bad Stellar connection can lie to your eyes.** With test money we ask only one. It can show wrong balances, or hide rewards that Phoenix owes you. It cannot
   change what the passkey signs. The page shows the highest cost before the new wallet signs. You can check a result on another Stellar website.
 - **Somebody could put a strange contract at the address that we work out from your passkey.** The public
   toolkits share their naming keys, so anybody can. It cannot take your tokens, but it could hide your real

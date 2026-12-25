@@ -1,10 +1,13 @@
 # What could go wrong, and what stops it
 
-This list is about the rescue of a passkey wallet. We wrote it as if we wanted to steal the
+This list is about the rescue of a passkey wallet, in both ways: all tokens together through our
+contract, with test money, and [one token at a time](#one-token-at-a-time-without-our-contract), the way for real money. We wrote it as if we wanted to steal the
 money ourselves. Every line names a test. [A test](../demo/test/threats.test.mjs) checks that each
 of them exists. Our own review is **not an audit**.
 
 ## The contract
+
+We use it with test money only.
 
 | What could go wrong | What stops it | Test |
 |---|---|---|
@@ -34,6 +37,8 @@ of them exists. Our own review is **not an audit**.
 
 ## A stolen approval
 
+This part is about the way through our contract.
+
 | What could go wrong | What stops it | Test |
 |---|---|---|
 | A thief changes the amount, the token, the new wallet or the contract | Then it is no longer what the passkey signed | [a_signed_approval_fits_nothing_else](../tests/rescue/src/real.rs), [a_damaged_approval_never_moves_anything_else](../tests/rescue/src/real.rs) |
@@ -43,6 +48,39 @@ of them exists. Our own review is **not an audit**.
 | It is used twice | It works once | [an_approval_works_once](../tests/rescue/src/real.rs) |
 | It is used tomorrow | It stops working after about 5 minutes | [an_approval_runs_out](../tests/rescue/src/real.rs) |
 | An approval with test money is used on the network with real money | The name of the network is part of what the passkey signs | [an_approval_for_one_network_is_worth_nothing_on_the_other](../tests/rescue/src/real.rs) |
+
+## One token at a time, without our contract
+
+This is the way for real money. Real rescues are built, but switched off, and nobody has done one yet. The old wallet approves a
+plain transfer on the token itself. The new wallet sends it and pays the cost.
+
+| What could go wrong | What stops it | Test |
+|---|---|---|
+| **A thief sends a stolen approval.** The new wallet does not have to approve here | The money can only go to the new wallet that you approved, in the amount that you approved. The thief would only pay the cost for you | [the passkey sees exactly this transfer, with one rule number, for 60 ledgers](../packages/core/test/transfer.test.ts), [a_changed_plain_transfer_moves_nothing](../tests/rescue/src/real/direct.rs) |
+| The new address has a mistake, or nobody has its key | On our page the new wallet sends the transaction itself, so its key must be there. You paste its whole address. The first move is a small part, at most 1 XLM, USDC or EURC | [first a small part, then the rest up to the limit](../packages/core/test/transfer.test.ts), [the new address must come from the wallet, whole and exact](../apps/extension/test/requests.test.ts) |
+| Somebody else’s passkey | The old wallet checks it and refuses. We refuse it before anything is sent | [a_plain_transfer_needs_the_right_passkey](../tests/rescue/src/real/direct.rs), [another passkey, another wallet or too much is refused before anything is sent](../packages/core/test/transfer.test.ts) |
+| The amount, the token or the new address is changed after the approval | Then it is no longer what the passkey signed | [a_changed_plain_transfer_moves_nothing](../tests/rescue/src/real/direct.rs), [a changed approval stops at the trial with the real approval](../packages/core/test/transfer.test.ts) |
+| It is used twice, or much later | It works once, and for about 5 minutes | [a_plain_transfer_works_once](../tests/rescue/src/real/direct.rs), [a_plain_transfer_runs_out_after_sixty_ledgers](../tests/rescue/src/real/direct.rs) |
+| An approval with test money is used with real money | The name of the network is part of what the passkey signs. Our page builds it again for its own network and compares | [a_plain_transfer_for_one_network_is_nothing_on_the_other](../tests/rescue/src/real/direct.rs), [the page refuses everything that is not our transfer to this wallet on this network](../packages/core/test/transfer.test.ts) |
+| An approval of one way is used on the other way | Both ways refuse it | [the_two_ways_do_not_mix](../tests/rescue/src/real/direct.rs), [an approval of one way is not accepted on the other](../packages/core/test/transfer.test.ts) |
+| A token that takes a fee, lies or locks | Nothing in between compares the balances here. So we move only XLM, USDC and EURC, by their exact addresses, and read both balances from Stellar afterwards. The maker of USDC or EURC can still lock a wallet. The other tokens can go then | [only XLM, USDC and EURC, by their exact addresses](../packages/core/test/transfer.test.ts), [the script, one token at a time](../demo/one-by-one.mjs) |
+| We made a mistake, and everything is lost at once | One move is never more than 500 XLM, 100 USDC or 100 EURC, and the first one is small | [up to our limit and not one unit more](../packages/core/test/transfer.test.ts), [first a small part, then the rest up to the limit](../packages/core/test/transfer.test.ts) |
+| A connection asks for more approvals, or for something else | We compare the trial with exactly this transfer, and stop | [stops when it wants anything else, more approvals, or does not work](../packages/core/test/transfer.test.ts) |
+
+## Test money and real money
+
+| What could go wrong | What stops it | Test |
+|---|---|---|
+| The page changes from test money to real money, and something from before stays | The page starts from zero. The extension forgets the approval, gives the permission back and closes its tab | [when the page changes its money, the approval, the permission and the screen from before are gone](../apps/extension/test/requests.test.ts), [the script, one token at a time](../demo/one-by-one.mjs) |
+| Real money moves although real rescues are switched off | The extension does not listen to the page for real money then, and the page shows no way in | [only our three rescue pages may ask, and real money only when it is switched on](../apps/extension/test/requests.test.ts) |
+| You think that it is test money, and it is real | You choose first, and nothing is chosen for you. Every screen says "Test money" or "Real money", in words and in another colour | [every screen of the test-money pages says "Test money"](../demo/pages.mjs), [the script for real money, on a private network](../tests/real-money/run.mjs) |
+| Varial (formerly Freighter) is on the other network | We ask it before every signature, show how to switch, and go on when it is right | [Varial on the wrong network: the page says how to switch, sees the change and goes on by itself](../demo/pages.mjs), [the script for real money, on a private network](../tests/real-money/run.mjs) |
+| One connection lies about your wallet, your balances or the trial of a real rescue | Two connections, each run by somebody else, must say the same. When only one answers, we stop | [different answers stop, and so does one that does not answer](../packages/core/test/transfer.test.ts), [two names of the same connection are not two connections](../packages/core/test/transfer.test.ts), [the script for real money, on a private network](../tests/real-money/run.mjs) |
+| A test wallet of our page receives real money, and its key is gone when the tab closes | It does not exist on the network with real money | [a test wallet from the try page is never offered for real money](../apps/web/test/real-money.test.ts) |
+| Our contract, or a wrong copy of it, gets real money | The way for real money does not know any contract of ours | [our contract never gets real money](../packages/core/test/transfer.test.ts) |
+
+**What this does not stop:** two connections can be wrong together. Then the screen could show wrong balances. What the
+passkey signs would still be exactly the token, the amount and the new wallet that you saw.
 
 ## A stolen guard key
 
@@ -132,13 +170,3 @@ One key can stop the contract. [The security page](../SECURITY.md#the-guard-key)
 | The app of the new wallet changes the transaction | We compare every part and stop | [a wallet that changes anything is refused](../packages/core/test/sending.test.ts) |
 | It is a test wallet from our try page, and its key is gone when the tab closes | A test wallet does not exist outside the test network | [a test wallet from the try page is never offered for real money](../apps/web/test/real-money.test.ts) |
 | The new wallet cannot hold the token | We say so before the passkey is asked | [a new wallet that is missing or cannot hold a token stops before the trial](../packages/core/test/rescue.test.ts) |
-
-## Still to come, before real money
-
-These need the step that keeps real and test money apart. Until then the rescue works on testnet only.
-
-- Links and receipts must name the right network. Today they always say testnet.
-- Two connections that do not belong together must agree about the wallet, the balances and the trial.
-- Before every rescue we compare the code of the contract on Stellar with the code that we tested. The same code
-  can also run at another address with another guard, so we compare the address and the guard too.
-- The settings of the two networks can never mix.

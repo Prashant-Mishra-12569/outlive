@@ -6,6 +6,11 @@ import { test } from 'node:test';
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const SCRIPTS = {
+  'demo/rescue.mjs': 'the script through the screens',
+  'demo/one-by-one.mjs': 'the script, one token at a time',
+  'tests/real-money/run.mjs': 'the script for real money, on a private network',
+};
 
 test('every threat names a test, and every named test exists', () => {
   const rows = read('docs/threats.md').split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| What could go wrong'));
@@ -15,9 +20,10 @@ test('every threat names a test, and every named test exists', () => {
     assert.ok(named.length > 0, `No test for: ${row}`);
     for (const [, name, file] of named) {
       const code = readFileSync(`${root}${file}`, 'utf8');
-      // The only proof that is not one test: the script that goes through every screen.
-      if (file === 'demo/rescue.mjs' && name === 'the script through the screens') continue;
-      const exists = file.endsWith('.rs') ? new RegExp(`#\\[test\\]\\s+(#\\[[^\\n]+\\s+)*fn ${name}\\(`).test(code) : code.includes(`test('${name}'`);
+      // The only proofs that are not one test: the scripts that go through every screen.
+      if (SCRIPTS[file] === name) continue;
+      const exists = file.endsWith('.rs') ? new RegExp(`#\\[test\\]\\s+(#\\[[^\\n]+\\s+)*fn ${name}\\(`).test(code)
+        : file === 'demo/pages.mjs' ? code.includes(`  '${name}': async () => {`) : code.includes(`test('${name}'`);
       assert.ok(exists, `${file} has no test called "${name}"`);
     }
   }
