@@ -7,6 +7,8 @@ export const PAGES = [`${SITE}/*`, 'http://localhost/*'];
 /** Chrome lets every page on localhost through, so we look again. Our page uses port 4180, or one of the next nine when that is taken. */
 const isOurs = (origin: string) => origin === SITE || /^http:\/\/localhost:418\d$/.test(origin);
 
+/** Belongs to no page. Chrome never gives a tab this number. */
+const NO_TAB = -1;
 /** A person needs one screen, and maybe a second one. */
 export const MOST_OPEN = 3;
 
@@ -101,7 +103,9 @@ export async function answer(
   }
   // One token at a time: the person pressed "I am finished" on our screen.
   if (mine.state === 'finished') {
-    await store.remove(mine.id);
+    // A permission that the browser did not take back stays written down, for no page any more. We try again when our screen closes.
+    if (mine.permission) await store.put({ ...mine, siteTab: NO_TAB });
+    else await store.remove(mine.id);
     return { state: 'finished' };
   }
   // One token at a time: the page took an approval after our screen was closed. Nothing more comes from there.

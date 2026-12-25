@@ -36,6 +36,8 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
   const [arrived, setArrived] = useState('');
   const [busy, setBusy] = useState('Reading your tokens from Stellar…');
   const [problem, setProblem] = useState<Message & { needsToken?: boolean }>();
+  /** The old wallet holds another amount than a moment ago. It stays on the screen while we read and try again. */
+  const [changed, setChanged] = useState(false);
   const [round, setRound] = useState(0);
   /** Only the newest trial may change the screen. */
   const newest = useRef(0);
@@ -102,6 +104,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
     if (!token) return;
     setProblem(undefined);
     setArrived('');
+    setChanged(false);
     setBusy('Trying it one more time…');
     try {
       const { servers, now, trial: again } = await tryIt();
@@ -111,7 +114,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
         return;
       }
       const before = await allSay(servers, (s) => balanceOf(s, network.passphrase, token.contract, wallet.address));
-      if (before !== held) { await load(); setProblem({ title: 'The amount in your old wallet changed', text: 'Nothing moved. We read it again. Look at the new amount.' }); return; }
+      if (before !== held) { setChanged(true); await load(); return; }
       // The clock and the newest ledger of every connection. The older ledger counts, so the approval never lasts too long.
       await Promise.all(servers.map((s) => stellarTime(s)));
       const ledger = Math.min(...await Promise.all(servers.map(async (s) => (await s.getLatestLedger()).sequence)));
@@ -169,7 +172,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
           {tokens.map((t) => (
             <li key={t.contract}>
               <label>
-                <input type="radio" name="token" checked={chosen === t.contract} disabled={!!busy} onChange={() => { setArrived(''); setChosen(t.contract); }} />
+                <input type="radio" name="token" checked={chosen === t.contract} disabled={!!busy} onChange={() => { setArrived(''); setChanged(false); setChosen(t.contract); }} />
                 <span>{t.code}</span><b>{amount(t.amount, t.decimals)}</b>
               </label>
             </li>
@@ -180,6 +183,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       {unread.length > 0 && <p className="warning">We could not read {unread.join(' and ')}. You may still hold some of it. Try again in a minute.</p>}
       {tokens?.length === 0 && <p className="warning">We see none of these tokens in this wallet now.</p>}
       {busy && <Working>{busy}</Working>}
+      {changed && <p className="warning" role="status">The amount in your old wallet changed, so we stopped. Nothing moved. Look at the new amount, then press the button again.</p>}
       {trial && !busy && <p className="good" role="status">We tried it, and nothing moved. It works.</p>}
       {problem && (
         <Problem {...problem}>

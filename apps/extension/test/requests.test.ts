@@ -180,6 +180,13 @@ describe('one token at a time', () => {
     await leftScreen(9, true, store, back);
     expect(await ask({ to }, practice)).toEqual({ state: 'finished' });
     expect(saved.size).toBe(0);
+    // The browser did not take the permission back. We try again when our screen closes.
+    await ask({ to }, practice);
+    await store.put({ ...only(), state: 'finished', permission: 'https://old-wallet.com/*' });
+    expect(await ask({ to }, practice)).toEqual({ state: 'finished' });
+    await leftScreen(9, true, store, back);
+    expect(back).toHaveBeenCalledWith('https://old-wallet.com/*');
+    expect(only().permission).toBeUndefined();
   });
 
   test('it keeps the permission between two tokens, also when another rescue of the same site ends', async () => {
