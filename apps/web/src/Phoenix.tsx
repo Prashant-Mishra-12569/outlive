@@ -43,7 +43,7 @@ export function Phoenix() {
           <>
             <p className="soft">Phoenix is a trading app on Stellar. If its website does not work for you, your own wallet can ask its contracts directly.</p>
             <PhoenixSite />
-            <a className="button" href="/phoenix">Leave Phoenix</a>
+            <a className="button small" href="/phoenix">Leave Phoenix here</a>
           </>
         )}
       </div>

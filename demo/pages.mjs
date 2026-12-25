@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
+import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import axe from 'axe-core';
 import { chromium, devices } from 'playwright';
 import { addReader, serveFolder } from './browser.mjs';
@@ -48,10 +48,10 @@ const allow3D = (page) => page.route('**/worker*.js', async (route) => {
 });
 
 /** A stand-in for the extension of Varial (formerly Freighter). It only shares an address on the test network, and signs nothing. */
-const varial = (page, address) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
+const varial = (page, address, network = Networks.TESTNET) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
   if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
   postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, networkDetails: { network: 'TESTNET', networkName: 'Test Net', networkPassphrase } }, location.origin);
-}), [address, Networks.TESTNET]);
+}), [address, network]);
 
 const field = (page) => page.getByRole('textbox', { name: 'Stellar address', exact: true });
 const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).click();
@@ -202,7 +202,7 @@ const checks = {
       const dear = { part: { ...part, stakedSince: 1700000000n }, names: ['PHO', 'USDC'], loses: true, plan: { ...part, networkPassphrase: 'x', receives: [41000000n, 800000n], atLeast: [40000000n, 790000n], cost: 907400000n, waking: 907000000n, seconds: 1, rewards: [] } };
       const old = { part, names: ['PHO', 'USDC'], claim: { owed: [{ code: 'PHO', token: 'a', amount: 4960800000n, decimals: 7, accepted: true }], cost: 92200000n, waking: 92000000n, loses: false } };
       onmessage = ({ data: { id, ask } }) => { if (ask.what === 'leaving') postMessage({ id, reply: { is: 'done', value: { deposits: [[{ code: 'PHO', amount: 41000000n }, { code: 'USDC', amount: 800000n }]], exits: [dear, old], xlm: 100000000n, unread: 0 } } }); };`;
-    const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: `/phoenix#${owner}`, before: async (p) => { await silent(p); await p.route('**/assets/read.worker-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: answer })); } });
+    const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: `/phoenix#${owner}`, before: async (p) => { await silent(p); await varial(p, owner, Networks.PUBLIC); await p.route('**/assets/read.worker-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: answer })); } });
     const leave = page.locator('.leave'), next = page.getByRole('button', { name: 'Look at the next part' });
     await leave.getByText('You can leave').waitFor();
     assert.match(await leave.textContent(), /90\.74 XLM.*wakes it up, and that alone costs about 90\.70 XLM.*you would pay more than you get\. It is better to wait.*holds 10\.00 XLM/);
@@ -214,6 +214,20 @@ const checks = {
     await picture(page, 'phoenix-old-pool-375');
     await next.click();
     await leave.getByText('You can leave').waitFor();
+    // Real money: nobody can sign before they have read that this is a beta and ticked it.
+    await page.getByRole('button', { name: 'Connect a wallet to leave' }).click();
+    const out = page.getByRole('button', { name: 'Take my money out' }), tick = page.getByRole('checkbox', { name: /Beta, not audited\. We have only run trials here, no real exit yet\. I understand/ });
+    await tick.waitFor({ timeout: 20_000 });
+    assert.equal(await out.isDisabled(), true, 'the button works without the tick');
+    await tick.scrollIntoViewIfNeeded();
+    await picture(page, 'phoenix-understand-375');
+    await tick.check();
+    assert.equal(await out.isDisabled(), false);
+    // It stays for the next part, and "Take my rewards" needs it too.
+    await next.click();
+    assert.equal(await page.getByRole('button', { name: 'Take my rewards' }).isDisabled(), false);
+    await tick.uncheck();
+    assert.equal(await page.getByRole('button', { name: 'Take my rewards' }).isDisabled(), true);
     await done();
   },
   'when Stellar does not answer, the home page says so and shows no number': async () => {
@@ -413,7 +427,7 @@ const live = {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
       return { page, leave, press: (name) => page.getByRole('button', { name }).click(), out: async () => {
         const me = (await leave.locator('.address code').textContent()).trim(), least = Number(/at least([\d.,]+) XLM/.exec(await leave.textContent())[1]), before = await xlm(me, me);
-        assert.ok(least > 90 && least < 110, `the least is ${least} XLM`);
+        assert.ok(least > 9 && least < 11, `the least is ${least} XLM`);
         await page.getByRole('button', { name: 'Take my money out' }).click();
         await leave.getByText('Your money is out').waitFor({ timeout: 60_000 });
         await picture(page, `phoenix-3-${width}`);
@@ -471,7 +485,16 @@ const live = {
     await second.leave.getByText('You can leave').waitFor({ timeout: 60_000 });
     assert.ok(taken, 'nobody took the rewards');
     await second.out();
-    // The second deposit moved the price by more than half a percent, so the first offer must not be used.
+    // Now the price moves by more than half a percent. The amounts here are too small for that, so once the script gives the pool's own answer.
+    let moves = true;
+    await first.page.route('https://soroban-testnet.stellar.org/**', (route) => {
+      const { method, params } = route.request().postDataJSON();
+      const [op] = method === 'simulateTransaction' ? TransactionBuilder.fromXDR(params.transaction, Networks.TESTNET).operations : [];
+      const call = op?.func?.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract;
+      if (!moves || !call || call.functionName.toString() !== 'withdraw_liquidity' || scValToNative(call.args[2]) === 1n) return route.continue();
+      moves = false;
+      return route.fulfill({ json: { jsonrpc: '2.0', id: 1, result: { error: 'HostError: Error(Contract, #303)', events: [], latestLedger: 1 } } });
+    });
     await first.press('Take my money out');
     await first.leave.getByText('The pool pays less than a moment ago').waitFor({ timeout: 30_000 });
     await first.press('Look again');
