@@ -91,7 +91,7 @@ somebody who steals the approval could send it, but the money can only go to you
   and pays the cost. [The code](packages/core/src/transfer.ts), [its tests](packages/core/test/transfer.test.ts)
 - **Only XLM, USDC and EURC**, by their exact addresses.
 - **Not more than 500 XLM, 100 USDC or 100 EURC in one move.** The first move is a small part, at most 1.
-- **Two connections must agree** about the wallet, the balances and the trial. If they do not, or only one answers, we stop.
+- **Two connections must agree** about the wallet, the balances, the trial and how it ended. If they do not, or only one answers, we stop.
 - **You see before every approval:** the token, the exact amount, the whole new address and the highest cost.
 - **You must tick "I understand"** next to "Beta, not audited" before you sign.
 - **Afterwards we read both balances** from Stellar and show them.

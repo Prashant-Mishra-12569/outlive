@@ -1,7 +1,7 @@
 # How we checked the rescue
 
 This is our own work. It is **not an audit**, and nobody outside this project has checked the code.
-Here is what we ran on 23 and 24 December 2026, what it found, and what is still a risk.
+Here is what we ran from 23 to 25 December 2026, what it found, and what is still a risk.
 
 ## The tools
 
@@ -54,8 +54,8 @@ refusing would leave them in an open wallet.
 
 ## The attack reviews
 
-Each time, somebody who had not written the code tried to steal, lock or destroy money. Each review
-started from zero. The [list of threats](threats.md) grew with them.
+Each time, a fresh review tried to steal, lock or destroy money. It started from zero, without knowing how the code
+came about. These are our own reviews. Nobody from outside did them. The [list of threats](threats.md) grew with them.
 
 ### Round 1: the contract and the rescue code
 
@@ -148,6 +148,26 @@ counted, and the browser asks before you close the page while something is being
 rewards arrived, a reward that is already gone gets a "Look again", and the browser also asks before you close the
 page while we are not sure. The other three stand in the list below.
 
+### Round 8: the way for real money, from zero, two reviewers
+
+One attacked the money path, the other one our private test site and every new screen. **Nobody could send tokens to a stranger.
+Nothing critical.** One high finding in our private site, which nobody has used with real money yet, and eight medium ones:
+
+| Finding | What we did |
+|---|---|
+| High: a test left a wrong build of our private site in the folder of the real one. A wallet could not have been made with it. No money would have been lost | [The test build has a folder of its own](../demo/build-own-money-site.mjs) and opens only on our own computer |
+| The private site would have taken 5 XLM before anybody knew that Outlive can get them out | [The passkey must open the wallet once](../demo/own-money-site/wallet.js), with the same steps as in a rescue, before any money goes in |
+| The private site worked at any address. A passkey made at the wrong one could not have been found later | The real one opens at one name only, and shows that name |
+| One connection alone could say that real money had arrived, or that it had not | [Two connections must say the same about the end](../packages/core/test/sending.test.ts). Else the page says that it is not sure |
+| Somebody who sees an approval can send it first. The money still goes to the right wallet, but our page said that nothing had moved | [We look if the approval was used](../packages/core/test/transfer.test.ts), and say what happened. [A script did it for real](../demo/one-by-one.mjs) |
+| One connection alone could make the new wallet pay for things of strangers | [Both must want the same parts, for about the same price](../packages/core/test/transfer.test.ts) |
+| The page said "You are finished" when the rescue tab was closed too early, with money still in the old wallet | It says that the tab is gone, and offers to move more |
+| "Try again" could repeat an old amount for ever | It reads the balance again |
+| While the page waited for the right network, another button could start something else | Nothing else can be pressed in that time |
+
+We also fixed most of the small findings. For example, one connection alone cannot frighten you with "your passkey was removed" any more, and
+the rescue tab says that an amount stayed in the old wallet only after it has looked. Both reviewers checked the repairs once.
+
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
@@ -158,7 +178,10 @@ page while we are not sure. The other three stand in the list below.
 - **A move can carry extra text**, and our contract repeats it in its public log. No money is at risk, both wallets
   must sign it, and our page refuses it. Do not trust text in that log.
 - **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs, or lead
-  you to another contract. Before rescues with real money, two connections must agree.
+  you to another contract. With test money we ask only one. With real money two must agree, but two can be wrong together.
+- **Real money has never moved this way.** Scripts did it on testnet and on a private network, with a virtual passkey reader.
+- **With real money anybody who sees your approval can send it.** The money goes to your new wallet all the same,
+  and we say it.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.
 - **We have not left the real Phoenix with real money**, and have not taken real rewards there. We only ran trials.
 - **One connection can still be a nuisance on the Phoenix page.** It can invent waiting rewards and so stop an exit,

@@ -442,6 +442,10 @@ One token could not go at first, because the new wallet did not accept it yet. T
 script also tried three attacks with a real approval: the same approval twice, a new wallet of somebody else, and a bigger
 amount. Stellar refused all three in the trial. They were not sent, so there are no links.
 
+**Somebody else can send an approval that they have seen.** The script tried this too, in a second run on the same day: a stranger
+sent a copied approval first, in [their own transaction](https://stellar.expert/explorer/testnet/tx/afc3a2cd56dd3da6ff45114b57e1960eef9212c496a25cd287bef50119c61a2e). The money went to the
+right new wallet, because the approval names it. Our page and the extension both noticed it.
+
 [Tests with the real files of all thirteen wallet codes](tests/rescue/src/real/direct.rs) try the right passkey, a wrong one, a
 changed amount, a changed new wallet, an approval used twice, and one that is too old.
 

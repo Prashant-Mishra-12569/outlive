@@ -114,7 +114,7 @@ Nobody outside this project has checked the code. This is what we did instead:
 - **We attacked it ourselves.** [Every threat that we found](docs/threats.md) names the test that stops it, or says that
   nothing stops it. A [test](demo/test/threats.test.mjs) checks the list.
 - **We broke our contracts on purpose** in 84 small ways, and the tests noticed [all 84](docs/mutation-test.md).
-- **Eight reviews from zero** by somebody who had not written the code. [What each one found](docs/security-check.md#the-attack-reviews).
+- **Eight review rounds**, each from zero. They are our own, not from outside. [What each one found](docs/security-check.md#the-attack-reviews).
 - **The real wallet codes** from Stellar run in our [tests](tests/rescue/src/real.rs), with real passkey signatures.
 
 What is still a risk:
