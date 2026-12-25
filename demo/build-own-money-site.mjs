@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('.', import.meta.url)), real = process.argv[2] === 'real';
 const { CHECKER } = process.env, out = `${here}dist/own-money-site${CHECKER ? '-private' : real ? '-real' : ''}`;
 /** The one website name of the real site. A passkey made at another name could not be found at this one. */
-const HOST = CHECKER ? 'localhost' : real ? 'tea-caddy.prashantx.me' : '';
+const HOST = CHECKER ? 'localhost' : real ? 'tea-caddy-own-test.vercel.app' : '';
 const RPC = real ? ['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm'] : ['https://soroban-testnet.stellar.org'];
 /** The passkey checker of Smart Account Kit on each network. CHECKER is only for our private test network. */
 const checker = CHECKER ?? (real ? 'CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR' : 'CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F');
