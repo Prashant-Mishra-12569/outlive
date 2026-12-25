@@ -6,6 +6,7 @@ import {
   type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
+import { NewAddress, OpenToOthers } from './parts';
 import { comparePasted, type Rescue } from './requests';
 import type { Site } from './site';
 import { store } from './store';
@@ -99,16 +100,11 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
 
   const picked = (tokens ?? []).filter((t) => chosen.includes(t.contract));
   const stuck = tokens?.find((t) => t.contract === problem?.stuck)?.code;
-  const pasted = comparePasted(typed, rescue.to), same = pasted === 'same';
+  const same = comparePasted(typed, rescue.to) === 'same';
   return (
     <Sheet step={2} title="We found your wallet">
       <details><summary>{short(wallet.address)}</summary><FullAddress value={wallet.address} /></details>
-      {wallet.kind === 'passkey-kit' && wallet.open && (
-        <div className="warning">
-          <h2>Move everything out soon</h2>
-          <p>This old kind of wallet has a publicly known weakness: a stranger can put another passkey in it, and then yours does not open it any more. Your passkey still fits today. Do not send anything to this wallet again.</p>
-        </div>
-      )}
+      <OpenToOthers wallet={wallet} />
       {tokens && tokens.length > 0 && (
         <ul className="rows" aria-label="Your tokens">
           {tokens.map((t) => (
@@ -147,15 +143,7 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
       )}
       {picked.length > 0 && (
         <>
-          {/* We do not show the address that the page sent until it is the same. Otherwise people copy it from here, and the check protects nobody. */}
-          {same ? <div className="field">Your tokens go to<FullAddress value={rescue.to} /><small>Look into your new wallet once more. Does it show the same last 6 characters?</small></div> : (
-            <label className="field">Paste the address of your new wallet
-              <input name="new-address" className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="G…" autoComplete="off" spellCheck={false} />
-              <small>Open your new wallet, copy its address there and paste it here. Do not copy it from a web page. Only a test wallet shows its address on the Outlive page.</small>
-              {pasted === 'not-whole' && <small className="wrong" role="alert">This is not a whole address. It starts with G and has 56 characters.</small>}
-              {pasted === 'another' && <small className="wrong" role="alert">This is not the address that the Outlive page sent us. Maybe another account is open in your wallet. If you copied the right one, stop: your tokens would go to a stranger.</small>}
-            </label>
-          )}
+          <NewAddress to={rescue.to} typed={typed} onType={setTyped} />
           <p className="soft">You receive exactly these amounts, or nothing moves. The new wallet pays the network cost. You see it before you send.</p>
           <p className="soft">Your browser asks for the same passkey once more. It may want your finger, your face or the PIN of this computer.</p>
           <button className="main" disabled={!!busy || adding || !trial || !same} onClick={() => void move()}>Move these tokens</button>

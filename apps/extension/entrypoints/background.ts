@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { answer, leftScreen, type Reply } from '../src/requests';
+import { REAL_RESCUES } from '../../../packages/ui/src/real-rescues';
+import { answer, dropRescue, leftScreen, type Reply } from '../src/requests';
 import { giveBack, store } from '../src/store';
 
 export default defineBackground(() => {
@@ -16,6 +17,9 @@ export default defineBackground(() => {
     next(() => answer(message, sender, store, async (id) => {
       const tab = await browser.tabs.create({ url: `/rescue.html?id=${id}`, openerTabId: sender.tab!.id });
       return tab.id;
+    }, {
+      realRescues: REAL_RESCUES,
+      drop: (old) => dropRescue(old, store, giveBack, (tab) => browser.tabs.remove(tab).catch(() => undefined)),
     })).then((r) => reply({ ...r, version }), () => reply({ state: 'refused', version }));
     return true;
   });

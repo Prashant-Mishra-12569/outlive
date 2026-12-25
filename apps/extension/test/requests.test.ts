@@ -1,18 +1,24 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { MOST_OPEN, answer, comparePasted, leftScreen, readAddress, release, takeScreen, type Rescue, type Store } from '../src/requests';
+import { MOST_OPEN, answer, comparePasted, dropRescue, leftScreen, readAddress, release, takeScreen, type Rescue, type Store } from '../src/requests';
 
 const to = Keypair.random().publicKey();
-const page = { origin: 'http://localhost:4180', frameId: 0, tab: { id: 5 } };
+const page = { origin: 'http://localhost:4180', url: 'http://localhost:4180/rescue?money=test', frameId: 0, tab: { id: 5 } };
+const on = (search: string, more: object = {}) => ({ ...page, url: `${page.origin}/rescue${search}`, ...more });
 let saved: Map<string, Rescue>;
 let store: Store;
 const open = vi.fn(async (_id: string) => 9 as number | undefined);
-const ask = (message: unknown = { to }, sender: Parameters<typeof answer>[1] = page) => answer(message, sender, store, open);
+const back = vi.fn(async (_permission: string) => true), closeScreen = vi.fn(async (_tab: number) => {});
+let realRescues = false;
+const ask = (message: unknown = { to }, sender: Parameters<typeof answer>[1] = page) => answer(message, sender, store, open, {
+  realRescues, drop: (old) => dropRescue(old, store, back, closeScreen),
+});
 const only = () => [...saved.values()][0]!;
 
 beforeEach(() => {
   saved = new Map();
-  open.mockClear();
+  open.mockClear(); back.mockClear(); closeScreen.mockClear();
+  realRescues = false;
   store = {
     all: async () => [...saved.values()],
     put: async (r) => { saved.set(r.id, r); },
@@ -102,10 +108,76 @@ describe('one rescue', () => {
   });
 });
 
+describe('test money and real money never mix', () => {
+  const names = async () => (await store.all()).map((r) => [r.place, r.state]);
+
+  test('only our three rescue pages may ask, and real money only when it is switched on', async () => {
+    for (const search of ['', '?money=REAL', '?money=real&way=one-by-one', '?money=test&money=real', '?way=one-by-one&money=test', '?money=real#x&y', '?money=test&x=1']) {
+      const url = `${page.origin}/rescue${search}`;
+      expect(await ask({ to }, { ...page, url }), search).toEqual({ state: 'refused' });
+    }
+    for (const url of [undefined, 'nonsense', `${page.origin}/try?money=test`, `${page.origin}/?money=test`]) expect(await ask({ to }, { ...page, ...(url ? { url } : { url: '' }) })).toEqual({ state: 'refused' });
+    expect(await ask({ to }, on('?money=real'))).toEqual({ state: 'refused' });
+    expect(open).not.toHaveBeenCalled();
+    realRescues = true;
+    expect(await ask({ to }, on('?money=real'))).toEqual({ state: 'waiting' });
+    expect(await names()).toEqual([['real', 'waiting']]);
+  });
+
+  test('when the page changes its money, the approval, the permission and the screen from before are gone', async () => {
+    realRescues = true;
+    const site = 'https://old-wallet.com/*';
+    for (const [from, there] of [['?money=test', '?money=real'], ['?money=real', '?money=test'], ['?money=test&way=one-by-one', '?money=real'], ['?money=real', '?money=test&way=one-by-one']] as const) {
+      saved.clear(); back.mockClear(); closeScreen.mockClear();
+      await ask({ to }, on(from));
+      await store.put({ ...only(), permission: site, state: 'approved', approval: 'signed for the other money' });
+      const before = only().id;
+      expect(await ask({ to }, on(there)), `${from} to ${there}`).toEqual({ state: 'waiting' });
+      expect(saved.has(before)).toBe(false);
+      expect([...saved.values()].some((r) => r.approval || r.permission)).toBe(false);
+      expect([back.mock.calls, closeScreen.mock.calls]).toEqual([[[site]], [[9]]]);
+      // Going back does not bring it back.
+      expect(await ask({ to }, on(from))).toEqual({ state: 'waiting' });
+    }
+  });
+
+  test('another tab with the other money is left alone, and gets nothing of this one', async () => {
+    realRescues = true;
+    await ask({ to }, on('?money=real'));
+    await store.put({ ...only(), state: 'approved', approval: 'for real money' });
+    expect(await ask({ to }, on('?money=test', { tab: { id: 6 } }))).toEqual({ state: 'waiting' });
+    expect(await ask({ to }, on('?money=real'))).toEqual({ state: 'approved', approval: 'for real money' });
+  });
+});
+
+describe('one token at a time', () => {
+  const practice = on('?money=test&way=one-by-one');
+  test('after an approval the same rescue goes on, and no approval comes twice', async () => {
+    await ask({ to }, practice);
+    const { id } = only();
+    for (const approval of ['first', 'second']) {
+      await store.put({ ...only(), state: 'approved', approval, permission: 'https://old-wallet.com/*' });
+      expect(await ask({ to }, practice)).toEqual({ state: 'approved', approval });
+      expect(only()).toMatchObject({ id, state: 'waiting', permission: 'https://old-wallet.com/*' });
+      expect(only().approval).toBeUndefined();
+      expect(await ask({ to }, practice)).toEqual({ state: 'waiting' });
+    }
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  test('when the screen closes after an approval, the page gets the approval and then hears the end', async () => {
+    await ask({ to }, practice);
+    await store.put({ ...only(), state: 'approved', approval: 'last' });
+    await leftScreen(9, true, store, back);
+    expect(await ask({ to }, practice)).toEqual({ state: 'approved', approval: 'last' });
+    expect(await ask({ to }, practice)).toEqual({ state: 'closed' });
+    expect(saved.size).toBe(0);
+  });
+});
+
 describe('the permission for a site goes back', () => {
   const site = 'https://old-wallet.com/*';
-  const back = vi.fn(async (_permission: string) => true);
-  beforeEach(async () => { back.mockClear(); await ask(); await store.put({ ...only(), permission: site }); });
+  beforeEach(async () => { await ask(); await store.put({ ...only(), permission: site }); });
 
   test('when the screen is closed', async () => {
     await leftScreen(9, true, store, back);

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
-import { Stop, checkOwner, connect, findWallet, passkeyOf, readWallet, type PasskeyAnswer, type Wallet } from '@outlive/core';
-import { NETWORK, SITE, Problem, Sheet, Working, type Message } from '@outlive/ui';
+import { Stop, allSay, checkOwner, connectTo, findWallet, passkeyOf, readWallet, type PasskeyAnswer, type Wallet } from '@outlive/core';
+import { MoneyBar, PLACES, Problem, SITE, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
+import { OneByOne } from './OneByOne';
 import { release, takeScreen, type Released, type Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, store } from './store';
@@ -18,18 +19,39 @@ type View =
   | { at: 'elsewhere'; tab: number }
   | { at: 'site'; rescue: Rescue; opened?: Opened }
   | { at: 'move'; rescue: Rescue; opened: Opened; wallet: Wallet }
-  | { at: 'approved'; rescue: Rescue; site: Site; permission: Released };
+  | { at: 'approved'; rescue: Rescue; site: Site; permission: Released }
+  | { at: 'finished'; rescue: Rescue; site: Site; permission: Released };
 
+/** Every screen of a rescue says which money it is about. */
 export function App() {
+  const [rescue, setRescue] = useState<Rescue>();
+  return (
+    <>
+      {rescue && <MoneyBar money={PLACES[rescue.place].network.money} />}
+      <Screens onRescue={setRescue} />
+    </>
+  );
+}
+
+function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
   const [view, setView] = useState<View>({ at: 'loading' });
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('id');
     void (async () => {
       const mine = id ? await takeScreen(id, (await browser.tabs.getCurrent())?.id, store, isOurScreen) : undefined;
+      if (mine && !('elsewhere' in mine)) onRescue(mine);
       if (mine && 'elsewhere' in mine) setView({ at: 'elsewhere', tab: mine.elsewhere });
       else setView(mine && ['waiting', 'needs-token'].includes(mine.state) ? { at: 'site', rescue: mine } : { at: 'start' });
     })();
-  }, []);
+  }, [onRescue]);
+
+  /** The site goes back to the browser's own keeping. Says if that worked. */
+  const giveSiteBack = async (rescue: Rescue, site: Site) => {
+    // First take the site out of this rescue. Then two rescues that end together do not wait for each other.
+    const now = await store.get(rescue.id);
+    if (now) { const { permission: _, ...rest } = now; await store.put(rest); }
+    return release(site.permission, rescue.id, store, giveBack);
+  };
 
   switch (view.at) {
     case 'loading': return null;
@@ -44,13 +66,20 @@ export function App() {
     case 'site':
       return <SiteStep rescue={view.rescue} opened={view.opened} onFound={(opened, wallet) => setView({ at: 'move', rescue: view.rescue, opened, wallet })} />;
     case 'move':
+      if (PLACES[view.rescue.place].oneByOne) {
+        return <OneByOne rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })}
+          onFinished={async () => {
+            const permission = await giveSiteBack(view.rescue, view.opened.site), now = await store.get(view.rescue.id);
+            if (now) await store.put({ ...now, state: 'closed' });
+            setView({ at: 'finished', rescue: view.rescue, site: view.opened.site, permission });
+          }} />;
+      }
       return (
         <MoveStep rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })} onApproved={async (approval) => {
           const { site } = view.opened, { id } = view.rescue;
-          // First take the site out of this rescue. Then two rescues that end together do not wait for each other.
-          const { permission: _, ...rescue } = await store.get(id) ?? view.rescue;
-          await store.put(rescue);
-          const permission = await release(site.permission, id, store, giveBack);
+          const permission = await giveSiteBack(view.rescue, site), rescue = await store.get(id);
+          // Forgotten in the meantime, because the page changed to the other money.
+          if (!rescue) throw new Error('This rescue is over. Start again on the Outlive page.');
           // The approval is written once, as the last step. After that the page takes it, and it must not come back.
           await store.put({ ...rescue, ...(permission === 'stuck' && { permission: site.permission }), state: 'approved', approval });
           setView({ at: 'approved', rescue: view.rescue, site, permission });
@@ -63,13 +92,25 @@ export function App() {
         <Sheet step={3} title="Your passkey approved it">
           <p className="soft">Nothing has moved yet. Go back to the Outlive page. Your new wallet signs there, and then the tokens move.</p>
           <p className="soft">The approval works for this one rescue, for about 5 minutes.</p>
-          {view.permission === 'gone' ? <p className="good">We gave back the permission for {view.site.host}.</p>
-            : view.permission === 'needed' ? <p className="soft">Your other rescue of {view.site.host} still needs the permission. It gives it back at its end.</p>
-            : <p className="warning">Your browser did not take back the permission for {view.site.host}. Open chrome://extensions, choose Outlive, then Details, and remove the site there.</p>}
+          <GivenBack site={view.site} permission={view.permission} />
+          <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>
+        </Sheet>
+      );
+    case 'finished':
+      return (
+        <Sheet step={3} title="You are finished here">
+          <p className="soft">The Outlive page shows what moved. You can close this tab.</p>
+          <GivenBack site={view.site} permission={view.permission} />
           <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>
         </Sheet>
       );
   }
+}
+
+function GivenBack({ site, permission }: { site: Site; permission: Released }) {
+  return permission === 'gone' ? <p className="good">We gave back the permission for {site.host}.</p>
+    : permission === 'needed' ? <p className="soft">Your other rescue of {site.host} still needs the permission. It gives it back at its end.</p>
+    : <p className="warning">Your browser did not take back the permission for {site.host}. Open chrome://extensions, choose Outlive, then Details, and remove the site there.</p>;
 }
 
 /** Does this tab still show a screen of ours? It may be closed, or show another page by now. */
@@ -87,6 +128,7 @@ function Start() {
 }
 
 function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened | undefined; onFound: (opened: Opened, wallet: Wallet) => void }) {
+  const { network } = PLACES[rescue.place];
   const [typed, setTyped] = useState(opened?.site.host ?? '');
   const [checked, setChecked] = useState<{ site: Site; answer: SiteAnswer } | undefined>(opened);
   const [confirm, setConfirm] = useState(opened?.site.host ?? '');
@@ -131,10 +173,10 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
     setTouch(undefined);
     const challenge = crypto.getRandomValues(new Uint8Array(32)), passkey = await passkeyOf(site.host)(challenge);
     setBusy('Looking for your wallet on Stellar…');
-    const server = await connect(NETWORK.rpc);
     try {
-      const { address: found } = await findWallet(server, passkey.id, NETWORK.passphrase);
-      await open(server, { site, answer: said, touch: { challenge, passkey } }, found);
+      const servers = await connectTo(network.rpc, network.agree);
+      const { address: found } = await allSay(servers, (s) => findWallet(s, passkey.id, network.passphrase));
+      await open(servers, { site, answer: said, touch: { challenge, passkey } }, found);
     } catch (e) {
       // Anybody can put something at an address that we work out. So the person can always type the right one.
       if (e instanceof Stop && e.code !== 'NO_CONNECTION') setTouch({ challenge, passkey });
@@ -142,11 +184,11 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
     }
   });
 
-  const findByAddress = (at: Opened) => run('Looking for your wallet on Stellar…', async () => open(await connect(NETWORK.rpc), at, address.trim()));
+  const findByAddress = (at: Opened) => run('Looking for your wallet on Stellar…', async () => open(await connectTo(network.rpc, network.agree), at, address.trim()));
 
   /** Is the key inside this wallet really the one that just answered? We say it now, before the person chooses anything. */
-  const open = async (server: Awaited<ReturnType<typeof connect>>, at: Opened, wallet: string) => {
-    const { challenge, passkey } = at.touch, found = await readWallet(server, NETWORK.passphrase, wallet, passkey.id);
+  const open = async (servers: Awaited<ReturnType<typeof connectTo>>, at: Opened, wallet: string) => {
+    const { challenge, passkey } = at.touch, found = await allSay(servers, (s) => readWallet(s, network.passphrase, wallet, passkey.id));
     await checkOwner(found, passkey, challenge);
     onFound(at, found);
   };

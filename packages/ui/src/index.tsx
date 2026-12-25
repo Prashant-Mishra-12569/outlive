@@ -7,6 +7,9 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import mark from '../../../design/brand/mark.svg';
 
 export * from './network';
+export * from './place';
+export * from './real-rescues';
+export * from './money';
 
 type Link = readonly [name: string, to: string];
 export type Links = readonly Link[];

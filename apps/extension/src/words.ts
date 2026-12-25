@@ -53,6 +53,7 @@ export const STOPS: Record<StopCode, Message> = {
   SEND_FAILED: { title: 'Stellar did not accept it', text: 'Nothing moved. Please try again.' },
   NOT_CONFIRMED: { title: 'Stellar has not confirmed it yet', text: 'Check the transaction before you try again.' },
   WRONG_CLOCK: { title: 'The clocks do not agree', text: 'The time on Stellar and on this computer are more than a day apart, so we stopped. Nothing moved. Check the date of your computer, then try again.' },
+  NOT_AGREED: { title: 'Two connections do not say the same', text: 'We ask two different connections to Stellar about real money. They disagree, so we stopped. Nothing moved. Try again in a minute.' },
   NO_CONNECTION: { title: 'We cannot reach Stellar', text: 'Check your internet and try again. Nothing moved.' },
 };
 

@@ -1,5 +1,6 @@
 import { StrKey } from '@stellar/stellar-sdk';
 import { SITE } from '../../../packages/ui/src/network';
+import { PLACES, placeOf, type Place } from '../../../packages/ui/src/place';
 
 /** The only pages that may talk to this extension: ours, and the same page on the person's own computer. */
 export const PAGES = [`${SITE}/*`, 'http://localhost/*'];
@@ -14,6 +15,8 @@ export interface Rescue {
   id: string;
   to: string;
   origin: string;
+  /** Which of our three rescue pages asked. The browser tells us, not the page's message. */
+  place: Place;
   siteTab: number;
   /** The tab with our own screen. */
   screenTab?: number;
@@ -22,6 +25,8 @@ export interface Rescue {
   state: 'waiting' | 'needs-token' | 'approved' | 'closed';
   token?: string;
   approval?: string;
+  /** One token at a time: a first small part has arrived. */
+  tried?: true;
 }
 
 export type Reply =
@@ -34,7 +39,7 @@ export interface Store {
   put(rescue: Rescue): Promise<void>;
   remove(id: string): Promise<void>;
 }
-export interface Sender { origin?: string; frameId?: number; tab?: { id?: number } }
+export interface Sender { origin?: string; url?: string; frameId?: number; tab?: { id?: number } }
 
 /** A page may send one thing: a new address. Anything else, or anything extra, is refused. */
 export function readAddress(message: unknown): string | undefined {
@@ -62,35 +67,52 @@ export function comparePasted(typed: string, sent: string): 'nothing' | 'not-who
  */
 export async function answer(
   message: unknown, sender: Sender, store: Store, openScreen: (id: string) => Promise<number | undefined>,
+  { realRescues, drop }: { realRescues: boolean; drop: (old: Rescue) => Promise<void> },
 ): Promise<Reply> {
   const to = readAddress(message);
   const siteTab = sender.tab?.id;
   if (!to || !sender.origin || !isOurs(sender.origin) || siteTab === undefined || sender.frameId !== 0) return { state: 'refused' };
+  const place = placeOf(sender.url);
+  if (!place || (place === 'real' && !realRescues)) return { state: 'refused' };
 
+  // The person changed between test money and real money in this tab. Everything from before is forgotten.
+  for (const old of await store.all()) if (old.siteTab === siteTab && old.place !== place) await drop(old);
   const all = await store.all();
-  const mine = all.find((r) => r.to === to && r.siteTab === siteTab && r.origin === sender.origin);
+  const mine = all.find((r) => r.to === to && r.siteTab === siteTab && r.origin === sender.origin && r.place === place);
   if (!mine) {
     // A page could send one address after the other and fill the browser with tabs.
     if (all.filter((r) => r.siteTab === siteTab && (r.state === 'waiting' || r.state === 'needs-token')).length >= MOST_OPEN) return { state: 'refused' };
     const id = crypto.randomUUID();
-    await store.put({ id, to, origin: sender.origin, siteTab, state: 'waiting' });
+    await store.put({ id, to, origin: sender.origin, place, siteTab, state: 'waiting' });
     const screenTab = await openScreen(id).catch(() => undefined);
     if (screenTab === undefined) {
       await store.remove(id);
       return { state: 'refused' };
     }
-    await store.put({ id, to, origin: sender.origin, siteTab, state: 'waiting', screenTab });
+    await store.put({ id, to, origin: sender.origin, place, siteTab, state: 'waiting', screenTab });
     return { state: 'waiting' };
   }
   if (mine.state === 'approved') {
-    await store.remove(mine.id);
-    return { state: 'approved', approval: mine.approval! };
+    // One token at a time: the same rescue goes on with the next one. The approval is forgotten in both cases.
+    const { approval, ...next } = mine;
+    if (PLACES[place].oneByOne) await store.put({ ...next, state: 'waiting' });
+    else await store.remove(mine.id);
+    return { state: 'approved', approval: approval! };
   }
-  if (mine.state === 'closed') {
+  // One token at a time: the page took an approval after our screen was closed. Nothing more comes from there.
+  if (mine.state === 'closed' || mine.screenTab === undefined) {
     await store.remove(mine.id);
     return { state: 'closed' };
   }
   return mine.state === 'needs-token' ? { state: 'needs-token', token: mine.token! } : { state: 'waiting' };
+}
+
+/** Forgets a rescue completely: its permission, its approval and its screen. */
+export async function dropRescue(old: Rescue, store: Store, giveBack: (permission: string) => Promise<boolean>, closeScreen: (tab: number) => Promise<void>): Promise<void> {
+  // If the browser keeps the permission now, it goes back when Chrome starts the next time.
+  if (old.permission) await release(old.permission, old.id, store, giveBack);
+  await store.remove(old.id);
+  if (old.screenTab !== undefined) await closeScreen(old.screenTab);
 }
 
 /** `needed`: another rescue of the same site still uses it, and gives it back at its own end. `stuck`: the browser did not take it. */
@@ -114,8 +136,8 @@ export async function leftScreen(tab: number, closed: boolean, store: Store, giv
     // Giving back takes a moment. In it the page may have taken its approval, and then there is nothing left to save.
     const now = (await store.all()).find((r) => r.id === id);
     if (!now) continue;
-    const { permission, ...rescue } = now;
-    await store.put({ ...rescue, ...(!gone && permission && { permission }), ...(closed && rescue.state !== 'approved' && { state: 'closed' as const }) });
+    const { permission, screenTab: screen, ...rescue } = now;
+    await store.put({ ...rescue, ...(!closed && screen !== undefined && { screenTab: screen }), ...(!gone && permission && { permission }), ...(closed && rescue.state !== 'approved' && { state: 'closed' as const }) });
   }
 }
 
