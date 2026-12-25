@@ -36,6 +36,7 @@ async function send(...operations) {
   tx.sign(payer);
   const sent = await server.sendTransaction(tx), done = await server.pollTransaction(sent.hash, { attempts: 30 });
   must(done.status === 'SUCCESS', `Preparing failed: ${sent.status} ${done.status}`);
+  return sent.hash;
 }
 async function balance(token, who) {
   const tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), { fee: '100', networkPassphrase })
@@ -174,6 +175,34 @@ try {
   await attack('the same approval for another new wallet', (args) => { args[1] = Address.fromString(payer.publicKey()).toScVal(); });
   await attack('the same approval for a bigger amount', (args) => { args[2] = nativeToScVal(50_0000000n, { type: 'i128' }); });
   must(await balance(XLM, oldWallet) === 200_0000000n, 'An attack moved something');
+
+  // A stranger saw an approval and sends it before the person does. The money goes to the right wallet all the same, and
+  // our page must not say that nothing moved.
+  await web.goto(`${ourPage.url}${PAGE}`);
+  await press(web, 'Use this wallet');
+  const second = await start();
+  await second.fill('[name=new-address]', newWallet);
+  const seen = copyApproval(web, rpcUrl, networkPassphrase), had = await balance(XLM, newWallet);
+  await press(second, 'Move this token');
+  await see(web, 'Your new wallet signs last');
+  const stolen = xdr.SorobanAuthorizationEntry.fromXdr(await seen, 'base64');
+  const strangers = await send(Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(stolen.rootInvocation.function.contractFn), auth: [stolen] }));
+  must(await balance(XLM, newWallet) === had + 1_0000000n, 'The money of the stolen approval is not in the right wallet');
+  await press(web, 'Move this token');
+  await see(web, 'Somebody else saw your approval and sent it first');
+  must(!/nothing moved|no tokens moved/i.test(await main(web)), 'The page says that nothing moved');
+  await look(web, 'page-stranger');
+  await see(second, 'left your old wallet');
+  step(`a stranger sent a stolen approval first. The money went to the right wallet, and both screens say it: ${txLink(strangers)}`);
+
+  // The person closes the rescue tab too early. There is more in the old wallet, and a way to go on.
+  await second.close();
+  await see(web, 'The rescue tab is gone');
+  must(!(await main(web)).includes('You are finished'), 'It says finished, and money is still there');
+  await look(web, 'page-tab-gone');
+  await press(web, 'Move more');
+  must(await web.getByRole('button', { name: 'Start the rescue' }).isEnabled(), 'There is no way to go on');
+  step('the rescue tab was closed too early, and the page offers to go on');
   must(errors.length === 0, `Errors in the pages:\n${errors.join('\n')}`);
   mkdirSync(`${here}../.demo`, { recursive: true });
   writeFileSync(`${here}../.demo/one-by-one.json`, `${JSON.stringify({ ranAt: new Date().toISOString(), oldWallet, newWallet, hashes, costs }, null, 2)}\n`);
