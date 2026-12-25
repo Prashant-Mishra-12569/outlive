@@ -190,7 +190,8 @@ try {
   must(await balance(XLM, newWallet) === had + 1_0000000n, 'The money of the stolen approval is not in the right wallet');
   await press(web, 'Move this token');
   await see(web, 'Somebody else saw your approval and sent it first');
-  must(!/nothing moved|no tokens moved/i.test(await main(web)), 'The page says that nothing moved');
+  must(!/nothing moved|no tokens moved|not what we expected/i.test(await main(web)), 'The page says that nothing moved, or that something is wrong');
+  must(/old wallet199\.00before 200\.00/.test(await main(web)), 'The balances do not show what moved');
   await look(web, 'page-stranger');
   await see(second, 'left your old wallet');
   step(`a stranger sent a stolen approval first. The money went to the right wallet, and both screens say it: ${txLink(strangers)}`);
