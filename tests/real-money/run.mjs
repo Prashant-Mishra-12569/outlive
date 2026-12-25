@@ -119,7 +119,7 @@ try {
   // A test wallet from before must not follow the person to the real money.
   await web.goto(`${ourPage.url}/rescue`);
   await see(web, 'Which money do you want to rescue?');
-  must(!(await text(web)).includes('Coming after our first real rescue'), 'This build still has the lock');
+  must(!(await text(web)).includes('Not open for everybody yet'), 'This build still has the lock');
   await web.evaluate(([seed]) => { sessionStorage.setItem('outlive-test-wallet', seed); sessionStorage.setItem('outlive-money', 'test'); }, [stranger.secret()]);
   await web.getByRole('link', { name: /Use real money/ }).click();
   await see(web, 'Where should your tokens go?');

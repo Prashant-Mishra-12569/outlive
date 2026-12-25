@@ -84,23 +84,28 @@ export async function moveTokens(ready: Ready, by: NewWallet, onSending: () => v
     // From here on the tokens are out. A balance that we cannot read must not look like a failure.
     // Somebody else may have been faster than our last look. Then the balances from before the approval count.
     const was = !sent && sole ? sole.had : before;
-    let after = await read().catch(() => undefined);
-    // A connection can be some seconds behind and still show the old balance. We look again before we say that something is wrong.
-    for (let i = 0; i < 4 && !after?.every((a, n) => was[n]![0]! - a[0]! === moves[n]!.amount); i++) {
-      await new Promise((ok) => { setTimeout(ok, 2000); });
-      after = await read().catch(() => after);
-    }
-    const lines = !after ? [] : ready.tokens.map((t, i) => ({
-      code: t.code, decimals: t.decimals, ...(!known.some((k) => k.contract === t.contract) && { unknown: short(t.contract) }),
-      oldBefore: was[i]![0]!, oldAfter: after[i]![0]!, newBefore: was[i]![1]!, newAfter: after[i]![1]!,
-    }));
-    return {
-      place, ...(sent && { hash: sent.hash, cost: sent.cost }), from, to, lines,
+    const look = async () => {
+      const after = await read();
+      const lines: Line[] = ready.tokens.map((t, i) => ({
+        code: t.code, decimals: t.decimals, ...(!known.some((k) => k.contract === t.contract) && { unknown: short(t.contract) }),
+        oldBefore: was[i]![0]!, oldAfter: after[i]![0]!, newBefore: was[i]![1]!, newAfter: after[i]![1]!,
+      }));
       // XLM also pays the network cost, so a little less of it arrives. When somebody else sent it, we do not know our cost.
-      fits: !!after && lines.every((l, i) => {
+      const fits = lines.every((l, i) => {
         const wanted = moves[i]!.amount, pays = l.code === 'XLM' && !l.unknown;
         return l.oldBefore - l.oldAfter === wanted && (pays && !sent ? l.newAfter > l.newBefore : l.newAfter - l.newBefore === wanted - (pays ? sent!.cost : 0n));
-      }),
+      });
+      return { lines, fits };
+    };
+    let now = await look().catch(() => undefined);
+    // A connection can be some seconds behind and still show an old balance, of one wallet or of both. We look again
+    // before we say that something is wrong.
+    for (let i = 0; i < 8 && !now?.fits; i++) {
+      await new Promise((ok) => { setTimeout(ok, 2000); });
+      now = await look().catch(() => now);
+    }
+    return {
+      place, ...(sent && { hash: sent.hash, cost: sent.cost }), from, to, lines: now?.lines ?? [], fits: !!now?.fits,
       moved: ready.tokens.map((t, i) => ({ code: t.code, amount: moves[i]!.amount, decimals: t.decimals })),
     };
   });

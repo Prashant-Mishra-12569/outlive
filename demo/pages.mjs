@@ -181,7 +181,7 @@ const checks = {
     for (const path of ['/rescue', '/rescue?money=real', '/rescue?money=both', `${TEST_MONEY}&x=1`]) {
       const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
       await page.getByRole('heading', { name: 'Which money do you want to rescue?' }).waitFor();
-      await page.getByText('Coming after our first real rescue').waitFor();
+      await page.getByText('Not open for everybody yet').waitFor();
       assert.equal(await page.getByRole('link', { name: /Use real money/ }).count(), 0);
       assert.equal(await page.getByRole('button', { name: /Connect/ }).count(), 0, 'it goes on without an answer');
       assert.equal(await page.getByText('Rescues with real money are not open yet').count(), path === '/rescue?money=real' ? 1 : 0);

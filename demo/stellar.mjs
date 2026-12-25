@@ -5,6 +5,8 @@ import { Plain, again, must } from './start.mjs';
 
 export const RPC = 'https://soroban-testnet.stellar.org';
 export const HORIZON = 'https://horizon-testnet.stellar.org';
+/** Only to read our few transactions with real money. Nothing here ever sends one. */
+export const MAINNET = { HORIZON: 'https://horizon.stellar.org', RPC: 'https://mainnet.sorobanrpc.com' };
 export const FRIENDBOT = 'https://friendbot.stellar.org';
 /** Asked only when Stellar does not answer, to tell a dead internet line from a busy Stellar. */
 const SOMEONE_ELSE = 'https://registry.npmjs.org/-/ping';

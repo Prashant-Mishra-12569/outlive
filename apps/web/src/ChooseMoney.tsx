@@ -25,8 +25,8 @@ export function ChooseMoney({ asked }: { asked?: 'real' | undefined }) {
           <div className="money-card real locked">
             {moneyIcon('real')}
             <h2>Real money</h2>
-            <p>Your own old wallet, with tokens that have value. We first rescue our own money this way.</p>
-            <Pill is="wait">Coming after our first real rescue</Pill>
+            <p>Your own old wallet, with tokens that have value. Our own first 5 XLM came out this way.</p>
+            <Pill is="wait">Not open for everybody yet</Pill>
           </div>
         )}
       </div>

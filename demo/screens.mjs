@@ -1,5 +1,5 @@
 // What a person does on the screens, done by a script: press buttons and read what appears.
-import { TransactionBuilder } from '@stellar/stellar-sdk';
+import { StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { addReader } from './browser.mjs';
 import { must } from './start.mjs';
 
@@ -67,19 +67,21 @@ export async function makeWallet(context, site, { rpcUrl, onSuccess = () => {}, 
 
 /**
  * A connection that is some seconds behind: after a transaction has worked, it still shows the old balances for a
- * while. Returns how often it did so.
+ * while. `slowest` is a wallet whose balance stays old for twice as long, because each answer can come from another
+ * computer of the same connection. Returns how often it did so.
  */
-export async function answerLate(page, rpcUrl, networkPassphrase, seconds) {
+export async function answerLate(page, rpcUrl, networkPassphrase, seconds, slowest) {
   const known = new Map();
-  let until = 0, late = 0;
+  let worked = 0, late = 0;
   await page.route(`${rpcUrl}/**`, async (route) => {
     const { method, params, id } = route.request().postDataJSON() ?? {};
     const [operation] = method === 'simulateTransaction' ? TransactionBuilder.fromXDR(params.transaction, networkPassphrase).operations : [];
     const asks = operation?.func && !operation.auth?.length ? operation.func.toXdr('base64') : undefined;
-    if (asks && known.has(asks) && Date.now() < until) { late++; await route.fulfill({ json: { ...known.get(asks), id } }); return; }
+    const wait = asks && operation.func.toXdr('hex').includes(Buffer.from(StrKey.decodeEd25519PublicKey(slowest)).toString('hex')) ? 2 * seconds : seconds;
+    if (asks && known.has(asks) && worked && Date.now() < worked + wait * 1000) { late++; await route.fulfill({ json: { ...known.get(asks), id } }); return; }
     const response = await route.fetch(), json = await response.json();
     if (asks) known.set(asks, json);
-    if (method === 'getTransaction' && json.result?.status === 'SUCCESS' && !until) until = Date.now() + seconds * 1000;
+    if (method === 'getTransaction' && json.result?.status === 'SUCCESS') worked ||= Date.now();
     await route.fulfill({ response, json });
   });
   return { times: () => late, stop: () => page.unroute(`${rpcUrl}/**`) };

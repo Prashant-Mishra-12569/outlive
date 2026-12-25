@@ -22,7 +22,7 @@ export function Finished({ done, title = 'Your tokens are out', children }: { do
         ])}
         {done.cost !== undefined && <li>Network cost, paid by the new wallet<b>{amount(done.cost)} XLM</b></li>}
       </ul>
-      {!done.fits && done.lines.length > 0 && <p className="warning">These balances are not what we expected. Something else moved at the same time, or a connection is wrong. Look into both wallets before you move more.</p>}
+      {!done.fits && done.lines.length > 0 && <p className="warning">The transaction worked, but these balances are not what we expected. A connection may still show old numbers, or something else moved at the same time. Look into both wallets before you move more.</p>}
       <div className="field">They are in<FullAddress value={done.to} /></div>
       <div className="buttons">
         <a className="button main" href={done.hash ? txLink(done.hash, network.explorer) : accountLink(done.to, network.explorer)} target="_blank" rel="noreferrer">{done.hash ? 'See the transaction' : 'See your new wallet'}</a>

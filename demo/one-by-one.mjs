@@ -141,7 +141,7 @@ try {
     costs.push([paid, Number(shown)]); hashes.push(hash);
     step(`${text} ${code} moved, for ${paid} XLM (shown before: at most ${shown}): ${txLink(hash)}`);
   };
-  const behind = await answerLate(web, rpcUrl, networkPassphrase, 3);
+  const behind = await answerLate(web, rpcUrl, networkPassphrase, 3, newWallet);
   await move('XLM', '1.00', { token: XLM, first: true });
   must(behind.times() > 0, 'No connection was behind, so this shows nothing');
   await behind.stop();

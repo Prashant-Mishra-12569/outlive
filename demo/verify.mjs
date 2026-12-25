@@ -1,4 +1,4 @@
-// Checks our saved transactions and contracts on Stellar testnet again. It needs
+// Checks our saved transactions and contracts on Stellar again, also the few with real money. It needs
 // only Node, sends nothing and asks public sources: Horizon and a Stellar RPC.
 //
 //   npm run verify
@@ -17,8 +17,8 @@ const count = { ok: 0, wrong: 0, 'could not check': 0 };
 async function verify() {
   checkComputer();
   const { Contract, rpc, xdr } = await import('@stellar/stellar-sdk');
-  const { HORIZON, RPC } = await import('./stellar.mjs');
-  const server = new rpc.Server(RPC);
+  const { HORIZON, MAINNET, RPC } = await import('./stellar.mjs');
+  const server = new rpc.Server(RPC), real = new rpc.Server(MAINNET.RPC);
   const read = (file) => readFileSync(`${ROOT}${file}`, 'utf8');
 
   const saved = claimsInDeployment(JSON.parse(read(SAVED)), SAVED);
@@ -33,8 +33,8 @@ async function verify() {
     const { result: r } = result;
     return r.type === 'txFailed' && r.results[0]?.tr?.invokeHostFunctionResult?.type === 'invokeHostFunctionTrapped';
   };
-  const askHorizon = (hash) => tryTo(async () => {
-    const res = await fetch(`${HORIZON}/transactions/${hash}`, { signal: AbortSignal.timeout(15_000) });
+  const askHorizon = ({ hash, mainnet }) => tryTo(async () => {
+    const res = await fetch(`${mainnet ? MAINNET.HORIZON : HORIZON}/transactions/${hash}`, { signal: AbortSignal.timeout(15_000) });
     if (res.status === 404) return { found: false };
     if (!res.ok) throw new Error(`answered ${res.status}`);
     const tx = await res.json();
@@ -44,8 +44,8 @@ async function verify() {
     };
   });
   // This source forgets a transaction after some days, so "not found" is no answer here.
-  const askRpc = (hash) => tryTo(async () => {
-    const tx = await inTime(server.getTransaction(hash));
+  const askRpc = ({ hash, mainnet }) => tryTo(async () => {
+    const tx = await inTime((mainnet ? real : server).getTransaction(hash));
     if (tx.status === 'NOT_FOUND') return null;
     return { found: true, worked: tx.status === 'SUCCESS', ledger: tx.ledger, cost: BigInt(tx.resultXdr.feeCharged.toString()), trapped: isTrapped(tx.resultXdr) };
   });
@@ -56,13 +56,13 @@ async function verify() {
     for (const m of more) console.log(`          ${m}`);
   };
 
-  console.log(`\n  Transactions on Stellar testnet, from ${SAVED}, EVIDENCE.md and README.md\n`);
+  console.log(`\n  Transactions on Stellar, from ${SAVED}, EVIDENCE.md and README.md\n`);
   const waiting = [...transactions], answered = new Map();
   const silent = { Horizon: 0, 'Stellar RPC': 0 };
   // A few at a time, because public sources refuse to answer too many questions at once.
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let t = waiting.shift(); t; t = waiting.shift()) {
-      const [horizon, stellar] = await Promise.all([askHorizon(t.hash), askRpc(t.hash)]);
+      const [horizon, stellar] = await Promise.all([askHorizon(t), askRpc(t)]);
       if (horizon === undefined) silent.Horizon += 1;
       if (stellar === undefined) silent['Stellar RPC'] += 1;
       answered.set(t.hash, [horizon, stellar]);
@@ -72,7 +72,7 @@ async function verify() {
     const answers = answered.get(t.hash), { state, why = [] } = judge(t, answers);
     const result = state !== 'ok' ? '' : t.claims[0].refused ? 'refused, as we say' : 'worked';
     const sources = answers.filter(Boolean).length;
-    tell(state, `${t.hash.slice(0, 8)}  ${t.what}${result && `: ${result}`}${state === 'ok' && sources === 2 ? ' (two sources)' : ''}`, why);
+    tell(state, `${t.hash.slice(0, 8)}  ${t.mainnet ? '[real money] ' : ''}${t.what}${result && `: ${result}`}${state === 'ok' && sources === 2 ? ' (two sources)' : ''}`, why);
   }
 
   console.log('\n  Contracts on Stellar testnet\n');

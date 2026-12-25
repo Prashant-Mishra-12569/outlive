@@ -1,6 +1,6 @@
 // What we claim about our saved transactions, read from our own files. No network here.
 
-const TX = /https:\/\/stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})/g;
+const TX = /https:\/\/stellar\.expert\/explorer\/(testnet|public)\/tx\/([0-9a-f]{64})/g;
 const COST = /\b([\d,]+)\.(\d{7}) XLM\b/g;
 const stroops = (whole, part) => BigInt(whole.replaceAll(',', '') + part);
 
@@ -18,7 +18,7 @@ export function claimsInText(text, file) {
     const cost = isRow && links.length === 1 && costs.length === 1 ? stroops(costs[0][1], costs[0][2]) : undefined;
     const what = isRow ? `${line.split('|')[1].trim()} (${heading})` : heading;
     const refused = /\brefused\b/i.test(heading);
-    for (const [, hash] of links) claims.push({ hash, from: file, refused, what, ...(cost !== undefined && { cost }) });
+    for (const [, network, hash] of links) claims.push({ hash, from: file, refused, what, ...(network === 'public' && { mainnet: true }), ...(cost !== undefined && { cost }) });
   }
   return claims;
 }
@@ -50,7 +50,7 @@ export const claimsInWallet = ({ createTx, fundTx, keepTx }, file) => Object.ent
 export function perTransaction(claims) {
   const all = new Map();
   for (const claim of claims) all.set(claim.hash, [...(all.get(claim.hash) ?? []), claim]);
-  return [...all].map(([hash, own]) => ({ hash, what: own.find((c) => c.what)?.what ?? 'transaction', claims: own }));
+  return [...all].map(([hash, own]) => ({ hash, what: own.find((c) => c.what)?.what ?? 'transaction', ...(own.some((c) => c.mainnet) && { mainnet: true }), claims: own }));
 }
 
 /**
