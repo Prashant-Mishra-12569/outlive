@@ -72,8 +72,9 @@ export async function checkAnswer(
   const clientHash = new Uint8Array(await crypto.subtle.digest('SHA-256', own(answer.clientDataJSON)));
   const signed = new Uint8Array([...answer.authenticatorData, ...clientHash]);
   const ecdsa = { name: 'ECDSA', namedCurve: 'P-256' };
-  const key = await crypto.subtle.importKey('raw', own(want.publicKey), ecdsa, false, ['verify']);
-  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, own(raw), signed);
+  // In some old wallets a stranger can leave something there that is no key at all.
+  const key = await crypto.subtle.importKey('raw', own(want.publicKey), ecdsa, false, ['verify']).catch(() => undefined);
+  const ok = !!key && await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, own(raw), signed);
   if (!ok) throw wrong(ANOTHER_KEY);
   return raw;
 }

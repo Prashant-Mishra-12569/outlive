@@ -95,6 +95,9 @@ describe('the approval of a wallet of passkey-kit', () => {
   test('when a stranger has replaced the key, we say exactly that, and nothing is approved', async () => {
     const taken = { ...old, publicKey: memoryPasskey().publicKey };
     await expect(signRescue(server, plan, taken, passkey.ask)).rejects.toMatchObject({ code: 'PASSKEY_REPLACED' });
+    // A stranger can also leave something there that is no key at all.
+    const rubbish = new Uint8Array(65).fill(7); rubbish[0] = 4;
+    await expect(signRescue(server, plan, { ...old, publicKey: rubbish }, passkey.ask)).rejects.toMatchObject({ code: 'PASSKEY_REPLACED' });
     // Already after the first touch, before anybody chooses tokens.
     const challenge = new Uint8Array(32).fill(3), answer = await passkey.ask(challenge, passkey.credentialId);
     await expect(checkOwner(taken, answer, challenge)).rejects.toMatchObject({ code: 'PASSKEY_REPLACED' });

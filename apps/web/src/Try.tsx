@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  KNOWN_TOKENS, NoPasskey, Stop, connect, findWallet, holdings, passkeyOf, planRescue, readWallet, signRescue, stellarTime, tryRescue,
+  KNOWN_TOKENS, NoPasskey, Stop, checkOwner, connect, findWallet, holdings, passkeyOf, planRescue, readWallet, signRescue, stellarTime, tryRescue,
   type RescuePlan, type Holding, type Wallet,
 } from '@outlive/core';
 import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
@@ -49,7 +49,7 @@ export function Try() {
 
   const find = () => run('Use your passkey. Your browser asks for it now.', async () => {
     const receiving = readyWallet();
-    const { id } = await passkeyOf(location.hostname)(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = crypto.getRandomValues(new Uint8Array(32)), answer = await passkeyOf(location.hostname)(challenge), { id } = answer;
     setBusy('Looking for your wallet on Stellar…');
     const server = await connect(NETWORK.rpc);
     const { address } = await findWallet(server, id, NETWORK.passphrase);
@@ -58,6 +58,7 @@ export function Try() {
       holdings(server, NETWORK.passphrase, address, KNOWN_TOKENS[NETWORK.passphrase]!),
       receiving,
     ]);
+    await checkOwner(wallet, answer, challenge);
     if (!tokens.length) throw new OldPasskey('This passkey opens a wallet in which we see no tokens. Maybe you rescued it before.');
     setBusy('Trying the rescue without moving anything…');
     const start = performance.now(), plan = planOf(wallet, tokens, to, await stellarTime(server));

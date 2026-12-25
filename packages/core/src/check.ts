@@ -65,7 +65,7 @@ export async function checkWallet(address: string, networks: readonly CheckNetwo
 const kitLines = ({ open }: KitCode): CheckLine[] => [
   ...unread(['found'], KIT),
   open ? {
-    id: 'code', is: 'fail', says: 'Anybody can take over a wallet with this code',
+    id: 'code', is: 'fix', says: 'Anybody can take over a wallet with this code',
     why: 'This old version of passkey-kit lets everybody replace the passkey. The makers of passkey-kit describe it and how to repair it in docs/legacy-wallet-upgrade.md. Upgrade your users’ wallets now, or ask them to move their money out.',
   } : { id: 'code', is: 'pass', says: 'We know this wallet’s code', why: 'It is a published version of passkey-kit, so our rescue knows how to ask for the approval.' },
   ...unread(['money', 'cost', 'backup'], KIT),

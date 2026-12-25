@@ -15,6 +15,14 @@ export const STOPS: Record<StopCode, Message> = {
     title: 'This passkey cannot move the tokens alone',
     text: 'This wallet has extra rules, or it belongs to another passkey. Nothing moved.',
   },
+  PASSKEY_REMOVED: {
+    title: 'This wallet does not know your passkey any more',
+    text: 'We found the wallet, but your passkey is not in it. Somebody took it out, so nobody can open the wallet with it. We cannot change that. Nothing moved.',
+  },
+  PASSKEY_REPLACED: {
+    title: 'The key inside this wallet is not yours any more',
+    text: 'Your passkey works, but this wallet now holds another key in its place. Some old wallets have a publicly known weakness: anybody can replace the passkey. We cannot undo that, and we moved nothing. If the wallet still has money in it, write to the team that made it.',
+  },
   BAD_PLAN: { title: 'This does not fit together', text: 'Please check your tokens and amounts. Nothing moved.' },
   NEW_WALLET_MISSING: {
     title: 'Your new wallet needs a few XLM first',

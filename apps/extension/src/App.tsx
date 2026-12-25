@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
-import { Stop, connect, findWallet, passkeyOf, readWallet, type Wallet } from '@outlive/core';
+import { Stop, checkOwner, connect, findWallet, passkeyOf, readWallet, type PasskeyAnswer, type Wallet } from '@outlive/core';
 import { NETWORK, SITE, Problem, Sheet, Working, type Message } from '@outlive/ui';
 import { MoveStep } from './MoveStep';
 import { release, takeScreen, type Released, type Rescue } from './requests';
@@ -9,8 +9,10 @@ import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, store } from './store';
 import { NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, explain } from './words';
 
+/** What the passkey answered to our first question. With it we see if a wallet really belongs to it. */
+interface Touch { challenge: Uint8Array; passkey: PasskeyAnswer }
 /** The site was asked, and its passkey was used. */
-interface Opened { site: Site; answer: SiteAnswer; passkey: Uint8Array }
+interface Opened { site: Site; answer: SiteAnswer; touch: Touch }
 type View =
   | { at: 'loading' } | { at: 'start' }
   | { at: 'elsewhere'; tab: number }
@@ -91,7 +93,7 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
   /** Set when the passkey works, but the address that we worked out is not the right wallet. */
-  const [passkey, setPasskey] = useState<Uint8Array | undefined>(opened?.passkey);
+  const [touch, setTouch] = useState<Touch | undefined>(opened?.touch);
   const [address, setAddress] = useState('');
 
   const run = async (doing: string, work: () => Promise<void>) => {
@@ -103,7 +105,7 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
   const change = (value: string) => {
     // Another address needs its own permission. The old one goes back.
     if (checked) void forget(checked.site.permission);
-    setTyped(value); setChecked(undefined); setConfirm(''); setProblem(undefined); setPasskey(undefined);
+    setTyped(value); setChecked(undefined); setConfirm(''); setProblem(undefined); setTouch(undefined);
   };
 
   const forget = async (permission: string) => {
@@ -126,24 +128,28 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
   };
 
   const find = ({ site, answer: said }: { site: Site; answer: SiteAnswer }) => run('Use your passkey. Your browser asks for it now.', async () => {
-    setPasskey(undefined);
-    const answer = await passkeyOf(site.host)(crypto.getRandomValues(new Uint8Array(32)));
+    setTouch(undefined);
+    const challenge = crypto.getRandomValues(new Uint8Array(32)), passkey = await passkeyOf(site.host)(challenge);
     setBusy('Looking for your wallet on Stellar…');
     const server = await connect(NETWORK.rpc);
     try {
-      const { address: found } = await findWallet(server, answer.id, NETWORK.passphrase);
-      onFound({ site, answer: said, passkey: answer.id }, await readWallet(server, NETWORK.passphrase, found, answer.id));
+      const { address: found } = await findWallet(server, passkey.id, NETWORK.passphrase);
+      await open(server, { site, answer: said, touch: { challenge, passkey } }, found);
     } catch (e) {
       // Anybody can put something at an address that we work out. So the person can always type the right one.
-      if (e instanceof Stop && e.code !== 'NO_CONNECTION') setPasskey(answer.id);
+      if (e instanceof Stop && e.code !== 'NO_CONNECTION') setTouch({ challenge, passkey });
       throw e;
     }
   });
 
-  const findByAddress = (at: { site: Site; answer: SiteAnswer }, id: Uint8Array) => run('Looking for your wallet on Stellar…', async () => {
-    const server = await connect(NETWORK.rpc);
-    onFound({ ...at, passkey: id }, await readWallet(server, NETWORK.passphrase, address.trim(), id));
-  });
+  const findByAddress = (at: Opened) => run('Looking for your wallet on Stellar…', async () => open(await connect(NETWORK.rpc), at, address.trim()));
+
+  /** Is the key inside this wallet really the one that just answered? We say it now, before the person chooses anything. */
+  const open = async (server: Awaited<ReturnType<typeof connect>>, at: Opened, wallet: string) => {
+    const { challenge, passkey } = at.touch, found = await readWallet(server, NETWORK.passphrase, wallet, passkey.id);
+    await checkOwner(found, passkey, challenge);
+    onFound(at, found);
+  };
 
   const up = checked?.answer.kind === 'up';
   const mayGoOn = checked && (!up || confirm.trim().toLowerCase() === checked.site.host);
@@ -174,8 +180,8 @@ function SiteStep({ rescue, opened, onFound }: { rescue: Rescue; opened?: Opened
       {problem && (
         <Problem {...problem} />
       )}
-      {passkey && checked && (
-        <form className="buttons" onSubmit={(e) => { e.preventDefault(); void findByAddress(checked, passkey); }}>
+      {touch && checked && (
+        <form className="buttons" onSubmit={(e) => { e.preventDefault(); void findByAddress({ ...checked, touch }); }}>
           <label className="field">Your old wallet address
             <input name="address" className="mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="C…" autoComplete="off" spellCheck={false} />
             <small>You may find it in an old message, a receipt or a block explorer. It starts with C.</small>

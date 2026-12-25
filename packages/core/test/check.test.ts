@@ -67,6 +67,15 @@ const states = (r: WalletCheck) => Object.fromEntries(r.lines.map((l) => [l.id, 
 const line = (r: WalletCheck, id: string) => r.lines.find((l) => l.id === id)!;
 const backup = { signers: [key(second)] };
 
+test('a wallet of passkey-kit is never a yes, and the old codes get a warning', async () => {
+  const [open, newer] = await Promise.all(['b62f62217ff256d557513793e9e44317b25b14401a8a6b6149a04d38d72d6c7c', '97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e']
+    .map((code) => checkWallet(wallet, [testnet({ code })])));
+  expect([open!.is, newer!.is]).toEqual(['unknown', 'unknown']);
+  expect(states(open!)).toEqual({ found: 'unknown', code: 'fix', money: 'unknown', cost: 'unknown', backup: 'unknown' });
+  expect(line(open!, 'code').says).toBe('Anybody can take over a wallet with this code');
+  expect(line(newer!, 'code').is).toBe('pass');
+});
+
 test('one passkey and some XLM: users can leave, and a second way in is missing', async () => {
   const { server, asked } = chain();
   const result = await checkWallet(wallet, [{ ...testnet(), server }]);

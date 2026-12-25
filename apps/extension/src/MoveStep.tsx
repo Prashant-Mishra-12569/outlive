@@ -103,6 +103,12 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
   return (
     <Sheet step={2} title="We found your wallet">
       <details><summary>{short(wallet.address)}</summary><FullAddress value={wallet.address} /></details>
+      {wallet.kind === 'passkey-kit' && wallet.open && (
+        <div className="warning">
+          <h2>Move everything out soon</h2>
+          <p>This old kind of wallet has a publicly known weakness: a stranger can put another passkey in it, and then yours does not open it any more. Your passkey still fits today. Do not send anything to this wallet again.</p>
+        </div>
+      )}
       {tokens && tokens.length > 0 && (
         <ul className="rows" aria-label="Your tokens">
           {tokens.map((t) => (
