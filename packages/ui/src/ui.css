@@ -48,7 +48,8 @@ input[aria-invalid=true] { border-color: var(--bad); }
 input.mono { font-family: var(--mono); font-size: 16px; }
 .understand { display: flex; gap: 14px; align-items: flex-start; min-height: 44px; font-size: 15px; line-height: 1.5; cursor: pointer; }
 .understand b { display: block; font-weight: 600; }
-input:is([type=checkbox], [type=radio]) { width: 22px; height: 22px; margin: 0; accent-color: var(--exit); flex: none; }
+input:is([type=checkbox], [type=radio]) { width: 22px; height: 22px; margin: 0; accent-color: var(--exit); flex: none; cursor: inherit; }
+label:has(> input:disabled) { cursor: default; }
 
 .pill { justify-self: start; display: inline-flex; align-items: center; gap: 9px; border-radius: 10px; padding: 7px 12px; font-weight: 600; font-size: 15px; background: var(--bad-soft); color: var(--bad); }
 .pill::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
@@ -147,7 +148,8 @@ ol.rows > li::before { content: counter(n); flex: none; width: 1.2em; font: 640 
 .money { flex-wrap: wrap; }
 .money p { flex: 1 1 180px; margin: 0; }
 .money nav { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--paper); flex: none; }
-.money nav a { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 4px 14px; border-radius: 10px; font-weight: 600; text-decoration: none; color: var(--soft); }
-.money nav a[aria-current] { background: var(--ink); color: var(--paper); }
+.money nav :is(a, b) { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 4px 14px; border-radius: 10px; font-weight: 600; text-decoration: none; color: var(--soft); font-family: var(--body); font-size: 15px; line-height: 1.4; }
+.money nav a:hover { background: var(--mist); color: var(--ink); }
+.money nav b { background: var(--ink); color: var(--paper); cursor: default; }
 .money nav small { font-size: 12px; font-weight: 500; }
-.money.real nav a[aria-current] { background: var(--warn); }
+.money.real nav b { background: var(--warn); }

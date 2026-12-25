@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MoneyNetwork } from '@outlive/ui';
-import { VARIAL, WrongNetwork } from './varial';
+import { WrongNetwork } from './varial';
 
 /** What to do again when the wallet app shows the right network. */
 interface Waiting { network: MoneyNetwork; again: () => void }
@@ -13,7 +13,8 @@ export function useNetworkSwitch() {
   const [waiting, setWaiting] = useState<Waiting>();
   return {
     /** Nothing else may start while this waits, or it would go on later with something that the person has changed. */
-    waits: waiting ? 'Watching for the change. We go on by ourselves…' : '',
+    waits: waiting ? `Waiting for “${waiting.network.inVarial}” in Varial…` : '',
+    stop: () => setWaiting(undefined),
     caught: (e: unknown, again: () => void) => {
       if (!(e instanceof WrongNetwork)) return false;
       setWaiting({ network: e.need, again });
@@ -40,13 +41,12 @@ function SwitchNetwork({ network, onRight, onStop }: { network: MoneyNetwork; on
   }, [network]);
   return (
     <div className="warning" role="alert">
-      <h2>Switch {VARIAL} to “{network.inVarial}”</h2>
-      <p>It shows another network now. We cannot change that for you.</p>
-      <ol className="rows">
-        <li><span>Open Varial. Its picture is at the top right of Chrome, or behind the puzzle piece.</span></li>
-        <li><span>Press the name of the network near the top of its window. If you do not see one, look in its menu or settings for “Network”.</span></li>
-        <li><span>Choose “{network.inVarial}”. Keep this page open.</span></li>
-      </ol>
+      <h2>Switch Varial to “{network.inVarial}”</h2>
+      <p>Open Varial and choose “{network.inVarial}”. Then this page goes on by itself.</p>
+      <details>
+        <summary>Where do I find it?</summary>
+        <p className="soft">Varial is at the top right of Chrome, or behind the puzzle piece. Press the name of the network near the top of its window, or look in its settings for “Network”. No website can change it for you.</p>
+      </details>
       <button className="quiet" onClick={onStop}>Stop</button>
     </div>
   );

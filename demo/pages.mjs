@@ -210,7 +210,7 @@ const checks = {
   'Varial on the wrong network: the page says how to switch, sees the change and goes on by itself': async () => {
     const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: TEST_MONEY, before: async (p) => { await silent(p); await varial(p, Keypair.random().publicKey(), Networks.PUBLIC); } });
     await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
-    await page.getByRole('heading', { name: 'Switch Varial (formerly Freighter) to “Test Net”' }).waitFor();
+    await page.getByRole('heading', { name: 'Switch Varial to “Test Net”' }).waitFor();
     await page.waitForTimeout(2500);
     assert.equal(await page.getByRole('heading', { name: 'Your new wallet is connected' }).count(), 0, 'it went on with the wrong network');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);

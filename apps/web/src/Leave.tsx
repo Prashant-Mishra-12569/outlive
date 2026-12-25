@@ -9,6 +9,7 @@ import type { Left } from './phoenix-wallet';
 import { short } from './short';
 import { MoneySwitch } from './MoneySwitch';
 import { useNetworkSwitch } from './SwitchNetwork';
+import { OwnComputer } from './OwnComputer';
 import { VARIAL } from './varial';
 import { useArrival } from './use-arrival';
 import './home.css';
@@ -67,6 +68,7 @@ export function Leave() {
             <p className="lead soft">See what you have there, then take it out with your own wallet.</p>
             <PhoenixSite />
             <p className="warning">{BETA}</p>
+            <OwnComputer />
             <AddressBox button="See what I have" onAsk={look} />
             <div className="other">
               <button className="small" disabled={!!busy} onClick={() => void connect()}>Connect {VARIAL}</button>

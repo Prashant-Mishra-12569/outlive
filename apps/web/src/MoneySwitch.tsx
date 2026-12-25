@@ -9,9 +9,11 @@ export function MoneySwitch({ money, test, real, locked = false }: { money: Mone
   return (
     <MoneyBar money={money} change={(
       <nav aria-label="Test money or real money">
-        {(['test', 'real'] as const).map((m) => (
-          <a key={m} href={to[m]} {...(m === money && { 'aria-current': 'page' as const })}>{MONEY[m].label}{m === 'real' && locked && <small>not open yet</small>}</a>
-        ))}
+        {(['test', 'real'] as const).map((m) => {
+          const name = <>{MONEY[m].label}{m === 'real' && locked && <small>not open yet</small>}</>;
+          // The chosen one is no link. A press would only start the same page from zero.
+          return m === money ? <b key={m} aria-current="page">{name}</b> : <a key={m} href={to[m]}>{name}</a>;
+        })}
       </nav>
     )} />
   );
