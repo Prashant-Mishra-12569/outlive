@@ -2,7 +2,8 @@ import { Account, Address, Asset, Keypair, Networks, SorobanDataBuilder, StrKey,
 import { computeEntryAuthDigest } from 'smart-account-kit';
 import { describe, expect, test } from 'vitest';
 import {
-  allSay, connectTo, nextAmount, planRescue, planTransfer, prepareTransfer, readSignedRescue, readSignedTransfer, signRescue, signTransfer, transferTokens, tryTransfer,
+  Stop, allSay, approvalUsed, connectTo, nextAmount, planRescue, planTransfer, prepareTransfer, prepareTransferOnAll, readSignedRescue, readSignedTransfer, signRescue, signTransfer,
+  transferTokens, tryTransfer, tryTransferOnAll,
   type KitWallet, type SmartAccount, type StopCode, type TransferPlan, type Wallet,
 } from '../src/index.js';
 import { approvalMessage } from '../src/passkey-kit.js';
@@ -19,6 +20,23 @@ const stops = (code: StopCode) => expect.objectContaining({ name: 'Stop', code }
 const base = { address: from, codeHash: 'x', publicKey: passkey.publicKey, credentialId: passkey.credentialId };
 const smart: SmartAccount = { ...base, kind: 'smart-account-kit', scheme: 'preimage-v1', ruleId: 3, verifier };
 const kit: KitWallet = { ...base, kind: 'passkey-kit', open: true };
+
+/** Says what Stellar would say. The new wallet accepts every token here, or none. */
+const chain = (rootInvocation: xdr.SorobanAuthorizedInvocation, { error, accepts = true, extra = [] as unknown[], fee = '200000', data = new SorobanDataBuilder() }: { error?: string; accepts?: boolean; extra?: unknown[]; fee?: string; data?: SorobanDataBuilder } = {}) => ({
+  getAccount: async (id: string) => new Account(id, '1'),
+  getLedgerEntries: async () => ({ entries: [], latestLedger: 1000 }),
+  simulateTransaction: async (tx: Transaction) => {
+    const [op] = tx.operations;
+    if (op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract.functionName.toString() === 'balance') {
+      return accepts ? { result: { retval: nativeToScVal(0n, { type: 'i128' }) } } : { error: 'trustline entry is missing' };
+    }
+    if (error) return { error };
+    return {
+      _parsed: true, transactionData: data, minResourceFee: fee, latestLedger: 1000,
+      result: { retval: xdr.ScVal.scvVoid(), auth: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation }, ...extra] },
+    };
+  },
+}) as unknown as Parameters<typeof tryTransfer>[0];
 
 describe('what may move with real money', () => {
   test('only XLM, USDC and EURC, by their exact addresses', () => {
@@ -120,26 +138,10 @@ describe('the approval of one transfer', () => {
 });
 
 describe('the trial of one transfer', () => {
-  /** Says what Stellar would say. The new wallet accepts every token here, or none. */
-  const chain = (rootInvocation: xdr.SorobanAuthorizedInvocation, { error, accepts = true, extra = [] as unknown[] }: { error?: string; accepts?: boolean; extra?: unknown[] } = {}) => ({
-    getAccount: async (id: string) => new Account(id, '1'),
-    getLedgerEntries: async () => ({ entries: [], latestLedger: 1000 }),
-    simulateTransaction: async (tx: Transaction) => {
-      const [op] = tx.operations;
-      if (op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract.functionName.toString() === 'balance') {
-        return accepts ? { result: { retval: nativeToScVal(0n, { type: 'i128' }) } } : { error: 'trustline entry is missing' };
-      }
-      if (error) return { error };
-      return {
-        transactionData: new SorobanDataBuilder(), minResourceFee: '200000', latestLedger: 1000,
-        result: { retval: xdr.ScVal.scvVoid(), auth: [{ credentials: { type: 'sorobanCredentialsAddress' }, rootInvocation }, ...extra] },
-      };
-    },
-  }) as unknown as Parameters<typeof tryTransfer>[0];
   const run = (server: ReturnType<typeof chain>, p = plan(), wallet: Wallet = smart) => tryTransfer(server, p, wallet);
 
   test('passes when Stellar needs exactly our transfer, and says what it costs at most', async () => {
-    for (const wallet of [smart, kit]) await expect(run(chain(approvedTransfer(plan())), plan(), wallet)).resolves.toEqual({ cost: 510_000n, waking: 0n });
+    for (const wallet of [smart, kit]) await expect(run(chain(approvedTransfer(plan())), plan(), wallet)).resolves.toEqual({ cost: 510_000n, waking: 0n, asleep: [] });
   });
 
   test('stops when it wants anything else, more approvals, or does not work', async () => {
@@ -158,6 +160,37 @@ describe('the trial of one transfer', () => {
 });
 
 describe('two connections must agree', () => {
+  const mine = approvedTransfer(plan()), strangers = () => {
+    const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: Address.fromString(contract('a stranger')).toScAddress(), key: xdr.ScVal.scvVoid(), durability: xdr.ContractDataDurability.persistent }));
+    return new SorobanDataBuilder().setReadWrite([key]);
+  };
+  test('one connection alone cannot raise the price, or make you pay for something of a stranger', async () => {
+    await expect(tryTransferOnAll([chain(mine), chain(mine, { fee: '210000' })], plan(), smart, 1)).resolves.toMatchObject({ cost: 520_000n });
+    for (const servers of [[chain(mine, { fee: '900000' }), chain(mine)], [chain(mine), chain(mine, { fee: '900000' })]]) {
+      await expect(tryTransferOnAll(servers, plan(), smart, 1)).rejects.toEqual(stops('NOT_AGREED'));
+    }
+    const signed = await signTransfer(1000, plan(), smart, passkey.ask), expected = { networkPassphrase: real, to };
+    await expect(prepareTransferOnAll([chain(mine), chain(mine)], signed, expected, 1, 1)).resolves.toMatchObject({ plan: plan() });
+    await expect(prepareTransferOnAll([chain(mine, { data: strangers() }), chain(mine)], signed, expected, 1, 1)).rejects.toEqual(stops('NOT_AGREED'));
+  });
+  test('we can see on Stellar if an approval was used, whoever sent it', async () => {
+    const signed = await signTransfer(1000, plan(), smart, passkey.ask);
+    const { credentials } = xdr.SorobanAuthorizationEntry.fromXdr(signed, 'base64'), asked: xdr.LedgerKey[] = [];
+    const server = (entries: unknown[]) => ({ getLedgerEntries: async (...keys: xdr.LedgerKey[]) => { asked.push(...keys); return { entries, latestLedger: 1 }; } }) as never;
+    await expect(approvalUsed(server([{}]), signed)).resolves.toBe(true);
+    await expect(approvalUsed(server([]), signed)).resolves.toBe(false);
+    const [key] = asked;
+    if (key?.type !== 'contractData' || key.contractData.key.type !== 'scvLedgerKeyNonce' || credentials.type !== 'sorobanCredentialsAddress') throw new Error('wrong question');
+    expect([Address.fromScAddress(key.contractData.contract).toString(), key.contractData.key.nonceKey.nonce]).toEqual([from, credentials.address.nonce]);
+  });
+  test('a "no" counts only when all of them say it', async () => {
+    const no = () => { throw new Stop('PASSKEY_REMOVED', 'gone'); }, yes = () => 5n;
+    const askAll = (...all: (() => bigint)[]) => allSay(all as never, async (s) => (s as unknown as () => bigint)(), 1);
+    await expect(askAll(no, no)).rejects.toEqual(stops('PASSKEY_REMOVED'));
+    await expect(askAll(no, yes)).rejects.toEqual(stops('NOT_AGREED'));
+    await expect(askAll(yes, no)).rejects.toEqual(stops('NOT_AGREED'));
+  });
+
   const says = (...answers: unknown[]) => ({ get: () => (answers.length > 1 ? answers.shift() : answers[0]) }) as unknown as rpc.Server;
   const ask = (s: rpc.Server) => Promise.resolve((s as unknown as { get(): unknown }).get());
 

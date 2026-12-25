@@ -8,7 +8,8 @@ export { phoenixParts, planPhoenixExit, planPhoenixRewards, preparePhoenixExit, 
 export { KNOWN_TOKENS, acceptToken, balanceOf, holdings, readToken, type Holding, type Token } from './tokens.js';
 export { checkOwner, readWallet, walletType, type KitWallet, type SmartAccount, type Wallet, type WalletType } from './wallet.js';
 export {
-  nextAmount, planTransfer, prepareTransfer, readSignedTransfer, signTransfer, transferTokens, tryTransfer, type LimitedToken, type TransferPlan,
+  approvalUsed, nextAmount, planTransfer, prepareTransfer, prepareTransferOnAll, readSignedTransfer, signTransfer, transferTokens, tryTransfer, tryTransferOnAll,
+  type LimitedToken, type ReadyTransfer, type TransferPlan, type TransferTrial,
 } from './transfer.js';
 export { allSay, connectTo } from './agree.js';
 export { BadSiteName, NoPasskey, passkeyOf } from './passkey.js';

@@ -74,6 +74,23 @@ describe('sending', () => {
     expect(await ends(outcome(line([], [nothing(800_000, 200_000)]) as never, limited()))).toMatchObject({ error: { code: 'NOT_CONFIRMED' } });
   });
 
+  test('with two connections, one alone cannot say that it worked or that it failed', async () => {
+    const two = (a: unknown, b: unknown) => ends(send([line([{ status: 'PENDING' }], [a]), line([{ status: 'PENDING' }], [b])] as never, limited()));
+    expect(await two(ok, ok)).toMatchObject({ value: { ledger: 7 } });
+    expect(await two({ status: 'FAILED' }, { status: 'FAILED' })).toMatchObject({ error: { code: 'SEND_FAILED' } });
+    for (const [a, b] of [[ok, nothing()], [ok, { status: 'FAILED' }], [{ status: 'FAILED' }, ok], [{ status: 'FAILED' }, lost], [ok, { ...ok, ledger: 8 }]]) {
+      expect(await two(a, b)).toMatchObject({ error: { code: 'NOT_CONFIRMED' } });
+    }
+  });
+
+  test('when one of two connections does not take it, the other one gets it', async () => {
+    for (const first of [{ status: 'ERROR' }, { status: 'TRY_AGAIN_LATER' }, lost]) {
+      const other = line([{ status: 'PENDING' }], [ok]);
+      expect(await ends(send([line([first], [ok]), other] as never, limited()))).toMatchObject({ value: { ledger: 7 } });
+      expect(other.sendTransaction).toHaveBeenCalledTimes(1);
+    }
+  });
+
   test('a clear no stops at once, and a busy Stellar is asked again', async () => {
     expect(await ends(send(line([{ status: 'ERROR' }], [nothing()]) as never, limited()))).toMatchObject({ error: { code: 'SEND_FAILED' } });
     // Pressed twice: Stellar refuses the second one, because the first one has worked.
