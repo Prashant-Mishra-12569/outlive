@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Working, type MoneyNetwork } from '@outlive/ui';
+import type { MoneyNetwork } from '@outlive/ui';
 import { VARIAL, WrongNetwork } from './varial';
 
 /** What to do again when the wallet app shows the right network. */
@@ -12,6 +12,8 @@ interface Waiting { network: MoneyNetwork; again: () => void }
 export function useNetworkSwitch() {
   const [waiting, setWaiting] = useState<Waiting>();
   return {
+    /** Nothing else may start while this waits, or it would go on later with something that the person has changed. */
+    waits: waiting ? 'Watching for the change. We go on by ourselves…' : '',
     caught: (e: unknown, again: () => void) => {
       if (!(e instanceof WrongNetwork)) return false;
       setWaiting({ network: e.need, again });
@@ -45,7 +47,6 @@ function SwitchNetwork({ network, onRight, onStop }: { network: MoneyNetwork; on
         <li><span>Press the name of the network near the top of its window. If you do not see one, look in its menu or settings for “Network”.</span></li>
         <li><span>Choose “{network.inVarial}”. Keep this page open.</span></li>
       </ol>
-      <Working>Watching for the change. We go on by ourselves…</Working>
       <button className="quiet" onClick={onStop}>Stop</button>
     </div>
   );

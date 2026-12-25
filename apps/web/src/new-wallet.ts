@@ -85,7 +85,9 @@ export async function connectVarial(network: MoneyNetwork): Promise<NewWallet> {
     async sign(transaction) {
       // The person may have changed the network or the account since. So we look again right before every signature.
       await right();
-      if ((await freighter.getAddress()).address !== address) throw new Error(`${VARIAL} shows another account now. Go back to the account that you connected, then try again. Nothing moved.`);
+      const shown = (await freighter.getAddress()).address;
+      if (!shown) throw new Error(`${VARIAL} did not say which account is open. Open it, unlock it, and try again. Nothing moved.`);
+      if (shown !== address) throw new Error(`${VARIAL} shows another account now. Go back to the account that you connected, then try again. Nothing moved.`);
       const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: network.passphrase, address });
       if (signed.error || !signed.signedTxXdr) throw new Error(`${VARIAL} did not sign. Nothing moved.`);
       return readSigned(transaction, signed.signedTxXdr, network.passphrase);

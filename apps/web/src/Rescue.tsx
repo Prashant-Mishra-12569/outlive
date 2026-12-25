@@ -16,8 +16,8 @@ type View =
   | { at: 'extension'; waiting: boolean; needsToken?: string }
   | { at: 'approved'; ready: Ready }
   | { at: 'unsure'; not: NotSure<Done> }
-  /** One token at a time: `over` when the person is finished in the rescue tab. */
-  | { at: 'done'; done: Done; over?: true };
+  /** One token at a time: `over` when no more comes from the rescue tab. The person said so, or that tab is gone. */
+  | { at: 'done'; done: Done; over?: 'finished' | 'gone' };
 
 function explain(e: unknown): Message {
   if (e instanceof Stop) return { title: 'We stopped', text: e.message, ...(e.detail && { detail: `${e.code}: ${e.detail}` }) };
@@ -36,26 +36,25 @@ function TheRescue({ place }: { place: Place }) {
   const { network, oneByOne } = PLACES[place], real = network.money === 'real';
   const isKnown = (token: string) => KNOWN_TOKENS[network.passphrase]!.some((t) => t.contract === token);
   const [wallet, setWallet] = useState<NewWallet | undefined>(() => { startWith(network.money); return keptTestWallet(network); });
-  const switching = useNetworkSwitch();
+  const switching = useNetworkSwitch(), [doing, setBusy] = useState(''), busy = doing || switching.waits;
   /** Every token that has arrived since this page was opened. */
   const [arrived, setArrived] = useState<Done[]>([]);
   /** Nobody signs anything with real money before this. It stays until the page closes. */
   const [understood, setUnderstood] = useState(!real);
   const [view, setView] = useState<View>({ at: 'wallet' });
-  const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
   /** The new wallet pays the network cost, so it needs a little XLM before anything else. */
   const [empty, setEmpty] = useState(false);
   const there = useExtension();
 
-  const run = async (doing: string, work: () => Promise<void>) => {
+  const run = async (what: string, work: () => Promise<void>) => {
     setProblem(undefined);
-    setBusy(doing);
-    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(doing, work))) setProblem(explain(e)); } finally { setBusy(''); }
+    setBusy(what);
+    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(what, work))) setProblem(explain(e)); } finally { setBusy(''); }
   };
 
   // While we send, and until we know how it ended, the browser asks before it closes this page.
-  const sending = view.at === 'unsure' || (view.at === 'approved' && !!busy);
+  const sending = view.at === 'unsure' || (view.at === 'approved' && !!doing);
   useEffect(() => {
     if (!sending) return;
     const stay = (e: Event) => e.preventDefault();
@@ -73,12 +72,14 @@ function TheRescue({ place }: { place: Place }) {
       const reply = await askExtension(wallet.address);
       if (!on) return;
       if (reply.state === 'approved') { on = false; void open(reply.approval, wallet); return; }
-      if (reply.state === 'missing' || reply.state === 'closed' || reply.state === 'refused') {
+      if (reply.state === 'missing' || reply.state === 'closed' || reply.state === 'finished' || reply.state === 'refused') {
         on = false;
-        if (next) { setView((v) => (v.at === 'done' ? { ...v, over: true } : v)); return; }
+        const over = reply.state === 'finished' ? 'finished' : 'gone';
+        if (next) { setView((v) => (v.at === 'done' ? { ...v, over } : v)); return; }
         setView({ at: 'extension', waiting: false });
         setProblem({
           missing: { title: NO_EXTENSION, text: 'Add it to Chrome on this computer. The steps are below.' },
+          finished: { title: 'You are finished in the rescue tab', text: 'Start again if you want to move more.' },
           closed: { title: 'The rescue tab was closed', text: 'Nothing moved. Start again when you are ready.' },
           refused: { title: 'The extension did not accept this page', text: 'Nothing moved. Reload this page and try again.' },
         }[reply.state]);
@@ -142,10 +143,10 @@ function TheRescue({ place }: { place: Place }) {
 
   if (view.at === 'done') {
     return (
-      <Finished done={view.done} {...(oneByOne && { title: view.over ? 'You are finished' : 'This token has arrived' })}>
+      <Finished done={view.done} {...(oneByOne && { title: view.over === 'finished' ? 'You are finished' : 'This token has arrived' })}>
         {arrived.length > 1 && (
           <ul className="rows" aria-label="Everything that arrived">
-            {arrived.map((d) => <li key={d.hash}><span>{d.moved.map((m) => `${amount(m.amount, m.decimals)} ${m.code}`).join(', ')}</span><a href={txLink(d.hash, network.explorer)} target="_blank" rel="noreferrer">Transaction</a></li>)}
+            {arrived.map((d, i) => <li key={i}><span>{d.moved.map((m) => `${amount(m.amount, m.decimals)} ${m.code}`).join(', ')}</span>{d.hash && <a href={txLink(d.hash, network.explorer)} target="_blank" rel="noreferrer">Transaction</a>}</li>)}
           </ul>
         )}
         {oneByOne && !view.over && (
@@ -154,7 +155,14 @@ function TheRescue({ place }: { place: Place }) {
             <Working>Waiting for your next approval…</Working>
           </>
         )}
-        {(!oneByOne || view.over) && <p className="soft">We check a known list and may not see every token. If one is missing, {oneByOne ? 'your old wallet still holds it' : 'start again and add it by its address'}.</p>}
+        {view.over === 'gone' && (
+          <div className="warning" role="status">
+            <h2>The rescue tab is gone</h2>
+            <p>What arrived is yours. Your old wallet may still hold more.</p>
+            <button className="main" onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: false }); }}>Move more</button>
+          </div>
+        )}
+        {(!oneByOne || view.over === 'finished') && <p className="soft">We check a known list and may not see every token. If one is missing, {oneByOne ? 'your old wallet still holds it' : 'start again and add it by its address'}.</p>}
       </Finished>
     );
   }
@@ -191,7 +199,7 @@ function TheRescue({ place }: { place: Place }) {
         {trouble}
         {problem && <p className="soft">{START_AGAIN}</p>}
         {agree}
-        <button className="main" disabled={!!busy || !understood || !!switching.steps} onClick={() => void move(ready, wallet)}>{oneByOne ? 'Move this token' : 'Move these tokens'}</button>
+        <button className="main" disabled={!!busy || !understood} onClick={() => void move(ready, wallet)}>{oneByOne ? 'Move this token' : 'Move these tokens'}</button>
         {problem && <button disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: false }); }}>Start again</button>}
       </Sheet>
     );

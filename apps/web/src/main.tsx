@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, REAL_RESCUES, placeOf, type Place } from '@outlive/ui';
+import { PLACES, Page, REAL_RESCUES, placeOf, type Place } from '@outlive/ui';
 import { ChooseMoney } from './ChooseMoney';
 import { CODE, EVIDENCE } from './links';
+import { MoneySwitch, rescuesLocked } from './MoneySwitch';
 import { NeedsComputer, isPhone } from './NeedsComputer';
 import { Part, part } from './part';
 
@@ -28,7 +29,7 @@ const top = { links: LINKS, action: ['Get the extension', '/extension'] } as con
 function RescuePage() {
   const [phone, setPhone] = useState(isPhone);
   const place = placeOf(location.href);
-  if (phone) return <NeedsComputer onGoOn={() => setPhone(false)} />;
+  if (phone) return <>{place && <MoneySwitch money={PLACES[place].network.money} test={PLACES.test.address} real={PLACES.real.address} locked={rescuesLocked} />}<NeedsComputer onGoOn={() => setPhone(false)} /></>;
   return place && (place !== 'real' || REAL_RESCUES) ? <Rescue place={place} /> : <ChooseMoney asked={place === 'real' ? place : undefined} />;
 }
 

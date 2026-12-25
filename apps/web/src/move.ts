@@ -1,5 +1,5 @@
 import {
-  KNOWN_TOKENS, Stop, allSay, balanceOf, connect, connectTo, outcome, prepareSend, prepareTransfer, readToken, send, stellarTime, type Move, type Token,
+  KNOWN_TOKENS, Stop, allSay, approvalUsed, balanceOf, connect, connectTo, outcome, prepareSend, prepareTransferOnAll, readToken, send, stellarTime, type Move, type Sent, type Token,
 } from '@outlive/core';
 import type { Transaction } from '@stellar/stellar-sdk';
 import { NETWORK, PLACES, short, type Place } from '@outlive/ui';
@@ -13,12 +13,18 @@ export interface Ready {
   maxCost: bigint;
   waking: bigint;
   tokens: Token[];
+  /** Only one token at a time: anybody who sees this approval could send it, and then we must notice it. */
+  approval?: string;
 }
 /** `unknown` is the short address of a token that is not in our list. Any contract can call itself USDC. */
 interface Line { code: string; decimals: number; unknown?: string; oldBefore: bigint; oldAfter: bigint; newBefore: bigint; newAfter: bigint }
-/** No lines: the rescue worked, but the balances could not be read afterwards. `fits`: they changed by exactly what was approved. */
-export interface Done { place: Place; hash: string; cost: bigint; lines: Line[]; from: string; to: string; fits: boolean; moved: { code: string; amount: bigint; decimals: number }[] }
+/**
+ * No lines: the rescue worked, but the balances could not be read afterwards. `fits`: they changed by exactly what was
+ * approved. No `hash`: somebody else sent the approval, and the tokens arrived with a transaction that is not ours.
+ */
+export interface Done { place: Place; hash?: string; cost?: bigint; lines: Line[]; from: string; to: string; fits: boolean; moved: { code: string; amount: bigint; decimals: number }[] }
 
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 /** Without the decimals we would show a wrong amount. */
 const noName = (token: string): never => { throw new Stop('NO_CONNECTION', 'We could not read one of the tokens, so we cannot show you the right amount. Nothing moved. Please start again.', token); };
 
@@ -26,12 +32,12 @@ const noName = (token: string): never => { throw new Stop('NO_CONNECTION', 'We c
 export async function makeReady(approval: string, to: NewWallet, place: Place): Promise<Ready> {
   const { network, oneByOne } = PLACES[place], known = KNOWN_TOKENS[network.passphrase]!;
   if (oneByOne) {
-    const servers = await connectTo(network.rpc, network.agree), now = Math.max(...await Promise.all(servers.map((s) => stellarTime(s))));
-    // Every connection must read the same approval and say that it works. The newest number of the new wallet counts.
-    const all = await Promise.all(servers.map((s) => prepareTransfer(s, approval, { networkPassphrase: network.passphrase, to: to.address }, now)));
-    const { transaction, plan, maxCost, waking } = all.reduce((a, b) => (BigInt(b.transaction.sequence) > BigInt(a.transaction.sequence) ? b : a));
+    const servers = await connectTo(network.rpc, network.agree), times = await Promise.all(servers.map((s) => stellarTime(s))), now = Math.min(...times);
+    // The time decides how long the transaction can still run. A wrong clock must not make that longer.
+    if (Math.max(...times) - now > 60) throw new Stop('NOT_AGREED', 'Two connections to Stellar do not say the same, so we stopped. Nothing moved.', times.join(' / '));
+    const { transaction, plan, maxCost, waking } = await prepareTransferOnAll(servers, approval, { networkPassphrase: network.passphrase, to: to.address }, now);
     return {
-      place, transaction, maxCost, waking, plan: { from: plan.from, to: plan.to, moves: [{ token: plan.token, amount: plan.amount }] },
+      place, approval, transaction, maxCost, waking, plan: { from: plan.from, to: plan.to, moves: [{ token: plan.token, amount: plan.amount }] },
       tokens: [known.find((t) => t.contract === plan.token) ?? noName(plan.token)],
     };
   }
@@ -44,14 +50,30 @@ export async function makeReady(approval: string, to: NewWallet, place: Place): 
 
 /** The new wallet signs, the rescue is sent, and the balances are read from Stellar before and after. */
 export async function moveTokens(ready: Ready, by: NewWallet, onSending: () => void): Promise<Done> {
-  const { place, plan: { from, to, moves } } = ready, { network } = PLACES[place], known = KNOWN_TOKENS[network.passphrase]!;
-  const servers = await connectTo(network.rpc, network.agree), server = servers[0]!;
+  const { place, approval, plan: { from, to, moves } } = ready, { network } = PLACES[place], known = KNOWN_TOKENS[network.passphrase]!;
+  let servers = await connectTo(network.rpc, network.agree);
   const read = () => allSay(servers, (s) => Promise.all(ready.tokens.map((t) => Promise.all([from, to].map((who) =>
     balanceOf(s, network.passphrase, t.contract, who).then((b) => b ?? 0n))))));
   const before = await read();
   const signed = await by.sign(ready.transaction);
   onSending();
-  return untilSure(() => send(server, signed), () => outcome(server, signed, 10), async ({ hash, cost }) => {
+  /** Our transaction did not run. But did somebody else send the approval? Then the tokens are in the new wallet all the same. */
+  const end = async (work: Promise<Sent>): Promise<Sent | undefined> => {
+    try { return await work; } catch (e) {
+      if (!approval || !(e instanceof Stop) || e.code !== 'SEND_FAILED') throw e;
+      const unsure = new Stop('NOT_CONFIRMED', 'Stellar has not said yet how it ended.', hex(signed.hash()));
+      const now = await read().catch(() => { throw unsure; }), used = await allSay(servers, (s) => approvalUsed(s, approval)).catch(() => { throw unsure; });
+      // After some minutes Stellar forgets the approval. Then the balances say it.
+      if (used || (before[0]![0]! - now[0]![0]! >= moves[0]!.amount && now[0]![1]! > before[0]![1]!)) return undefined;
+      throw e;
+    }
+  };
+  const again = async () => {
+    // A connection may be gone by now, so we look for new ones. When none answers, we still do not know.
+    servers = await connectTo(network.rpc, network.agree).catch(() => servers);
+    return end(outcome(servers, signed, 10));
+  };
+  return untilSure(() => end(send(servers, signed)), again, async (sent) => {
     // From here on the tokens are out. A balance that we cannot read must not look like a failure.
     const after = await read().catch(read).catch(() => undefined);
     const lines = !after ? [] : ready.tokens.map((t, i) => ({
@@ -59,9 +81,12 @@ export async function moveTokens(ready: Ready, by: NewWallet, onSending: () => v
       oldBefore: before[i]![0]!, oldAfter: after[i]![0]!, newBefore: before[i]![1]!, newAfter: after[i]![1]!,
     }));
     return {
-      place, hash, cost, from, to, lines,
-      // XLM also pays the network cost, so a little less of it arrives.
-      fits: lines.every((l, i) => l.oldBefore - l.oldAfter === moves[i]!.amount && l.newAfter - l.newBefore === moves[i]!.amount - (l.code === 'XLM' && !l.unknown ? cost : 0n)),
+      place, ...(sent && { hash: sent.hash, cost: sent.cost }), from, to, lines,
+      // XLM also pays the network cost, so a little less of it arrives. When somebody else sent it, we do not know our cost.
+      fits: !!after && lines.every((l, i) => {
+        const wanted = moves[i]!.amount, pays = l.code === 'XLM' && !l.unknown;
+        return l.oldBefore - l.oldAfter === wanted && (pays && !sent ? l.newAfter > l.newBefore : l.newAfter - l.newBefore === wanted - (pays ? sent!.cost : 0n));
+      }),
       moved: ready.tokens.map((t, i) => ({ code: t.code, amount: moves[i]!.amount, decimals: t.decimals })),
     };
   });

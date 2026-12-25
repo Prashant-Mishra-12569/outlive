@@ -21,20 +21,20 @@ const fromLink = () => /^#([GC][A-Z2-7]{55})$/.exec(location.hash)?.[1];
 /** The way out of Phoenix with the person's own wallet. With ?sample the same screens run on testnet, in our own pool. */
 export function Leave() {
   const sample = new URLSearchParams(location.search).has('sample');
-  const switching = useNetworkSwitch();
+  const switching = useNetworkSwitch(), [doing, setBusy] = useState(''), busy = doing || switching.waits;
   const [wallet, setWallet] = useState<NewWallet>();
   const [asked, setAsked] = useState<{ address: string; time: number } | undefined>(() => {
     const address = sample ? undefined : fromLink();
     return address ? { address, time: 0 } : undefined;
   });
-  const [busy, setBusy] = useState(''), [problem, setProblem] = useState<Message>();
+  const [problem, setProblem] = useState<Message>();
   /** Nobody signs anything with real money here before this. It stays until the page closes. */
   const [understood, setUnderstood] = useState(sample);
   const look = useCallback((address: string) => setAsked({ address, time: Date.now() }), []);
 
-  const run = async (doing: string, work: () => Promise<void>) => {
-    setProblem(undefined); setBusy(doing);
-    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(doing, work))) setProblem(explain(e)); } finally { setBusy(''); }
+  const run = async (what: string, work: () => Promise<void>) => {
+    setProblem(undefined); setBusy(what);
+    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(what, work))) setProblem(explain(e)); } finally { setBusy(''); }
   };
   const connect = () => run(`Asking ${VARIAL}…`, async () => {
     const found = await (await import('./new-wallet')).connectVarial(MONEY[sample ? 'test' : 'real']);
@@ -164,7 +164,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   exit: Exit; xlm: bigint; sample: boolean; wallet?: NewWallet; connecting: ReactNode;
   onConnect: () => void; onAgain: () => void; onOut: (left: Left) => void; onSkip?: () => void;
 }) {
-  const [busy, setBusy] = useState(''), [problem, setProblem] = useState<Message>();
+  const [problem, setProblem] = useState<Message>();
   /** We sent it, and did not hear how it ended. */
   const [unsure, setUnsure] = useState<{ hash: string; look: () => Promise<void> }>();
   /** The person has seen the rewards and leaves them behind. */
@@ -176,10 +176,10 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   /** Our last step wants 5 XLM to spare when something must be woken up first. */
   const tooPoor = (cost: bigint, waking: bigint) => !passkey && xlm < cost + (waking < 1_0000000n ? 1_0000000n : 5_0000000n) && <p className="warning">This address holds {short(xlm)} XLM. That may be too little for the network cost. Send XLM to it first.</p>;
   const passkey = part.owner.startsWith('C');
-  const switching = useNetworkSwitch();
-  const run = async (doing: string, work: () => Promise<void>) => {
-    setProblem(undefined); setBusy(doing);
-    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(doing, work))) setProblem(explain(e)); } finally { setBusy(''); }
+  const switching = useNetworkSwitch(), [doing, setBusy] = useState(''), busy = doing || switching.waits;
+  const run = async (what: string, work: () => Promise<void>) => {
+    setProblem(undefined); setBusy(what);
+    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(what, work))) setProblem(explain(e)); } finally { setBusy(''); }
   };
   // While we send, and until we know how it ended, the browser asks before it closes this page.
   useEffect(() => {

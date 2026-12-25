@@ -3,7 +3,7 @@ import extension from '../../extension/package.json' with { type: 'json' };
 
 /** What our extension answers. It only ever gets one thing from us: the new address. */
 export type Reply =
-  | { state: 'missing' | 'waiting' | 'closed' | 'refused' }
+  | { state: 'missing' | 'waiting' | 'closed' | 'finished' | 'refused' }
   | { state: 'needs-token'; token: string }
   | { state: 'approved'; approval: string };
 

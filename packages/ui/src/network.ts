@@ -29,6 +29,7 @@ export const MAINNET = {
   passphrase: 'Public Global Stellar Network ; September 2015',
   rpc: ['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm'],
 };
+export const accountLink = (address: string, network: 'testnet' | 'public') => `https://stellar.expert/explorer/${network}/account/${address}`;
 export const txLink = (hash: string, network: 'testnet' | 'public' = 'testnet') => `https://stellar.expert/explorer/${network}/tx/${hash}`;
 
 /** 1002500000 with 7 decimals becomes 100.25. Never rounded. */
