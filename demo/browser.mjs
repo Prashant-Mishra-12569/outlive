@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, normalize } from 'node:path';
+import { TransactionBuilder } from '@stellar/stellar-sdk';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
 
@@ -105,4 +106,27 @@ export function passkeyFrom(page, site) {
     }, { site, challenge: [...challenge], id: credentialId && [...credentialId] });
     return Object.fromEntries(Object.entries(answer).map(([k, v]) => [k, new Uint8Array(v)]));
   };
+}
+
+/**
+ * A stand-in for the wallet app Varial (formerly Freighter): it shares one address, signs what the page asks, and shows
+ * the network that the person chose. Returns the list of networks it signed for, and a way to change the network.
+ */
+export async function addVarial(page, key, network) {
+  const signedFor = [];
+  await page.exposeFunction('signLikeVarial', (text, passphrase) => {
+    signedFor.push(passphrase);
+    const transaction = TransactionBuilder.fromXDR(text, passphrase);
+    transaction.sign(key);
+    return transaction.toXDR();
+  });
+  await page.addInitScript(([publicKey, passphrase]) => {
+    globalThis.varialNetwork = passphrase;
+    addEventListener('message', async ({ data }) => {
+      if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
+      const signedTransaction = data.type === 'SUBMIT_TRANSACTION' ? await globalThis.signLikeVarial(data.transactionXdr, data.networkPassphrase) : undefined;
+      postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, signedTransaction, signerAddress: publicKey, networkDetails: { network: 'X', networkName: 'X', networkPassphrase: globalThis.varialNetwork } }, location.origin);
+    });
+  }, [key.publicKey(), network]);
+  return { signedFor, shows: (now) => page.evaluate((n) => { globalThis.varialNetwork = n; }, now) };
 }

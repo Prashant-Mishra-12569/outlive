@@ -31,6 +31,7 @@
     "test:online": "npm run build -w @outlive/core && npm run online -w @outlive/demo",
     "test:rescue": "npm run build:for-tests && npm run rescue -w @outlive/demo",
     "test:real-money": "node tests/real-money/build.mjs && node tests/real-money/run.mjs",
+    "test:own-money": "npm run build:for-tests && npm run own-money -w @outlive/demo",
     "test:one-by-one": "npm run build:for-tests && npm run one-by-one -w @outlive/demo",
     "test:kit-wallets": "npm run build:for-tests && npm run kit-wallets -w @outlive/demo"
   },

@@ -12,7 +12,8 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, Contract, Keypair, Networks, Operation, TransactionBuilder, hash, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
 import { send } from '@outlive/core';
-import { addReader, openBrowser, serveFolder } from '../../demo/browser.mjs';
+import { addReader, addVarial, openBrowser, serveFolder } from '../../demo/browser.mjs';
+import { makeOwnWallet } from '../../demo/own-wallet.mjs';
 import { press, see } from '../../demo/screens.mjs';
 import { must } from '../../demo/start.mjs';
 
@@ -69,7 +70,6 @@ try {
   await Promise.all([deployer, varial].map(fund));
   step('a private network with the name of the real one runs on this computer');
 
-  // The old wallet: the code and the checker that Smart Account Kit uses, and a passkey that a browser made.
   const file = (start) => readFileSync(`${root}tests/rescue/wallet-codes/${readdirSync(`${root}tests/rescue/wallet-codes`).find((f) => f.startsWith(start))}`);
   await submit(payer, Operation.createStellarAssetContract({ asset: Asset.native() }));
   const create = async (who, wasm, salt, constructorArgs) => {
@@ -77,7 +77,6 @@ try {
     const { value } = await submit(who, Operation.createCustomContract({ address: Address.fromString(who.publicKey()), wasmHash: hash(wasm), salt, constructorArgs }));
     return Address.fromScVal(value).toString();
   };
-  oldSite = await serveFolder(`${root}demo/dist/wallet-site`, 4178);
   ourPage = await serveFolder(`${root}apps/web/dist-real`, 4180, { onePage: true });
   browser = await openBrowser(`${root}apps/extension/dist/chrome-mv3-for-tests-real`);
   const { context } = browser;
@@ -98,42 +97,23 @@ try {
     return route.fulfill({ headers, json: answer });
   });
 
-  const maker = await context.newPage(), firstReader = await addReader(context, maker);
-  await maker.goto(oldSite.url);
-  const made = await maker.evaluate(async () => {
-    const key = await navigator.credentials.create({ publicKey: {
-      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { id: 'localhost', name: 'Old wallet' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Old wallet', displayName: 'Old wallet' },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-    } });
-    return { id: [...new Uint8Array(key.rawId)], spki: [...new Uint8Array(key.response.getPublicKey())] };
-  });
-  const passkey = await firstReader.credentials(), id = Buffer.from(made.id), verifier = await create(payer, file('verifier'), randomBytes(32), []);
-  const signer = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('External'), Address.fromString(verifier).toScVal(), xdr.ScVal.scvBytes(Buffer.concat([Buffer.from(made.spki.slice(-65)), id]))]);
-  const oldWallet = await create(deployer, file('c514d35e'), hash(id), [xdr.ScVal.scvVec([signer]), xdr.ScVal.scvMap([])]);
-  await pay(oldWallet, 600_0000000n);
-  await maker.close();
+  // The old wallet: made by a person on our private copy of Tea Caddy, the one for real money. Its checker has another
+  // address here, because nobody else can put it at the one of the real network.
+  const verifier = await create(payer, file('verifier'), randomBytes(32), []);
+  await submit(payer, Operation.uploadContractWasm({ wasm: file('c514d35e') }));
+  execFileSync(process.execPath, [`${root}demo/build-own-money-site.mjs`, 'real'], { env: { ...process.env, CHECKER: verifier } });
+  oldSite = await serveFolder(`${root}demo/dist/own-money-site-real`, 4178);
+  const { address: oldWallet, passkey } = await makeOwnWallet(context, oldSite, varial, networkPassphrase, { look: pictures && ((page, name) => page.screenshot({ path: `${pictures}/caddy-${name}.png`, fullPage: true })) });
+  must(await balance(oldWallet) === 5_0000000n, 'The private site did not put exactly 5 XLM in the wallet');
+  step('our private real-money site made the wallet and put 5 XLM in it. Pressing again put nothing more in');
+  await pay(oldWallet, 595_0000000n);
   const { port } = oldSite;
   await oldSite.stop();
   oldSite = undefined;
   step(`old wallet made with the code of the real network, with 600 XLM: ${oldWallet}. Its website is gone`);
 
   // The wallet app. The person can change its network at any time.
-  const web = await context.newPage(), signedFor = [];
-  await web.exposeFunction('signLikeVarial', (text, passphrase) => {
-    signedFor.push(passphrase);
-    const tx = TransactionBuilder.fromXDR(text, passphrase);
-    tx.sign(varial);
-    return tx.toXDR();
-  });
-  await web.addInitScript(([publicKey, test]) => {
-    globalThis.varialNetwork = test;
-    addEventListener('message', async ({ data }) => {
-      if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
-      const signedTransaction = data.type === 'SUBMIT_TRANSACTION' ? await globalThis.signLikeVarial(data.transactionXdr, data.networkPassphrase) : undefined;
-      postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, signedTransaction, signerAddress: publicKey, networkDetails: { network: 'X', networkName: 'X', networkPassphrase: globalThis.varialNetwork } }, location.origin);
-    });
-  }, [varial.publicKey(), Networks.TESTNET]);
-  const varialShows = (network) => web.evaluate((n) => { globalThis.varialNetwork = n; }, network);
+  const web = await context.newPage(), { signedFor, shows: varialShows } = await addVarial(web, varial, Networks.TESTNET);
   const text = async (page) => page.textContent('main');
 
   // A test wallet from before must not follow the person to the real money.
@@ -221,7 +201,7 @@ try {
   await press(ext, 'I am finished');
   await see(web, 'You are finished');
   await look(web, 'page-finished');
-  must(await balance(oldWallet) === 0n && await balance(varial.publicKey()) > 10_599_0000000n, 'The balances are not what the screen says');
+  must(await balance(oldWallet) === 0n && await balance(varial.publicKey()) > 10_594_0000000n, 'The balances are not what the screen says');
   must(signedFor.length === 3 && signedFor.every((p) => p === networkPassphrase), 'The wallet app signed for another network');
   must([...asked].every((h) => HOSTS.includes(h)), `It asked somebody else: ${[...asked].join(', ')}`);
   must(errors.length === 0, `Errors in the pages:\n${errors.join('\n')}`);
