@@ -5,7 +5,7 @@
 /* What we found inside an address */
 .found { display: grid; gap: 28px; margin: clamp(28px, 5vw, 56px) 0 clamp(56px, 8vw, 110px); scroll-margin-top: 24px; }
 .found header { display: grid; gap: 18px; }
-.found h2, .how h2, .honest h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
+.found h2, .how h2, .honest h2, .today h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
 .found h2 { scroll-margin-top: 28px; }
 .leave h2 { scroll-margin-top: 110px; }
 .found h2:focus { outline: none; }
@@ -75,6 +75,11 @@
 }
 @keyframes down { from { transform: none; } to { transform: translateY(calc(100cqh - 34px)); } }
 
+.today { display: grid; gap: 32px; margin-top: clamp(80px, 11vw, 160px); align-items: start; }
+.today + .phoenix { margin-top: clamp(64px, 8vw, 120px); }
+.today h3 { margin: 0 0 12px; font: inherit; }
+.today strong { display: block; font-weight: 600; }
+.today small { display: block; margin-top: 4px; font-size: 16px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
 .honest { display: grid; gap: 32px; margin-top: clamp(80px, 11vw, 160px); }
 .honest dl { margin: 0; display: grid; gap: 28px; }
 .honest dl div { display: grid; gap: 8px; align-content: start; }
@@ -84,6 +89,8 @@
   .how { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 88px; }
   .how header { position: sticky; top: 72px; align-self: start; }
   .honest dl { grid-template-columns: repeat(3, 1fr); gap: 48px; }
+  .today { grid-template-columns: 1fr 1fr; gap: 32px 88px; }
+  .today h2 { grid-column: 1 / -1; }
 }
 
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; margin-top: clamp(72px, 9vw, 128px); }

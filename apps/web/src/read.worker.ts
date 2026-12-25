@@ -98,7 +98,12 @@ async function askLeaving(address: string, sample: boolean, tell: (news: Reply &
   const [{ deposits, emptied }, balance] = await Promise.all([
     all.then(async ({ pools, emptied: old, missing }) => {
       unread += missing;
-      return { emptied: old, deposits: await phoenixDeposits(server, pools, address, network, () => { unread++; }) };
+      const look = () => { let silent = 0; return phoenixDeposits(server, pools, address, network, () => { silent++; }).then((deposits) => ({ deposits, silent })); };
+      let found = await look();
+      // In the sample we know that something is there. A connection can be some seconds behind.
+      for (let i = 0; sample && i < 5 && !found.deposits.length; i++) { await new Promise((ok) => setTimeout(ok, 1500)); found = await look(); }
+      unread += found.silent;
+      return { emptied: old, deposits: found.deposits };
     }),
     balanceOf(server, network, xlm, address),
   ]);

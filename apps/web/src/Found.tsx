@@ -59,7 +59,7 @@ function Answer({ address, looked: { real, test }, more, onMore }: { address: st
           </div>
         )}
         {deposits.length + rewards.length > 0 && (
-          <Group name="In Phoenix" pill={<Pill>Website paused</Pill>}>
+          <Group name="In Phoenix">
             {deposits.map((d, i) => <Deposited key={i} parts={d} />)}
             {rewards.map((r) => <li key={r.code}>Rewards that wait for you<b><span>{amount(r.amount)} {r.code}</span></b></li>)}
           </Group>
@@ -89,7 +89,7 @@ function Next({ address, looked: { real, test } }: { address: string; looked: Lo
   const passkey = address.startsWith('C');
   const steps: ReactNode[] = [];
   const phoenix = !!real && real.deposits.length + real.rewards.length > 0;
-  if (phoenix) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Phoenix’s contracts still answer without its website. You can take this out with your own wallet.</p><a className="button main" href={`/phoenix#${address}`}>Leave Phoenix</a></div>);
+  if (phoenix) steps.push(<div key="phoenix"><h3>Leave Phoenix</h3><p className="soft">Try Phoenix’s own website first. If it does not work for you, you can take this out here with your own wallet.</p><a className="button main" href={`/phoenix#${address}`}>Leave Phoenix</a></div>);
   if (test?.type === 'known') {
     steps.push(<div key="rescue"><h3>Rescue this wallet</h3><p className="soft">This is a passkey wallet on the test network. If its website is gone, your passkey can still move the tokens to a new wallet.</p><a className="button main" href="/rescue">Rescue this wallet</a></div>);
   } else if (real?.type === 'known') {

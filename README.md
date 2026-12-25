@@ -1,10 +1,10 @@
 <div align="center">
 
-<a href="https://outlive-stellar.vercel.app"><img src="apps/web/public/share.png" alt="The website died. Your money didn't. Outlive gets your money out of Stellar wallets and apps whose websites are gone." width="840"></a>
+<a href="https://outlive-stellar.vercel.app"><img src="apps/web/public/share.png" alt="The website died. Your money didn't. Outlive gets your tokens out of a Stellar passkey wallet when its website is gone." width="840"></a>
 
 <h1>Outlive</h1>
 
-**Gets your money out of a Stellar wallet or app after its website is gone.**<br>
+**Gets your tokens out of a Stellar passkey wallet when its website is gone.**<br>
 Other recovery wallets need a setup before something goes wrong. Outlive needs none, only your passkey.
 
 **Built for Stellar Hacks: Full Orbit**
@@ -29,10 +29,27 @@ any more. Outlive does.
 |---|---|
 | You want to see a real rescue, with nothing to install | [Try it](https://outlive-stellar.vercel.app/try) |
 | The website of your passkey wallet is gone | [Rescue a wallet](https://outlive-stellar.vercel.app/rescue) |
-| You have money in Phoenix, whose website is paused | [Leave Phoenix](https://outlive-stellar.vercel.app/phoenix) |
+| Phoenix's own website does not work for you, and you have money there | [Leave Phoenix](https://outlive-stellar.vercel.app/phoenix) |
 | You make a wallet: can your users leave if you close? | [For wallet teams](https://outlive-stellar.vercel.app/check) |
 
 ![A rescue on our website: the wallet is ready, its website is gone, the passkey finds the wallet again, the tokens are out](docs/images/try-a-rescue.png)
+
+## What Outlive can rescue today
+
+| | |
+|---|---|
+| **Yes** | Passkey wallets made with Smart Account Kit, with one passkey that may approve everything. **On the test network** |
+| **Yes, beta** | Money in Phoenix's pools, with your own Stellar wallet. For real money, but we have only run trials there |
+| **Not yet** | Real money in a passkey wallet |
+| **Not yet** | Wallets made with passkey-kit. We find the address, but cannot move the tokens |
+| **No** | Money in other apps. Each app needs its own way out |
+| **No** | Money on an exchange. The exchange holds the keys |
+| **No** | A wallet whose passkey was deleted from every device. Outlive cannot break into anything |
+
+**About Phoenix, our second example.** Try [Phoenix's own website](https://app.phoenix-hub.io) first, and use our page if it
+does not work for you. Their website was paused on 22 and 23 December 2026. It is back. On 25 December 2026 we opened it
+without a wallet: its Pools page showed "Active Pools 0" and "No pools found", and the page of the XLM and USDC pool said that
+the pool does not exist. Its contracts on Stellar still answer.
 
 ## How a rescue works
 

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Problem, amount } from '@outlive/ui';
 import { askPhoenix, type Trial } from './live';
+import { PhoenixSite } from './PhoenixSite';
 import { short } from './short';
-
-/** The day we last opened Phoenix's website by hand. A browser cannot read another website, so this one is not live. */
-const CHECKED = '23 December 2026';
 
 interface Now { pools: { name: string; holds: string }[]; dollars: bigint; rows: Record<number, Trial> }
 
@@ -36,13 +34,18 @@ export function Phoenix() {
   const all = now?.pools.length ?? 12;
   const rows = Object.values(now?.rows ?? {}), worked = rows.filter((r) => r.worked).length;
   const main = now?.pools.findIndex((p) => p.name === 'XLM and USDC') ?? -1, cost = now?.rows[main]?.cost;
-  const finished = !!now && rows.length === all;
+  const finished = !!now && rows.length === all, home = location.pathname === '/';
   return (
     <section className="sheet phoenix" ref={place} aria-labelledby="phoenix">
       <div className="say">
-        <h2 id="phoenix">Phoenix’s website is paused. Its pools still hold money.</h2>
-        <p className="soft">Phoenix is a trading app on Stellar. We last checked its website on {CHECKED}.</p>
-        {location.pathname === '/' && <a className="button" href="/phoenix">Leave Phoenix</a>}
+        <h2 id="phoenix">{home ? 'A second example: money in an app' : 'Phoenix’s pools right now'}</h2>
+        {home && (
+          <>
+            <p className="soft">Phoenix is a trading app on Stellar. If its website does not work for you, your own wallet can ask its contracts directly.</p>
+            <PhoenixSite />
+            <a className="button small" href="/phoenix">Leave Phoenix here</a>
+          </>
+        )}
       </div>
       {failed && !finished ? (
         <Problem title="Stellar does not answer right now" text="These numbers are read live, so we cannot show them. Check your internet, then try again.">
