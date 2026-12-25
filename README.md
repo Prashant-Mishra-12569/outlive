@@ -52,7 +52,7 @@ flowchart TD
 
     subgraph chain ["4. Stellar"]
         direction LR
-        real["<b>Real money, still locked</b><br>The token itself moves.<br>One token, one approval"]
+        real["<b>Real money, locked for others</b><br>The token itself moves.<br>One token, one approval"]
         test["<b>Test money</b><br>Our contract moves all<br>tokens in one step"]
     end
 
@@ -77,7 +77,7 @@ alone tells us the address. There is no server and no fee, and we never see your
 | **Yes** | Passkey wallets made with Smart Account Kit, with one passkey that may approve everything. **With test money today** |
 | **Yes** | Passkey wallets made with passkey-kit, [ten published versions](tests/rescue/wallet-codes), with a passkey that has no limits and has not run out. **With test money today** |
 | **Yes, beta** | Money in Phoenix's pools, with your own Stellar wallet. For real money, but we have only run trials there |
-| **Built, still locked** | Real money in these passkey wallets. We open it after we have rescued our own 5 XLM |
+| **Works, still locked** | Real money in these passkey wallets. We rescued [our own 5 XLM](EVIDENCE.md#a-person-rescues-real-money) this way. It is not open for everybody yet |
 | **No** | Money in other apps. Each app needs its own way out |
 | **No** | Money on an exchange. The exchange holds the keys |
 | **No** | A wallet whose passkey was deleted from every device. Outlive cannot break into anything |
@@ -92,14 +92,15 @@ that has happened, we say so, and nobody can undo it.
 
 ## Proof
 
-Nothing here was done with real money yet. "Script" means that a script pressed the buttons, with a virtual passkey reader.
+The first row is real money, and it was our own. Everything else is test money. "Script" means that a script pressed the buttons, with a virtual passkey reader.
 [EVIDENCE.md](EVIDENCE.md) has every transaction, and says which contract each run used.
 
 | Claim | Who | Network | Date | Proof |
 |---|---|---|---|---|
+| **Real money comes out of a passkey wallet:** 5 XLM of our own, without a contract of ours. The wallet's website was still online | A person, with their passkey and Varial (formerly Freighter) | **Mainnet** | 25 Dec 2026 | [first 1 XLM](https://stellar.expert/explorer/public/tx/2034cc9c413535846b8f74fa7f36fbe15b53e9ca65a55f5015bf623afb782480), [then 4 XLM](https://stellar.expert/explorer/public/tx/138b2cbcf92f9f111c8a18ab35a0e1db8ab8d225e85b30315b0683c497d4b94a), [story](EVIDENCE.md#a-person-rescues-real-money) |
 | A wallet is rescued after its website was deleted, with our older contract | A person, with a phone and a laptop | Testnet | 23 Dec 2026 | [transaction](https://stellar.expert/explorer/testnet/tx/5b1f844e1a93bff82e512a6fe8e4a77675aa4705c4f38109969aae0dc5a1c3dc), [story](EVIDENCE.md#a-person-rescues-a-wallet-from-a-deleted-website) |
 | The tokens go into the person's own Varial (formerly Freighter), with our older contract | A person | Testnet | 23 Dec 2026 | [transaction](https://stellar.expert/explorer/testnet/tx/ceb962712e85b08786c9bf38c21cacbcef29a316230b4d3ecd14647ee0da188c), [story](EVIDENCE.md#a-person-rescues-a-wallet-into-varial-formerly-freighter) |
-| The way for real money: one token, one approval, no contract of ours | A person, with a finger on a phone and Varial | Testnet | 25 Dec 2026 | [first 1 XLM](https://stellar.expert/explorer/testnet/tx/22f2385fbd7e9609eb1a19450200ef36dbe4293b620c53ba0a9a907a3d5d7730), [then 99 XLM](https://stellar.expert/explorer/testnet/tx/d0f9e19fb564760ffd9915f22693da06c6167cc85716a42f4ea90f3c4eae9029), [story](EVIDENCE.md#a-person-moves-one-token-at-a-time) |
+| The way for real money: one token, one approval, no contract of ours | A person, with a finger on a phone and Varial (formerly Freighter) | Testnet | 25 Dec 2026 | [first 1 XLM](https://stellar.expert/explorer/testnet/tx/22f2385fbd7e9609eb1a19450200ef36dbe4293b620c53ba0a9a907a3d5d7730), [then 99 XLM](https://stellar.expert/explorer/testnet/tx/d0f9e19fb564760ffd9915f22693da06c6167cc85716a42f4ea90f3c4eae9029), [story](EVIDENCE.md#a-person-moves-one-token-at-a-time) |
 | The same screens with real rescues switched on | Script | A private network with the name of mainnet | 25 Dec 2026 | [script](tests/real-money/run.mjs), [story](EVIDENCE.md#a-dress-rehearsal-for-real-money) |
 | Old passkey-kit wallets are rescued | Script | Testnet | 25 Dec 2026 | [first](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [second](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef) |
 | Somebody else's passkey, a changed amount and a changed address are refused | Script | Testnet | 23 Dec 2026 | [three refused transactions](EVIDENCE.md#three-attacks-in-the-same-run-all-refused) |

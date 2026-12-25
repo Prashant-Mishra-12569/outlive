@@ -1,7 +1,7 @@
 # Evidence
 
-Every contract and transaction here is ours. All of it is on Stellar **testnet**. Two tests ran on a private
-network instead. They say so, and have no links.
+Every contract and transaction here is ours. [One rescue](#a-person-rescues-real-money) was real money on Stellar
+**mainnet**. All the rest is on Stellar **testnet**, and two tests ran on a private network instead. They say so, and have no links.
 Each transaction was checked on Horizon, a second source next to the connection
 that sent it. The same facts for programs: [deployments/testnet.json](deployments/testnet.json).
 
@@ -13,6 +13,7 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 
 **Rescues by a person**
 
+- [A person rescues real money](#a-person-rescues-real-money)
 - [A person rescues a wallet from a deleted website](#a-person-rescues-a-wallet-from-a-deleted-website)
 - [A person rescues a wallet into Varial (formerly Freighter)](#a-person-rescues-a-wallet-into-varial-formerly-freighter)
 - [A person moves one token at a time](#a-person-moves-one-token-at-a-time)
@@ -70,7 +71,7 @@ State on 25 December 2026.
 | The rescue of another site's passkey on a phone | Not yet. Phone browsers do not run our extension | |
 | The way for real money: one token, one approval, no contract of ours | Works on testnet. A person did it with a finger on a phone and Varial (formerly Freighter), and a script does it with attacks | [transactions of the person](#a-person-moves-one-token-at-a-time), [of the script](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
 | The same with real rescues switched on | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
-| A rescue of real money | Not done yet. The choice is visible on our page and locked | [the setting](packages/ui/src/real-rescues.ts) |
+| A rescue of real money | Done once, with 5 XLM of our own, by a person. The website of that wallet was still online. For everybody else the choice is visible and locked | [transactions](#a-person-rescues-real-money), [the setting](packages/ui/src/real-rescues.ts) |
 | Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
 
 ## Contracts
@@ -89,7 +90,7 @@ has the same fingerprint as the one on testnet. The rescue contract is paid for 
 9,341,590 and the exit contract until ledger 9,326,129, both about 169 days after 23 December 2026.
 
 **Which contract a rescue used:** the two rescues by a person on 23 December 2026, and the ones on our
-online pages, used the exit contract. The one on 25 December 2026 used no contract of ours. The rescue contract is newer. Each section says which one it was.
+online pages, used the exit contract. The two on 25 December 2026 used no contract of ours. The rescue contract is newer. Each section says which one it was.
 
 ## The rescue contract
 
@@ -422,6 +423,34 @@ wallet only. Whoever still has the right passkey can move everything out before 
 changed new wallet, an approval used twice, a passkey that has run out, a passkey with limits, and a wallet that sleeps.
 On testnet we did a whole rescue with two of the ten.
 
+## A person rescues real money
+
+On 25 December 2026 a person rescued 5 XLM on Stellar mainnet. It was our own money, in a wallet that we made for this test. No
+contract of ours was in between, and we have none on mainnet. The code of the wallet, `c514d35e…`, and its passkey checker are the ones that
+Smart Account Kit uses there.
+
+Old wallet: [`CCTHJ54Z6RP5XRTGMUMC2SKS3WRSWQ7GPA7PBYWY2VIGFXDHBSNKTLYJ`](https://stellar.expert/explorer/public/contract/CCTHJ54Z6RP5XRTGMUMC2SKS3WRSWQ7GPA7PBYWY2VIGFXDHBSNKTLYJ).
+New wallet, in Varial (formerly Freighter): [`GBFARHKSVH3ADBDDX76R4ISDLBGWASX7I6OX5KSDWGJ2HRI5WO7EOCY5`](https://stellar.expert/explorer/public/account/GBFARHKSVH3ADBDDX76R4ISDLBGWASX7I6OX5KSDWGJ2HRI5WO7EOCY5).
+
+| Step | Time (UTC) | Network cost | Transaction |
+|---|---|---|---|
+| The wallet is made, on [a small private site of our own](demo/own-money-site) | 08:54:33 | 0.1600875 XLM | [1fb35c69…](https://stellar.expert/explorer/public/tx/1fb35c690ae2221a29957ed680d6f5a253248330a05137fa4e3fab20f3375690) |
+| 5 XLM go into it | 08:56:23 | 0.0380909 XLM | [2abf21dd…](https://stellar.expert/explorer/public/tx/2abf21dd48455f2244450bc387193551c7f1620ad0a01bfe7ba5d6e1461f4ad1) |
+| Rescued: 1 XLM | 09:15:13 | 0.0013249 XLM | [2034cc9c…](https://stellar.expert/explorer/public/tx/2034cc9c413535846b8f74fa7f36fbe15b53e9ca65a55f5015bf623afb782480) |
+| Rescued: the other 4 XLM | 09:16:58 | 0.0013249 XLM | [138b2cbc…](https://stellar.expert/explorer/public/tx/138b2cbcf92f9f111c8a18ab35a0e1db8ab8d225e85b30315b0683c497d4b94a) |
+
+The new wallet also paid for everything. All four steps together cost 0.2008282 XLM. The website and the extension were built on
+the person's own computer with [real rescues switched on](packages/ui/src/real-rescues.ts), because online they are locked.
+
+![The first XLM has arrived](docs/images/real-money-arrived.png)
+
+**What went wrong:** the money was right, but two screens were not. After the 5 XLM went in, the private site said "0 XLM". After the last
+move our page showed the old balance of the new wallet, and warned that the balances are not what we expected. Both times a connection to Stellar was a
+few seconds behind. Now both pages look again before they say so, and [the script](demo/one-by-one.mjs) runs with such a slow connection.
+
+**What this does not show:** the website of the wallet was still online, so the extension warned about it first. We have shown a deleted website [with
+test money only](#a-person-rescues-a-wallet-from-a-deleted-website). It was one wallet, one kind of wallet code and one token.
+
 ## A person moves one token at a time
 
 On 25 December 2026 a person did this by hand on testnet, with our website and the extension that were online then (version
@@ -494,7 +523,7 @@ The script also caused these problems, and nothing moved each time:
 
 ## Our own small story, with test money
 
-Run on 25 December 2026 with `npm run test:own-money`, on testnet. It is the exact story that we want to do later with 5 XLM of
+Run on 25 December 2026 with `npm run test:own-money`, on testnet. It is the story that we wanted to do with 5 XLM of
 our own real money. [The script](demo/own-money.mjs) made a wallet on [a small site of our own](demo/own-money-site),
 deleted that site, saw the answer 404, and rescued the money one token at a time.
 
@@ -506,7 +535,7 @@ deleted that site, saw the answer 404, and rescued the money one token at a time
 | Rescued: the other 4 XLM | [4b6a1a3a…](https://stellar.expert/explorer/testnet/tx/4b6a1a3a4e611973f841b339cb1c1e5534a1427ab932e1a66d075f449f2cbb48) |
 
 **What this does not show:** the site was on the computer and not on the internet, the passkey reader was virtual, and the money was
-test money. No real money was moved yet.
+test money. Later on the same day we did it [with real money](#a-person-rescues-real-money), but that site was still online then.
 
 ## A wallet that sleeps
 

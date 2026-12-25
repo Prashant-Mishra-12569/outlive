@@ -151,7 +151,7 @@ page while we are not sure. The other three stand in the list below.
 ### Round 8: the way for real money, from zero, two reviewers
 
 One attacked the money path, the other one our private test site and every new screen. **Nobody could send tokens to a stranger.
-Nothing critical.** One high finding in our private site, which nobody has used with real money yet, and eight medium ones:
+Nothing critical.** One high finding in our private site, which nobody had used with real money at that time, and eight medium ones:
 
 | Finding | What we did |
 |---|---|
@@ -168,6 +168,10 @@ Nothing critical.** One high finding in our private site, which nobody has used 
 We also fixed most of the small findings. For example, one connection alone cannot frighten you with "your passkey was removed" any more, and
 the rescue tab says that an amount stayed in the old wallet only after it has looked. Both reviewers checked the repairs once.
 
+**Found afterwards, by the first rescue of real money:** a connection that was a few seconds behind showed an old balance, and our page
+warned that something was wrong. The money was right. The page now looks again first, and [the script](../demo/one-by-one.mjs) runs
+with such a slow connection. No review came after this change.
+
 ## What is still a risk
 
 - **Nobody outside this project has checked it.** Our own reviews can miss things.
@@ -179,7 +183,7 @@ the rescue tab says that an amount stayed in the old wallet only after it has lo
   must sign it, and our page refuses it. Do not trust text in that log.
 - **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs, or lead
   you to another contract. With test money we ask only one. With real money two must agree, but two can be wrong together.
-- **Real money has never moved this way.** Scripts did it on testnet and on a private network, with a virtual passkey reader.
+- **Real money has moved this way only once**, [5 XLM of our own](../EVIDENCE.md#a-person-rescues-real-money) out of one wallet. Scripts did more, with test money.
 - **With real money anybody who sees your approval can send it.** The money goes to your new wallet all the same,
   and we say it.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.

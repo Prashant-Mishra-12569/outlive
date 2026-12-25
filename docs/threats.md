@@ -51,7 +51,7 @@ This part is about the way through our contract.
 
 ## One token at a time, without our contract
 
-This is the way for real money. Real rescues are built, but switched off, and nobody has done one yet. The old wallet approves a
+This is the way for real money. Online, real rescues are switched off. We did [one with 5 XLM of our own](../EVIDENCE.md#a-person-rescues-real-money). The old wallet approves a
 plain transfer on the token itself. The new wallet sends it and pays the cost.
 
 | What could go wrong | What stops it | Test |

@@ -143,9 +143,9 @@ safety net. It does not know every dangerous function.
 
 - **No audit.** We broke the contracts on purpose in 84 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
-- **Nobody has rescued real money yet.** The way for it was tested on testnet, and on
-  [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money), both by a script. It stays switched
-  off until we have done it with 5 XLM of our own. Our [rescue contract](deployments/testnet.json) is on testnet only.
+- **Real money was rescued only once.** It was [5 XLM of our own](EVIDENCE.md#a-person-rescues-real-money), out of one wallet. Scripts
+  did more on testnet and on [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money). Online it
+  stays switched off for now. Our [rescue contract](deployments/testnet.json) is on testnet only.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
   exits that we link to are on testnet, out of a pool with the same code as Phoenix’s.
 - **Only wallets made with Smart Account Kit or passkey-kit**, with one passkey that may approve
