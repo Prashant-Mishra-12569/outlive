@@ -65,11 +65,11 @@ function HowItWorks() {
 
 const CAN = [
   ['Passkey wallets made with Smart Account Kit', 'With one passkey that may approve everything. On the test network today.'],
+  ['Passkey wallets made with passkey-kit', 'Ten published versions, with a passkey that has no limits. On the test network today.'],
   ['Money in Phoenix’s pools', 'With your own Stellar wallet, for real money. Beta: we have only run trials there.'],
 ] as const;
 const CANNOT = [
   ['Real money in a passkey wallet', 'Not yet. The rescue runs on the test network only.'],
-  ['Wallets made with passkey-kit', 'We find the address, but cannot move the tokens yet.'],
   ['Money in other apps', 'Each app needs its own way out. Phoenix is the only one we know.'],
   ['Money on an exchange', 'The exchange holds the keys. Only it can pay you.'],
   ['A passkey that was deleted', 'If it is gone from your phone and computer, nobody can open the wallet. Outlive cannot break into anything.'],

@@ -330,6 +330,29 @@ extension may use `localhost` from the start, because a script cannot answer
 Chrome's permission question. [A test](apps/extension/test/manifest.test.ts)
 checks that nothing else differs from the real build.
 
+## Wallets made with passkey-kit
+
+Run on 25 December 2026 with `npm run test:kit-wallets`. [The script](demo/kit-wallets.mjs) made three wallets with real
+old codes of [passkey-kit](https://github.com/stellar/passkey-kit), each with 100 test XLM. Then it switched the old website
+off and went through our real pages and the real extension code. The passkey reader is virtual, and a script did the
+clicking. The rescues used the [rescue contract](#contracts).
+
+| Wallet code | Wallet | Made | What happened |
+|---|---|---|---|
+| `b62f6221…` | `CCSGZRM7FFQ3LXPYM3OV24LFERLKARU37WRQYQD64KK7Y2MB6GFX56AQ` | [acad9200…](https://stellar.expert/explorer/testnet/tx/acad9200164ed6ae681870d2be99554ea12798f0e2b3fe985135f15ac9af7479) | Rescued: [831f3e36…](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2). The old wallet holds 0 XLM |
+| `0c0a264d…` | `CA3H3UUTNPQJCGW7ZDYB277HSA5VHGGE6DJJ34MXXDJBGOKTL6KQ2ZW5` | [0d3641b5…](https://stellar.expert/explorer/testnet/tx/0d3641b5d8da3a8197199b6be7c2d2a55f29bfc91eb3c23d5169933b81746350) | Rescued: [884501ed…](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef). The old wallet holds 0 XLM |
+| `b62f6221…` | `CCGAFIPNRPJ7AT37F3GESPDK7KXSDEAZSPFXJEFMRZNRTGYIGLQA6Y6S` | in the same run | A stranger replaced the key: [67c659b7…](https://stellar.expert/explorer/testnet/tx/67c659b77db8e5d7aebbf8642357f1e8fffa1c7115ce2a20dae1973a63ed3dbe). The extension said so and stopped |
+
+**The weakness in the third row is not ours, and it is public.** In four old codes anybody can replace the passkey of a wallet.
+The makers of passkey-kit describe it, and how to repair a wallet, in
+[their own document](https://github.com/stellar/passkey-kit/blob/main/docs/legacy-wallet-upgrade.md). It counts about 1,700 wallets
+with these codes on mainnet on 17 September 2026. We do not know how many of them hold money. We tried it on our own test
+wallet only. Whoever still has the right passkey can move everything out before somebody else comes.
+
+[Tests with the real files of ten codes](tests/rescue/src/real/kit.rs) try the right passkey, a wrong one, a changed amount, a
+changed new wallet, an approval used twice, a passkey that has run out, a passkey with limits, and a wallet that sleeps.
+On testnet we did a whole rescue with two of the ten.
+
 ## A wallet that sleeps
 
 Stellar puts everything to sleep that nobody uses for some months. A dead website causes exactly that.

@@ -37,7 +37,7 @@ Scout could not read its own list of known weak packages. `cargo audit` did that
 
 ## The known weakness in the oldest wallet code
 
-We accept three wallet codes. The oldest, `1b5f4534…`, is from before the fix of
+We accept three wallet codes of Smart Account Kit. The oldest, `1b5f4534…`, is from before the fix of
 [GHSA-jpg9-m7w4-c7wc](https://github.com/OpenZeppelin/stellar-contracts/security/advisories/GHSA-jpg9-m7w4-c7wc).
 The weakness needs a rule with another kind of signer: another account that points back to the wallet.
 The fix came with version 0.7.3. A rescue uses only a rule with one passkey and nothing else, and this

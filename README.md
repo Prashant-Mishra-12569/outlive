@@ -39,9 +39,9 @@ any more. Outlive does.
 | | |
 |---|---|
 | **Yes** | Passkey wallets made with Smart Account Kit, with one passkey that may approve everything. **On the test network** |
+| **Yes** | Passkey wallets made with passkey-kit, [ten published versions](tests/rescue/wallet-codes), with a passkey that has no limits and has not run out. **On the test network** |
 | **Yes, beta** | Money in Phoenix's pools, with your own Stellar wallet. For real money, but we have only run trials there |
 | **Not yet** | Real money in a passkey wallet |
-| **Not yet** | Wallets made with passkey-kit. We find the address, but cannot move the tokens |
 | **No** | Money in other apps. Each app needs its own way out |
 | **No** | Money on an exchange. The exchange holds the keys |
 | **No** | A wallet whose passkey was deleted from every device. Outlive cannot break into anything |
@@ -220,7 +220,7 @@ State on 24 December 2026.
 | A wallet that nobody used for months, so Stellar put it to sleep | Found and rescued on a private network with the real Stellar software, for all three wallet codes that we accept | [script](tests/asleep/run.mjs), [one run](EVIDENCE.md#a-wallet-that-sleeps) |
 | Exit contract: our older one, only for the sample app | On testnet. [Do not send tokens to it](SECURITY.md#the-older-exit-contract) | [tests](contracts/exit/src/test.rs), [address](EVIDENCE.md#contracts) |
 | Every page works for a screen reader and with the Tab key alone | Tested by a script at two sizes, not yet by a person who needs it | [script](demo/pages.mjs) |
-| Wallets made with passkey-kit | We find the address, but cannot move the tokens yet | [test](tests/finder/passkey-kit.test.js) |
+| Wallets made with passkey-kit | Works on testnet with the real extension and a virtual passkey reader, for two of the oldest codes. Ten codes pass our tests. [In four of them](EVIDENCE.md#wallets-made-with-passkey-kit) anybody can replace the passkey, and then nobody can help | [transaction](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [transaction](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef), [script](demo/kit-wallets.mjs), [tests](tests/rescue/src/real/kit.rs) |
 | The rescue of another site's passkey on a phone | Not possible. Phone browsers do not run our extension | |
 | Rescue of wallets on mainnet | Not yet. Our rescue contract is on testnet only | |
 | Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
@@ -255,6 +255,7 @@ We broke the contracts on purpose in 84 small ways, and the tests noticed all 84
                            for a screen reader, and with the Tab key alone
     npm run test:live      the same pages with the real Stellar. It does whole rescues on testnet
     npm run test:rescue    every screen of the extension, with every problem that we can cause
+    npm run test:kit-wallets   two old wallets of passkey-kit, and one that a stranger took over
     npm run test:online    our page online, the extension it offers, a wallet of another site online
     npm run test:no-screens    a rescue without the screens, and three attacks
     npm run test:asleep    a wallet that Stellar put to sleep. Needs Docker, not a browser

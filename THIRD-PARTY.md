@@ -7,8 +7,9 @@ because their licences ask for it.
 
 - [Our rescue test](tests/rescue/src/lib.rs) repeats two short examples from OpenZeppelin's
   [Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (MIT). They are used in that test only.
-- [The wallet codes](tests/rescue/wallet-codes) are copies from Stellar, built from the same project (MIT).
-  They are used in tests only.
+- [The wallet codes](tests/rescue/wallet-codes) are copies from Stellar, used in tests only. Four are built from the same
+  project (MIT). The ten that start with `passkey-kit` are built from [passkey-kit](https://github.com/stellar/passkey-kit):
+  MIT License, Copyright (c) 2024 Tyler van der Hoeven. [The licence text](tests/rescue/wallet-codes/LICENCE-passkey-kit.txt)
 
 Our sample pool on testnet runs an unchanged copy of
 [Phoenix's contracts](https://github.com/Phoenix-Protocol-Group/phoenix-contracts) (GPL-3.0). It is

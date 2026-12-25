@@ -117,8 +117,11 @@ safety net. It does not know every dangerous function.
 - **The rescue is on testnet only.** The [rescue contract](deployments/testnet.json) is not on mainnet.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
   exits that we link to are on testnet, out of a pool with the same code as Phoenix’s.
-- **Only wallets made with Smart Account Kit**, with one passkey that may approve
-  everything. For passkey-kit wallets we find the address but cannot move the tokens.
+- **Only wallets made with Smart Account Kit or passkey-kit**, with one passkey that may approve
+  everything, and only [the exact codes that we tested](tests/rescue/wallet-codes). We stop at every other one.
+- **In four old codes of passkey-kit anybody can replace the passkey.** This is
+  [publicly known](https://github.com/stellar/passkey-kit/blob/main/docs/legacy-wallet-upgrade.md). When it has happened, your
+  passkey does not open the wallet any more. We say so, and nobody can undo it. When it has not, we say: move everything out soon.
 - **We may not see every token.** We check a [known list](packages/core/src/tokens.ts), and you can add more.
 - **A stranger can buy the address of a dead website.** Passkeys belong to the address, so your browser would
   offer yours to him, and he could ask it for all your tokens. No extension can stop that. When a site
