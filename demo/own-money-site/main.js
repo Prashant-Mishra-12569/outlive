@@ -32,7 +32,8 @@ function draw() {
   if (!full) return;
   $('balance').textContent = `${xlm(holds)} XLM`;
   $('address').textContent = made.address;
-  for (const [id, hash] of [['create-link', made.createTx], ['fund-link', made.fundTx]]) { $(id).hidden = !hash || hash === 'unknown'; $(id).href = link(hash); }
+  $('host').textContent = location.hostname;
+  for (const [id, hash] of [['create-link', made.createTx], ['fund-link', made.fundTx ?? made.fundTry]]) { $(id).hidden = !hash || hash === 'unknown'; $(id).href = link(hash); }
 }
 async function run(work) {
   busy = true; draw();
@@ -58,14 +59,16 @@ $('make').onclick = () => run(async () => {
   say('The passkey wallet is on Stellar now.');
 });
 $('fill').onclick = () => run(async () => {
-  say('We work out the cost now.');
-  await fillWallet({ ask });
+  say('Your browser asks for your passkey once more. This proves that it opens this wallet, before any money goes in.');
+  await fillWallet({ ask, onProved: () => say('Your passkey opens this wallet. We work out the cost now.') });
   await read();
   say(`${xlm(holds)} XLM are in it. That is all it gets.`);
 });
 
 // The page is for one person, who has the link with this ending. It keeps others from putting money in by mistake.
-if (location.hash === '#our-own-test') {
+// A passkey belongs to one website name for ever. So the real one works only at the name that we chose.
+addEventListener('hashchange', () => location.reload());
+if (location.hash === '#our-own-test' && (!__HOST__ || location.hostname === __HOST__)) {
   $('closed').hidden = true;
   $('open').hidden = false;
   draw();

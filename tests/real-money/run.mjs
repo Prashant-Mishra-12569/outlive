@@ -102,7 +102,7 @@ try {
   const verifier = await create(payer, file('verifier'), randomBytes(32), []);
   await submit(payer, Operation.uploadContractWasm({ wasm: file('c514d35e') }));
   execFileSync(process.execPath, [`${root}demo/build-own-money-site.mjs`, 'real'], { env: { ...process.env, CHECKER: verifier } });
-  oldSite = await serveFolder(`${root}demo/dist/own-money-site-real`, 4178);
+  oldSite = await serveFolder(`${root}demo/dist/own-money-site-private`, 4178);
   const { address: oldWallet, passkey } = await makeOwnWallet(context, oldSite, varial, networkPassphrase, { look: pictures && ((page, name) => page.screenshot({ path: `${pictures}/caddy-${name}.png`, fullPage: true })) });
   must(await balance(oldWallet) === 5_0000000n, 'The private site did not put exactly 5 XLM in the wallet');
   step('our private real-money site made the wallet and put 5 XLM in it. Pressing again put nothing more in');

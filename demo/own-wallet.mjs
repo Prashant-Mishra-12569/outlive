@@ -13,7 +13,6 @@ export async function makeOwnWallet(context, site, payer, network, { look = asyn
   await see(page, 'This is a private test');
   must(await page.getByRole('button').filter({ visible: true }).count() === 0, 'A stranger can press something');
   must(/noindex/.test(await page.getAttribute('meta[name=robots]', 'content')), 'Search engines may show the page');
-  await page.goto('about:blank');
   await page.goto(`${site.url}/#our-own-test`);
   await press(page, `Connect ${APP}`);
   await see(page, 'is on another network');
@@ -50,6 +49,7 @@ export async function makeOwnWallet(context, site, payer, network, { look = asyn
   await see(page, 'In this caddy');
   must(await page.getByRole('button', { name: /Put 5 XLM|Make the wallet/ }).filter({ visible: true }).count() === 0, 'It offers a second wallet or more money');
   const [createLink, fundLink] = await Promise.all(['#create-link', '#fund-link'].map((id) => page.getAttribute(id, 'href')));
+  must((await page.textContent('#host')).trim() === 'localhost', 'It does not say to which website the passkey belongs');
   const made = { address: (await page.textContent('#address')).trim(), createLink, fundLink, passkey: await reader.credentials() };
   must(made.passkey.length === 1, 'It made more than one passkey');
   must(errors.length === 0, `Errors in the page:\n${errors.join('\n')}`);
