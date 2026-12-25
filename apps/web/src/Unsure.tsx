@@ -17,7 +17,7 @@ export async function untilSure<Sent, T>(first: () => Promise<Sent>, again: () =
 }
 
 /** The only right step now is to look again. Starting a new rescue would only confuse. */
-export function Unsure({ hash, busy, problem, onLook }: { hash: string; busy: string; problem?: Message | undefined; onLook: () => void }) {
+export function Unsure({ hash, real, busy, problem, onLook }: { hash: string; real: boolean; busy: string; problem?: Message | undefined; onLook: () => void }) {
   return (
     <Sheet step={3} title="We are not sure yet">
       <p className="soft">We sent it to Stellar, but we did not hear how it ended. Everything moved, or nothing moved. Your tokens are in one of your two wallets.</p>
@@ -25,7 +25,7 @@ export function Unsure({ hash, busy, problem, onLook }: { hash: string; busy: st
       {busy && <Working>{busy}</Working>}
       {problem && <Problem {...problem} />}
       <button className="main" disabled={!!busy} onClick={onLook}>Look again</button>
-      <a className="button" href={txLink(hash)} target="_blank" rel="noreferrer">See the transaction</a>
+      <a className="button" href={txLink(hash, real ? 'public' : 'testnet')} target="_blank" rel="noreferrer">See the transaction</a>
     </Sheet>
   );
 }

@@ -1,0 +1,13 @@
+.choose { display: grid; gap: 28px; max-width: 900px; margin: 0 auto; padding-top: clamp(8px, 4vh, 40px); }
+.choose h1 { font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.035em; max-width: 18ch; }
+.choose > div { display: grid; gap: 20px; }
+.choose > .soft { max-width: 60ch; }
+.money-card { display: grid; justify-items: start; align-content: start; gap: 12px; padding: clamp(22px, 4vw, 34px); border-radius: var(--r-sheet); text-decoration: none; min-height: 270px; }
+.money-card svg { width: 44px; height: 44px; margin-bottom: 6px; }
+.money-card h2 { font-size: 28px; }
+.money-card .button, .money-card .pill { margin-top: auto; }
+.money-card.test { background: var(--paper); border: 2px dashed var(--gone); }
+.money-card.real { background: var(--warn-soft); border: 2px solid var(--warn); }
+.money-card.real svg, .money-card.real h2 { color: var(--warn); }
+.money-card.real .pill { background: var(--paper); }
+@media (min-width: 720px) { .choose > div { grid-template-columns: 1fr 1fr; } }

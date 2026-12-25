@@ -3,7 +3,7 @@ import {
   KNOWN_TOKENS, NoPasskey, Stop, checkOwner, connect, findWallet, holdings, passkeyOf, planRescue, readWallet, signRescue, stellarTime, tryRescue,
   type RescuePlan, type Holding, type Wallet,
 } from '@outlive/core';
-import { FullAddress, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
+import { FullAddress, MoneyBar, NETWORK, Problem, Sheet, Working, amount, type Message } from '@outlive/ui';
 import { Finished } from './Finished';
 import { isPhone } from './NeedsComputer';
 import { makeReady, moveTokens, type Done } from './move';
@@ -21,8 +21,13 @@ type View =
   | { at: 'unsure'; not: NotSure<Done> }
   | { at: 'done'; done: Done };
 
-/** A person makes a real test wallet, loses its website, and gets the money out with nothing but the passkey. */
+/** This page is for test money only. */
 export function Try() {
+  return <><MoneyBar money="test" /><TryIt /></>;
+}
+
+/** A person makes a real test wallet, loses its website, and gets the money out with nothing but the passkey. */
+function TryIt() {
   const [view, setView] = useState<View>(() => ({ at: new URLSearchParams(location.search).has('gone') ? 'gone' : 'start' }));
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState<Message>();
@@ -72,7 +77,7 @@ export function Try() {
     setBusy('Use your passkey to approve. Your browser asks for it now.');
     const approval = await signRescue(server, plan, found.wallet, passkeyOf(location.hostname));
     setBusy('Sending it to Stellar and waiting until it is final…');
-    const ready = await makeReady(approval, found.to);
+    const ready = await makeReady(approval, found.to, 'test');
     await end(moveTokens(ready, found.to, () => undefined));
   });
   const end = async (work: Promise<Done>) => {
@@ -99,7 +104,7 @@ export function Try() {
 
   if (view.at === 'unsure') {
     const { not } = view;
-    return <Unsure hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()).catch((e: unknown) => {
+    return <Unsure real={false} hash={not.hash} busy={busy} problem={problem} onLook={() => void run('Asking Stellar how it ended…', () => end(not.look()).catch((e: unknown) => {
       // Stellar gave a clear answer, and it is a no. Then the person can start again.
       setView({ at: 'gone' });
       throw e;

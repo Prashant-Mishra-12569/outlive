@@ -1,7 +1,7 @@
 import { Keypair, Networks, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
 import { Stop, connect, newWalletAccount, readSigned } from '@outlive/core';
-import { NETWORK } from '@outlive/ui';
-import { VARIAL } from './varial';
+import { NETWORK, type Money, type MoneyNetwork } from '@outlive/ui';
+import { VARIAL, WrongNetwork } from './varial';
 
 export interface NewWallet {
   name: string;
@@ -46,9 +46,17 @@ export async function makeTestWallet({ passphrase }: { passphrase: string } = NE
   return testWallet(key);
 }
 
+const LAST = 'outlive-money';
+/** Test money and real money share nothing. When this tab changes from one to the other, the test wallet is forgotten too. */
+export function startWith(money: Money): void {
+  const last = sessionStorage.getItem(LAST);
+  if (last !== null && last !== money) sessionStorage.removeItem(KEPT);
+  sessionStorage.setItem(LAST, money);
+}
+
 /** Is this wallet on Stellar already? Without any XLM it cannot pay the network cost, and the rescue would stop at the very end. */
-export async function hasMoney(address: string): Promise<boolean> {
-  try { await newWalletAccount(await connect(NETWORK.rpc), address); return true; } catch (e) {
+export async function hasMoney(address: string, network: Pick<MoneyNetwork, 'rpc'>): Promise<boolean> {
+  try { await newWalletAccount(await connect(network.rpc), address); return true; } catch (e) {
     if (e instanceof Stop && e.code === 'NEW_WALLET_MISSING') return false;
     throw e;
   }
@@ -56,21 +64,31 @@ export async function hasMoney(address: string): Promise<boolean> {
 /** Testnet only: free test money from Stellar. */
 export const addTestMoney = async (address: string, { passphrase }: { passphrase: string } = NETWORK) => { testOnly(passphrase); await (await connect(NETWORK.rpc)).fundAddress(address); };
 
+/** Does the wallet app show the network that we need, right now? */
+export async function showsNetwork({ passphrase }: MoneyNetwork): Promise<boolean> {
+  const now = await (await import('@stellar/freighter-api')).getNetwork();
+  if (now.error || !now.networkPassphrase) throw new Error(`${VARIAL} did not say which network it uses. Open it, unlock it, and try again.`);
+  return now.networkPassphrase === passphrase;
+}
+
 /** The wallet app holds its own keys, and its old package still works. We only get the address and signed transactions. */
-export async function connectFreighter({ passphrase, name }: { passphrase: string; name: string } = NETWORK): Promise<NewWallet> {
+export async function connectVarial(network: MoneyNetwork): Promise<NewWallet> {
   const freighter = await import('@stellar/freighter-api');
+  const right = async () => { if (!await showsNetwork(network)) throw new WrongNetwork(network); };
   if (!(await freighter.isConnected()).isConnected) throw new Error(`We cannot find ${VARIAL} in this browser.`);
   const { address, error } = await freighter.requestAccess();
   if (error || !address) throw new Error(`${VARIAL} did not share an address.`);
-  const network = await freighter.getNetwork();
-  if (network.networkPassphrase !== passphrase) throw new Error(`Switch ${VARIAL} to ${name === NETWORK.name ? 'Test Net' : 'Main Net'} first, then try again.`);
+  await right();
   return {
     name: VARIAL,
     address,
     async sign(transaction) {
-      const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: passphrase, address });
+      // The person may have changed the network or the account since. So we look again right before every signature.
+      await right();
+      if ((await freighter.getAddress()).address !== address) throw new Error(`${VARIAL} shows another account now. Go back to the account that you connected, then try again. Nothing moved.`);
+      const signed = await freighter.signTransaction(transaction.toXDR(), { networkPassphrase: network.passphrase, address });
       if (signed.error || !signed.signedTxXdr) throw new Error(`${VARIAL} did not sign. Nothing moved.`);
-      return readSigned(transaction, signed.signedTxXdr, passphrase);
+      return readSigned(transaction, signed.signedTxXdr, network.passphrase);
     },
   };
 }

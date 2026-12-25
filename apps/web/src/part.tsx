@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'r
 import { Problem } from '@outlive/ui';
 
 /** One page of the site, loaded when it is needed. On a weak line it is asked for three times. */
-export const part = (load: () => Promise<ComponentType>) => lazy(async () => {
+export const part = <P = object,>(load: () => Promise<ComponentType<P>>) => lazy(async () => {
   for (let i = 1; ; i++) {
     try { return { default: await load() }; } catch (e) {
       if (i === 3) throw e;

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page } from '@outlive/ui';
+import { Page, REAL_RESCUES, placeOf, type Place } from '@outlive/ui';
+import { ChooseMoney } from './ChooseMoney';
 import { CODE, EVIDENCE } from './links';
 import { NeedsComputer, isPhone } from './NeedsComputer';
 import { Part, part } from './part';
 
 /** Each page loads only what it needs. The home page starts without the Stellar tools. */
 const Home = part(() => import('./Home').then((m) => m.Home));
-const Rescue = part(() => import('./Rescue').then((m) => m.Rescue));
+const Rescue = part<{ place: Place }>(() => import('./Rescue').then((m) => m.Rescue));
 const Try = part(() => import('./Try').then((m) => m.Try));
 const GetExtension = part(() => import('./GetExtension').then((m) => m.GetExtension));
 const Leave = part(() => import('./Leave').then((m) => m.Leave));
@@ -26,12 +27,14 @@ const top = { links: LINKS, action: ['Get the extension', '/extension'] } as con
 
 function RescuePage() {
   const [phone, setPhone] = useState(isPhone);
-  return phone ? <NeedsComputer onGoOn={() => setPhone(false)} /> : <Rescue />;
+  const place = placeOf(location.href);
+  if (phone) return <NeedsComputer onGoOn={() => setPhone(false)} />;
+  return place && (place !== 'real' || REAL_RESCUES) ? <Rescue place={place} /> : <ChooseMoney asked={place === 'real' ? place : undefined} />;
 }
 
 const path = location.pathname.replace(/\/$/, '');
-const page = path === '/rescue' ? <Page {...top} note="Testnet"><Part><RescuePage /></Part></Page>
-  : path === '/try' ? <Page {...top} note="Testnet"><Part><Try /></Part></Page>
+const page = path === '/rescue' ? <Page {...top} wide={!placeOf(location.href)}><Part><RescuePage /></Part></Page>
+  : path === '/try' ? <Page {...top}><Part><Try /></Part></Page>
   : path === '/extension' ? <Page {...top}><Part><GetExtension /></Part></Page>
   : path === '/phoenix' ? <Page {...top} wide><Part><Leave /></Part></Page>
   : path === '/check' ? <Page {...top} wide><Part><Check /></Part></Page>

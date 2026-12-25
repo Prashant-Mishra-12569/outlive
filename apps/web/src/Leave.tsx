@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { FullAddress, MAINNET, NETWORK, Pill, Problem, Reading, Working, amount, txLink, type Message } from '@outlive/ui';
+import { FullAddress, MAINNET, MONEY, NETWORK, Pill, Problem, Reading, Working, amount, txLink, type Message } from '@outlive/ui';
 import { AddressBox } from './AddressBox';
 import { ReadFailed, askLeaving, type Exit, type Leaving, type Part } from './live';
 import type { NewWallet } from './new-wallet';
@@ -7,6 +7,8 @@ import { Phoenix } from './Phoenix';
 import { PhoenixSite } from './PhoenixSite';
 import type { Left } from './phoenix-wallet';
 import { short } from './short';
+import { MoneySwitch } from './MoneySwitch';
+import { useNetworkSwitch } from './SwitchNetwork';
 import { VARIAL } from './varial';
 import { useArrival } from './use-arrival';
 import './home.css';
@@ -19,7 +21,7 @@ const fromLink = () => /^#([GC][A-Z2-7]{55})$/.exec(location.hash)?.[1];
 /** The way out of Phoenix with the person's own wallet. With ?sample the same screens run on testnet, in our own pool. */
 export function Leave() {
   const sample = new URLSearchParams(location.search).has('sample');
-  const network = sample ? NETWORK : MAINNET;
+  const switching = useNetworkSwitch();
   const [wallet, setWallet] = useState<NewWallet>();
   const [asked, setAsked] = useState<{ address: string; time: number } | undefined>(() => {
     const address = sample ? undefined : fromLink();
@@ -32,10 +34,10 @@ export function Leave() {
 
   const run = async (doing: string, work: () => Promise<void>) => {
     setProblem(undefined); setBusy(doing);
-    try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
+    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(doing, work))) setProblem(explain(e)); } finally { setBusy(''); }
   };
   const connect = () => run(`Asking ${VARIAL}…`, async () => {
-    const found = await (await import('./new-wallet')).connectFreighter(network);
+    const found = await (await import('./new-wallet')).connectVarial(MONEY[sample ? 'test' : 'real']);
     setWallet(found);
     if (found.address !== asked?.address) look(found.address);
   });
@@ -47,9 +49,10 @@ export function Leave() {
     look(made.address);
   });
 
-  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}</>;
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem} />}{switching.steps}</>;
   return (
     <>
+      <MoneySwitch money={sample ? 'test' : 'real'} test={SAMPLE} real="/phoenix" />
       <section className="exit-door">
         {sample && <div className="pills"><Pill is="sample">Sample, not real money</Pill></div>}
         <h1>{sample ? 'Practise leaving Phoenix' : 'Take your money out of Phoenix'}</h1>
@@ -173,9 +176,10 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   /** Our last step wants 5 XLM to spare when something must be woken up first. */
   const tooPoor = (cost: bigint, waking: bigint) => !passkey && xlm < cost + (waking < 1_0000000n ? 1_0000000n : 5_0000000n) && <p className="warning">This address holds {short(xlm)} XLM. That may be too little for the network cost. Send XLM to it first.</p>;
   const passkey = part.owner.startsWith('C');
+  const switching = useNetworkSwitch();
   const run = async (doing: string, work: () => Promise<void>) => {
     setProblem(undefined); setBusy(doing);
-    try { await work(); } catch (e) { setProblem(explain(e)); } finally { setBusy(''); }
+    try { await work(); } catch (e) { if (!switching.caught(e, () => void run(doing, work))) setProblem(explain(e)); } finally { setBusy(''); }
   };
   // While we send, and until we know how it ended, the browser asks before it closes this page.
   useEffect(() => {
@@ -186,7 +190,7 @@ function Take({ exit, xlm, sample, wallet, connecting, onConnect, onAgain, onOut
   }, [busy, unsure]);
   /** Then the old offer is no longer true, and only a new look helps. */
   const lookAgain = problem?.title === PRICE_MOVED || problem?.title === NOT_THIS_TIME || problem?.title === NOTHING_WAITS || problem?.title === REWARDS_FIRST;
-  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem}><button onClick={onAgain}>Look again</button></Problem>}{!busy && !problem && connecting}</>;
+  const below = <>{busy && <Working>{busy}</Working>}{problem && <Problem {...problem}><button onClick={onAgain}>Look again</button></Problem>}{switching.steps}{!busy && !problem && connecting}</>;
   const yes = !sample && wallet && <label className="understand"><input type="checkbox" checked={understood} disabled={!!busy} onChange={(e) => onUnderstood(e.target.checked)} /><span>{BETA} <b>I understand</b></span></label>;
   const connect = <button className="main" onClick={onConnect}>Connect a wallet to leave</button>;
   /** On every screen. A part that is too expensive must not stand in the way of the others. */
