@@ -87,7 +87,7 @@ const ourPage = await serveFolder(`${here}../apps/web/dist`, 4180, { onePage: tr
 /** From our page to the passkey, with nothing but the name of the old site. */
 async function start(context, passkey) {
   const web = await context.newPage();
-  await web.goto(`${ourPage.url}/rescue`);
+  await web.goto(`${ourPage.url}/rescue?money=test`);
   await press(web, 'Make a test wallet for me');
   await see(web, 'This test wallet lives in this browser tab only');
   const to = (await web.locator('.address code').first().textContent()).trim();

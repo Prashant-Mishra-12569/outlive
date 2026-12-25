@@ -95,7 +95,7 @@ async function demo() {
 
   // Our page makes the new wallet while the old one is made on the other website.
   const web = await context.newPage();
-  await web.goto(`${ourPage.url}/rescue`);
+  await web.goto(`${ourPage.url}/rescue?money=test`);
   const newWallet = again(async (time) => {
     if (time > 1) slow(time, 3);
     await press(web, 'Make a test wallet for me');
@@ -183,7 +183,7 @@ async function demo() {
   must(plan.from === old.address && plan.moves.length === 1 && plan.moves[0].amount === full, 'The approval is not for the full amount');
   const { transaction: good } = await prepareSend(server, approval, { networkPassphrase, rescueContract, to });
   const strangerPage = await context.newPage();
-  await strangerPage.goto(`${ourPage.url}/rescue`);
+  await strangerPage.goto(`${ourPage.url}/rescue?money=test`);
   const stranger = await strangersPasskey(context, strangerPage);
   const wallet = await readWallet(server, networkPassphrase, old.address, Buffer.from(old.passkey[0].credentialId, 'base64'));
   // Each attack changes one thing and keeps the rest, also the deadline. If two

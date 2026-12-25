@@ -96,7 +96,7 @@ try {
   const before = browser.context.pages().length;
   await see(web, 'The Outlive extension is ready');
   must(browser.context.pages().length === before, 'Asking for the extension opened a tab');
-  await web.goto(`${ourPage.url}/rescue`);
+  await web.goto(`${ourPage.url}/rescue?money=test`);
   await see(web, 'Where should your tokens go?');
   await look(web, 'page-new-wallet');
   await press(web, 'Make a test wallet for me');

@@ -30,7 +30,7 @@ async function open(options, { path = '/', before } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !(isLive && STELLAR.test(m.location().url))) wrong.push(m.text()); });
   // Leaving a page cancels everything that it still loads. That is no fault. A missing or a blocked file has another error.
   page.on('requestfailed', (r) => { if (r.failure()?.errorText !== 'net::ERR_ABORTED' && !(isLive && STELLAR.test(r.url()))) wrong.push(`${r.url()} did not load: ${r.failure()?.errorText}`); });
-  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/rescue', '/phoenix', '/phoenix?sample', '/check'].includes(path) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
+  page.on('request', (r) => { if (!r.url().startsWith(site.url) && !(['/', '/try', '/rescue', '/phoenix', '/check'].includes(path.split('?')[0]) && STELLAR.test(r.url())) && !/^(data|blob):/.test(r.url())) wrong.push(`asks another site: ${r.url()}`); });
   await context.route(/^https:\/\/(mainnet|rpc\.lightsail|soroban-rpc\.mainnet)/, (route) => {
     if (!route.request().postData()?.includes('"sendTransaction"')) return route.fallback();
     wrong.push('tried to send something to mainnet');
@@ -47,17 +47,21 @@ const allow3D = (page) => page.route('**/worker*.js', async (route) => {
   await route.fulfill({ response: answer, body: (await answer.text()).replace('swiftshader', 'not this one') });
 });
 
-/** A stand-in for the extension of Varial (formerly Freighter). It only shares an address on the test network, and signs nothing. */
-const varial = (page, address, network = Networks.TESTNET) => page.addInitScript(([publicKey, networkPassphrase]) => addEventListener('message', ({ data }) => {
-  if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
-  postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, networkDetails: { network: 'TESTNET', networkName: 'Test Net', networkPassphrase } }, location.origin);
-}), [address, network]);
+/** A stand-in for the extension of Varial (formerly Freighter). It only shares an address and a network, and signs nothing. A check can change its network. */
+const varial = (page, address, network = Networks.TESTNET) => page.addInitScript(([publicKey, passphrase]) => {
+  globalThis.varialNetwork = passphrase;
+  addEventListener('message', ({ data }) => {
+    if (data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
+    postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, isConnected: true, isAllowed: true, publicKey, networkDetails: { network: 'TESTNET', networkName: 'Test Net', networkPassphrase: globalThis.varialNetwork } }, location.origin);
+  });
+}, [address, network]);
 
+const TEST_MONEY = '/rescue?money=test', ONE_BY_ONE = '/rescue?money=test&way=one-by-one';
 const field = (page) => page.getByRole('textbox', { name: 'Stellar address', exact: true });
 const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).click();
 
 const checks = {
-  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', TEST_MONEY, ONE_BY_ONE, '/extension', '/phoenix', '/check'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
     if (path === '/') await page.getByText('A second example: money in an app').scrollIntoViewIfNeeded();
     await page.locator('h1').first().waitFor();
@@ -73,7 +77,7 @@ const checks = {
     assert.deepEqual(small, []); assert.deepEqual(unnamed, []);
     await done();
   }]))),
-  ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', TEST_MONEY, ONE_BY_ONE, '/extension', '/phoenix', '/check'].flatMap((path) => [375, 1440].map((width) => [`${path} at ${width} pixels: works for a screen reader, with enough contrast, and with the Tab key alone`, async () => {
     // Without movement, so that nothing is measured while it fades in.
     const { page, done } = await open({ viewport: { width, height: 850 }, reducedMotion: 'reduce' }, { path, before: silent });
     await page.locator('h1').first().waitFor();
@@ -116,7 +120,7 @@ const checks = {
     await page.getByRole('heading', { level: 1 }).waitFor();
     await context.close();
   },
-  ...Object.fromEntries(['/', '/try', '/rescue', '/phoenix', '/check'].flatMap((path) => [375, 768, 1121, 1440].map((width) => [`${path} at ${width} pixels: you find the extension at the top, and the download works`, async () => {
+  ...Object.fromEntries(['/', '/try', '/rescue', TEST_MONEY, '/phoenix', '/check'].flatMap((path) => [375, 768, 1121, 1440].map((width) => [`${path} at ${width} pixels: you find the extension at the top, and the download works`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
     const top = page.locator('header.top');
     if (width === 375) await top.getByRole('button', { name: 'Menu' }).click();
@@ -156,7 +160,7 @@ const checks = {
   },
   'the rescue: a connected wallet hides the ways to connect, and a missing extension comes first': async () => {
     const address = Keypair.random().publicKey();
-    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: '/rescue', before: async (p) => { await silent(p); await varial(p, address); } });
+    const { page, done } = await open({ viewport: { width: 375, height: 800 } }, { path: TEST_MONEY, before: async (p) => { await silent(p); await varial(p, address); } });
     const connect = page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }), make = page.getByRole('button', { name: 'Make a test wallet for me' });
     await connect.click();
     await page.getByRole('heading', { name: 'Your new wallet is connected' }).waitFor({ timeout: 25_000 });
@@ -170,6 +174,49 @@ const checks = {
     assert.equal(await page.getByRole('button', { name: 'Start the rescue' }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await picture(page, 'rescue-add-375');
+    await done();
+  },
+  ...Object.fromEntries([375, 1440].map((width) => [`the rescue at ${width} pixels asks first which money, chooses nothing itself, and keeps real money locked`, async () => {
+    // Anything that is not exactly one of our addresses leads to the same question.
+    for (const path of ['/rescue', '/rescue?money=real', '/rescue?money=both', `${TEST_MONEY}&x=1`]) {
+      const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
+      await page.getByRole('heading', { name: 'Which money do you want to rescue?' }).waitFor();
+      await page.getByText('Coming after our first real rescue').waitFor();
+      assert.equal(await page.getByRole('link', { name: /Use real money/ }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: /Connect/ }).count(), 0, 'it goes on without an answer');
+      assert.equal(await page.getByText('Rescues with real money are not open yet').count(), path === '/rescue?money=real' ? 1 : 0);
+      if (path === '/rescue') await picture(page, `choose-${width}`);
+      if (path === '/rescue') {
+        await page.getByRole('link', { name: /Use test money/ }).click();
+        await page.getByRole('heading', { name: 'Where should your tokens go?' }).waitFor();
+        await page.getByRole('note', { name: 'You are using test money' }).waitFor();
+        await picture(page, `rescue-start-${width}`);
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      await done();
+    }
+  }])),
+  'every screen of the test-money pages says "Test money"': async () => {
+    for (const path of [TEST_MONEY, ONE_BY_ONE, '/try', '/try?gone', '/phoenix?sample']) {
+      const { page, done } = await open({}, { path, before: silent });
+      await page.getByRole('note', { name: 'You are using test money' }).waitFor();
+      assert.equal(await page.getByRole('note', { name: 'You are using real money' }).count(), 0);
+      await done();
+    }
+    const { page, done } = await open({}, { path: '/phoenix', before: silent });
+    await page.getByRole('note', { name: 'You are using real money' }).waitFor();
+    await done();
+  },
+  'Varial on the wrong network: the page says how to switch, sees the change and goes on by itself': async () => {
+    const { page, done } = await open({ viewport: { width: 375, height: 850 } }, { path: TEST_MONEY, before: async (p) => { await silent(p); await varial(p, Keypair.random().publicKey(), Networks.PUBLIC); } });
+    await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
+    await page.getByRole('heading', { name: 'Switch Varial (formerly Freighter) to “Test Net”' }).waitFor();
+    await page.waitForTimeout(2500);
+    assert.equal(await page.getByRole('heading', { name: 'Your new wallet is connected' }).count(), 0, 'it went on with the wrong network');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await picture(page, 'switch-network-375');
+    await page.evaluate((right) => { globalThis.varialNetwork = right; }, Networks.TESTNET);
+    await page.getByRole('heading', { name: 'Your new wallet is connected' }).waitFor({ timeout: 25_000 });
     await done();
   },
   'the 3D object starts and the ball rolls out': async () => {
@@ -196,7 +243,7 @@ const checks = {
     await context.close();
   },
   'the ball stays in its groove when the window gets narrower': async () => {
-    const { page, done } = await open({}, { path: '/rescue', before: async (p) => { await silent(p); await varial(p, Keypair.random().publicKey()); } });
+    const { page, done } = await open({}, { path: TEST_MONEY, before: async (p) => { await silent(p); await varial(p, Keypair.random().publicKey()); } });
     await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
     await page.getByRole('button', { name: 'Use this wallet' }).click({ timeout: 25_000 });
     await page.getByRole('img', { name: 'Step 2 of 3' }).waitFor();
@@ -339,7 +386,7 @@ const checks = {
     await page.getByText('The rescue needs a computer').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.getByRole('button', { name: 'I am on a computer' }).click();
-    await page.getByText('Where should your tokens go?').waitFor();
+    await page.getByText('Which money do you want to rescue?').waitFor();
     await done();
   },
 };
@@ -371,7 +418,7 @@ const live = {
     await done();
   }])),
   'the rescue with an empty Varial account: free test money first, then it goes on': async () => {
-    const { page, done } = await open({}, { path: '/rescue', before: (p) => varial(p, Keypair.random().publicKey()) });
+    const { page, done } = await open({}, { path: TEST_MONEY, before: (p) => varial(p, Keypair.random().publicKey()) });
     await page.getByRole('button', { name: 'Connect Varial (formerly Freighter)' }).click();
     await page.getByText('This wallet needs a little test money first').waitFor({ timeout: 25_000 });
     assert.equal(await page.getByRole('button', { name: 'Use this wallet' }).count(), 0);

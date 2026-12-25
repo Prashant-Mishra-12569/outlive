@@ -11,6 +11,7 @@
     "online": "playwright install chromium && node online.mjs",
     "pages": "playwright install chromium && node pages.mjs",
     "kit-wallets": "playwright install chromium && node build-site.mjs && node kit-wallets.mjs",
+    "one-by-one": "playwright install chromium && node build-site.mjs && node one-by-one.mjs",
     "rescue": "playwright install chromium && node build-site.mjs && node rescue.mjs",
     "sample-wallet": "playwright install chromium && node build-site.mjs && node sample-wallet.mjs"
   },

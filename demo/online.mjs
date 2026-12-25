@@ -33,7 +33,7 @@ try {
   await old.page.close();
 
   const web = await context.newPage();
-  await web.goto(`${OURS}/rescue`);
+  await web.goto(`${OURS}/rescue?money=test`);
   await press(web, 'Make a test wallet for me');
   await seeOrProblem(web, 'This test wallet lives in this browser tab only');
   const to = (await web.locator('.address code').first().textContent()).trim();
