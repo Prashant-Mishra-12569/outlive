@@ -1,12 +1,11 @@
 //! Wallets made with passkey-kit. They run other code than the ones of Smart Account Kit: the passkey
 //! signs Stellar's own message for an approval, and there are no rules with numbers. The wallet codes
-//! are copies from Stellar. Everything is tried in both ways: through our contract, and with a plain
-//! transfer that needs no contract of ours.
+//! are copies from Stellar. Here they go through our contract. direct.rs tries a plain transfer.
 use super::*;
 
 /// How a code writes down until when a passkey may approve, and what "no limits" looks like.
 #[derive(Clone, Copy, PartialEq)]
-enum Layout {
+pub(super) enum Layout {
     /// Until 13 December 2024: a plain number of a ledger, and always a list of limits.
     Bare,
     /// After that: the number stands in a list of its own.
@@ -24,7 +23,7 @@ macro_rules! kit {
         )
     };
 }
-const KITS: [((&str, &[u8]), Layout); 10] = [
+pub(super) const KITS: [((&str, &[u8]), Layout); 10] = [
     (
         kit!("0c0a264d4cc0b3e79b8533e2a2e1f0ed21501a5a3f9f2455d2f18c232940b865"),
         Bare,
@@ -85,12 +84,12 @@ fn point(finger: &Passkey) -> [u8; 65] {
 }
 
 #[derive(Clone, Copy)]
-struct Entry {
+pub(super) struct Entry {
     until: Option<u64>,
     /// Only for this token, and nothing else.
     only_xlm: bool,
 }
-const FREE: Entry = Entry {
+pub(super) const FREE: Entry = Entry {
     until: None,
     only_xlm: false,
 };
@@ -159,7 +158,7 @@ fn proof(e: &Env, wallet: &Address, first: &Val, finger: &Passkey) -> Val {
     answer(e, finger, &Sha256::digest(text).into())
 }
 
-fn kit_world_on(
+pub(super) fn kit_world_on(
     network: &str,
     (code, layout): ((&'static str, &'static [u8]), Layout),
     entry: Entry,
@@ -221,7 +220,7 @@ fn kit_world(kit: ((&'static str, &'static [u8]), Layout)) -> World {
 
 impl World {
     /// What a wallet of passkey-kit approves, with this finger.
-    fn kit_approves(
+    pub(super) fn kit_approves(
         &self,
         inv: SorobanAuthorizedInvocation,
         finger: &Passkey,
