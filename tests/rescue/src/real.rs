@@ -30,6 +30,7 @@ use stellar_accounts::{
 use super::{entry, node, payload, sc};
 
 mod bad_token;
+mod kit;
 
 const NOW: u64 = 1_800_000_000;
 const DEADLINE: u64 = NOW + 300;
