@@ -82,9 +82,14 @@ export async function moveTokens(ready: Ready, by: NewWallet, onSending: () => v
   };
   return untilSure(() => end(send(servers, signed)), again, async (sent) => {
     // From here on the tokens are out. A balance that we cannot read must not look like a failure.
-    const after = await read().catch(read).catch(() => undefined);
     // Somebody else may have been faster than our last look. Then the balances from before the approval count.
     const was = !sent && sole ? sole.had : before;
+    let after = await read().catch(() => undefined);
+    // A connection can be some seconds behind and still show the old balance. We look again before we say that something is wrong.
+    for (let i = 0; i < 4 && !after?.every((a, n) => was[n]![0]! - a[0]! === moves[n]!.amount); i++) {
+      await new Promise((ok) => { setTimeout(ok, 2000); });
+      after = await read().catch(() => after);
+    }
     const lines = !after ? [] : ready.tokens.map((t, i) => ({
       code: t.code, decimals: t.decimals, ...(!known.some((k) => k.contract === t.contract) && { unknown: short(t.contract) }),
       oldBefore: was[i]![0]!, oldAfter: after[i]![0]!, newBefore: was[i]![1]!, newAfter: after[i]![1]!,

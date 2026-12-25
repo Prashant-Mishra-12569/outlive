@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
 import { addReader, allowSite, openBrowser, serveFolder } from './browser.mjs';
-import { comesToFront, copyApproval, makeWallet, press, see } from './screens.mjs';
+import { answerLate, comesToFront, copyApproval, makeWallet, press, see } from './screens.mjs';
 import { must } from './start.mjs';
 import { txLink } from './stellar.mjs';
 
@@ -141,7 +141,11 @@ try {
     costs.push([paid, Number(shown)]); hashes.push(hash);
     step(`${text} ${code} moved, for ${paid} XLM (shown before: at most ${shown}): ${txLink(hash)}`);
   };
+  const behind = await answerLate(web, rpcUrl, networkPassphrase, 3);
   await move('XLM', '1.00', { token: XLM, first: true });
+  must(behind.times() > 0, 'No connection was behind, so this shows nothing');
+  await behind.stop();
+  step('a connection was some seconds behind, and the page waited for the right balances');
   await comesToFront(ext, 'rescue tab', 'after the first part');
   step('the rescue tab came back by itself for the next part');
   await look(ext, 'next');

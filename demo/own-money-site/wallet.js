@@ -130,4 +130,6 @@ export async function fillWallet({ ask, onProved }) {
   if (missing <= 0n) return;
   keep({ fundTx: await pay(new Contract(XLM).call('transfer', Address.fromString(payer).toScVal(), Address.fromString(made.address).toScVal(), nativeToScVal(missing, { type: 'i128' })),
     `Put ${Number(missing) / 1e7} XLM in the passkey wallet`, made.address, ask, (fundTry) => keep({ fundTry }), account) });
+  // A connection can be some seconds behind and still say 0. Then the page would offer to pay once more.
+  for (let i = 0; i < 15 && await balance() < START; i++) await new Promise((ok) => { setTimeout(ok, 1500); });
 }

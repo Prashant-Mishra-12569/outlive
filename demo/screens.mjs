@@ -66,6 +66,26 @@ export async function makeWallet(context, site, { rpcUrl, onSuccess = () => {}, 
 }
 
 /**
+ * A connection that is some seconds behind: after a transaction has worked, it still shows the old balances for a
+ * while. Returns how often it did so.
+ */
+export async function answerLate(page, rpcUrl, networkPassphrase, seconds) {
+  const known = new Map();
+  let until = 0, late = 0;
+  await page.route(`${rpcUrl}/**`, async (route) => {
+    const { method, params, id } = route.request().postDataJSON() ?? {};
+    const [operation] = method === 'simulateTransaction' ? TransactionBuilder.fromXDR(params.transaction, networkPassphrase).operations : [];
+    const asks = operation?.func && !operation.auth?.length ? operation.func.toXdr('base64') : undefined;
+    if (asks && known.has(asks) && Date.now() < until) { late++; await route.fulfill({ json: { ...known.get(asks), id } }); return; }
+    const response = await route.fetch(), json = await response.json();
+    if (asks) known.set(asks, json);
+    if (method === 'getTransaction' && json.result?.status === 'SUCCESS' && !until) until = Date.now() + seconds * 1000;
+    await route.fulfill({ response, json });
+  });
+  return { times: () => late, stop: () => page.unroute(`${rpcUrl}/**`) };
+}
+
+/**
  * The approval of the old wallet, as it leaves our page for the trial run. Anyone who watches the connection could
  * copy it. That is why the attacks use exactly this one.
  */
