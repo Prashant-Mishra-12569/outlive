@@ -17,7 +17,8 @@ export async function connectTo(urls: readonly string[], count: number): Promise
     const there = all.flat();
     if (there.length >= count) return there.slice(0, count);
   }
-  throw new Stop('NO_CONNECTION', count > 1 ? 'We need two connections to Stellar that work, and could not find them. Nothing moved.' : 'No Stellar connection answered. Check your internet and try again.');
+  throw count > 1 ? new Stop('TOO_FEW_CONNECTIONS', 'We need two connections to Stellar that work, and could not find them. Nothing moved.')
+    : new Stop('NO_CONNECTION', 'No Stellar connection answered. Check your internet and try again.');
 }
 
 const written = (value: unknown) => JSON.stringify(value, (_, v: unknown) => (

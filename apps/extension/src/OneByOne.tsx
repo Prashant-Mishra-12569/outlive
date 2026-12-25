@@ -171,7 +171,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
         </ul>
       )}
       <p className="soft">We look only for {allowed.map((t) => t.code).join(', ')} here. You may hold other tokens that we do not show.</p>
-      {unread.length > 0 && <p className="warning">We could not read this token: {unread.join(', ')}. You may still hold some of it. Try again in a minute.</p>}
+      {unread.length > 0 && <p className="warning">We could not read {unread.join(' and ')}. You may still hold some of it. Try again in a minute.</p>}
       {tokens?.length === 0 && <p className="warning">We see none of these tokens in this wallet now.</p>}
       {busy && <Working>{busy}</Working>}
       {trial && !busy && <p className="good" role="status">We tried it, and nothing moved. It works.</p>}

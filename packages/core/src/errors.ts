@@ -21,6 +21,7 @@ export type StopCode =
   | 'NOT_CONFIRMED'
   | 'WRONG_CLOCK'
   | 'NOT_AGREED'
+  | 'TOO_FEW_CONNECTIONS'
   | 'NO_CONNECTION';
 
 export class Stop extends Error {
