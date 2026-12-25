@@ -14,7 +14,7 @@ export default defineConfig({
   outDirTemplate: '{{browser}}-mv{{manifestVersion}}{{modeSuffix}}',
   manifestVersion: 3,
   manifest: ({ mode }) => {
-    const forTests = mode === 'for-tests';
+    const forTests = mode.startsWith('for-tests');
     return {
       name: forTests ? 'Outlive (automatic tests)' : 'Outlive',
       description: 'Move your tokens out of a Stellar passkey wallet after its website is gone.',

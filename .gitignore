@@ -1,6 +1,7 @@
 target/
 node_modules/
 dist/
+dist-real/
 .output/
 .wxt/
 mutants.out*/
