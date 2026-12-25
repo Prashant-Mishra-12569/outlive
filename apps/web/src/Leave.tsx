@@ -4,6 +4,7 @@ import { AddressBox } from './AddressBox';
 import { ReadFailed, askLeaving, type Exit, type Leaving, type Part } from './live';
 import type { NewWallet } from './new-wallet';
 import { Phoenix } from './Phoenix';
+import { PhoenixSite } from './PhoenixSite';
 import type { Left } from './phoenix-wallet';
 import { short } from './short';
 import { VARIAL } from './varial';
@@ -49,7 +50,7 @@ export function Leave() {
     <>
       <section className="exit-door">
         {sample && <div className="pills"><Pill is="sample">Sample, not real money</Pill></div>}
-        <h1>{sample ? 'Practise leaving Phoenix' : 'Leave Phoenix without its website'}</h1>
+        <h1>{sample ? 'Practise leaving Phoenix' : 'Take your money out of Phoenix'}</h1>
         {sample ? (
           <>
             <p className="lead soft">This sample pool runs Phoenix’s own code, copied from mainnet. It holds test XLM and SAMPLE, a token that we made up. The transactions are real. The money is not.</p>
@@ -58,7 +59,8 @@ export function Leave() {
           </>
         ) : (
           <>
-            <p className="lead soft">Phoenix’s contracts on Stellar still answer. See what you have there, then take it out with your own wallet.</p>
+            <p className="lead soft">See what you have there, then take it out with your own wallet.</p>
+            <PhoenixSite />
             <AddressBox button="See what I have" onAsk={look} />
             <div className="other">
               <button className="small" disabled={!!busy} onClick={() => void connect()}>Connect {VARIAL}</button>
@@ -102,7 +104,7 @@ function Inside({ address, sample, wallet, connecting, onConnect, onAgain }: {
   return (
     <section className="found leave">
       <div className="has">
-        {!sample && <div className="pills"><Pill>Website paused</Pill>{exits.some((e) => e.plan) && <Pill is="works">Contract works</Pill>}</div>}
+        {!sample && exits.some((e) => e.plan) && <div className="pills"><Pill is="works">Contract works</Pill></div>}
         <h2 ref={heading} tabIndex={-1}>{nothing && unread ? 'We could not look into every pool' : nothing ? 'We see nothing of yours in Phoenix' : exits.length && Object.keys(left).length === exits.length ? 'What you had there' : 'What you have there'}</h2>
         <FullAddress value={address} />
         {unread > 0 && (

@@ -59,7 +59,7 @@ const look = (page) => page.getByRole('button', { name: 'See what is stuck' }).c
 const checks = {
   ...Object.fromEntries(['/', '/try', '/rescue', '/extension', '/phoenix', '/check'].flatMap((path) => [375, 768, 1440].map((width) => [`${path} at ${width} pixels: nothing is cut off, every button is easy to press`, async () => {
     const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
-    if (path === '/') await page.getByText('Phoenix’s website is paused').scrollIntoViewIfNeeded();
+    if (path === '/') await page.getByText('A second example: money in an app').scrollIntoViewIfNeeded();
     await page.locator('h1').first().waitFor();
     const { side, small, unnamed } = await page.evaluate(() => {
       const all = [...document.querySelectorAll('button, a, input, summary')].filter((e) => e.checkVisibility());

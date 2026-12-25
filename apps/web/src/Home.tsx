@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { AddressBox } from './AddressBox';
 import { Found } from './Found';
 import { CODE, EVIDENCE } from './links';
+import { Pill } from '@outlive/ui';
 import { Phoenix } from './Phoenix';
 import { Sample } from './Sample';
 import { Opening } from './scene/Opening';
@@ -16,18 +17,19 @@ export function Home() {
   return (
     <>
       <Opening>
-        <p className="lead soft">Outlive gets your money out of Stellar wallets and apps whose websites are gone.</p>
+        <p className="lead soft">Outlive gets your tokens out of a Stellar passkey wallet when its website is gone.</p>
         <AddressBox button="See what is stuck" busy={busy} onAsk={look} />
         <div className="other">
           <a className="button small" href="/try">Try a real rescue</a>
+          <a className="button small" href="/rescue">Rescue my wallet</a>
           <button className="small" onClick={sample}>Try the sample app</button>
-          <p>Lost the website of a passkey wallet? <a href="/rescue">Rescue your wallet</a></p>
         </div>
       </Opening>
       {asked?.address && <Found key={asked.time} address={asked.address} onBusy={setBusy} onAgain={() => look(asked.address!)} />}
       {asked && !asked.address && <Sample key={asked.time} onAgain={sample} onOwn={own} />}
-      <Phoenix />
       <HowItWorks />
+      <Today />
+      <Phoenix />
       <Honest />
       <footer className="foot">
         <p className="soft">Outlive is open source and takes no fee.</p>
@@ -40,7 +42,7 @@ export function Home() {
 const STEPS = [
   ['Connect a new wallet', 'It receives your tokens. You choose it, and only you control it.'],
   ['Use your old passkey', 'You type the name of the site that is gone. Our Chrome extension then asks for the passkey you used there, on this computer or on your phone.'],
-  ['See the exact amounts, then move them', 'We try the exit first and show you what arrives. You receive exactly that, or nothing moves.'],
+  ['See the exact amounts, then move them', 'We try the rescue first and show you what arrives. You receive exactly that, or nothing moves.'],
 ] as const;
 
 /** The ball rolls down the groove while the person reads. */
@@ -61,14 +63,38 @@ function HowItWorks() {
   );
 }
 
+const CAN = [
+  ['Passkey wallets made with Smart Account Kit', 'With one passkey that may approve everything. On the test network today.'],
+  ['Money in Phoenix’s pools', 'With your own Stellar wallet, for real money. Beta: we have only run trials there.'],
+] as const;
+const CANNOT = [
+  ['Real money in a passkey wallet', 'Not yet. The rescue runs on the test network only.'],
+  ['Wallets made with passkey-kit', 'We find the address, but cannot move the tokens yet.'],
+  ['Money in other apps', 'Each app needs its own way out. Phoenix is the only one we know.'],
+  ['Money on an exchange', 'The exchange holds the keys. Only it can pay you.'],
+  ['A passkey that was deleted', 'If it is gone from your phone and computer, nobody can open the wallet. Outlive cannot break into anything.'],
+] as const;
+
+/** Short and honest, before anybody spends time here. */
+function Today() {
+  const list = (all: typeof CAN | typeof CANNOT) => <ul className="rows">{all.map(([what, why]) => <li key={what}><span><strong>{what}</strong><small>{why}</small></span></li>)}</ul>;
+  return (
+    <section className="today" aria-labelledby="today">
+      <h2 id="today">What Outlive can rescue today</h2>
+      <div><h3><Pill is="works">Yes</Pill></h3>{list(CAN)}</div>
+      <div><h3><Pill>No</Pill></h3>{list(CANNOT)}</div>
+    </section>
+  );
+}
+
 function Honest() {
   return (
     <section className="honest">
       <h2>Good to know before you start</h2>
       <dl>
         <div><dt>Your money never passes through us</dt><dd>It goes from the old wallet to your new one in a single step. There is no fee, only the network cost.</dd></div>
-        <div><dt>The rescue runs on the test network</dt><dd>It moves real money only after experts have checked it. Looking inside an address works for real wallets today.</dd></div>
-        <div><dt>We need the passkey</dt><dd>If it was deleted from your phone and computer, we cannot open the wallet. Outlive cannot break into anything.</dd></div>
+        <div><dt>You need a computer with Chrome</dt><dd>The rescue uses our extension, and phone browsers cannot run it. The passkey itself can stay on your phone.</dd></div>
+        <div><dt>This is not audited</dt><dd>We checked it ourselves, again and again. No outside expert has. Everything is open, so you can look.</dd></div>
       </dl>
     </section>
   );
