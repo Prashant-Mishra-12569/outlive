@@ -8,6 +8,7 @@ import { OneByOne } from './OneByOne';
 import { release, takeScreen, type Released, type Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
 import { giveBack, isOurScreen, store } from './store';
+import { comeBack, goToPage } from './tabs';
 import { NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, explain } from './words';
 
 /** What the passkey answered to our first question. With it we see if a wallet really belongs to it. */
@@ -76,6 +77,8 @@ function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
             const permission = await giveSiteBack(view.rescue, view.opened.site), now = await store.get(view.rescue.id);
             if (now) await store.put({ ...now, ...(permission === 'stuck' && { permission: view.opened.site.permission }), state: 'finished' });
             setView({ at: 'finished', rescue: view.rescue, site: view.opened.site, permission });
+            // A permission that is stuck needs the person here. Otherwise the Outlive page shows how it ended.
+            await (permission === 'stuck' ? comeBack(view.rescue.siteTab) : goToPage(view.rescue.siteTab));
           }} />;
       }
       return (
@@ -88,16 +91,16 @@ function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
           await store.put({ ...rescue, ...(permission === 'stuck' && { permission: site.permission }), state: 'approved', approval });
           setView({ at: 'approved', rescue: view.rescue, site, permission });
           // A permission that is stuck needs the person here first.
-          if (permission !== 'stuck') await browser.tabs.update(view.rescue.siteTab, { active: true }).catch(() => undefined);
+          if (permission !== 'stuck') await goToPage(view.rescue.siteTab);
         }} />
       );
     case 'approved':
       return (
         <Sheet step={3} title="Your passkey approved it">
-          <p className="soft">Nothing has moved yet. Go back to the Outlive page. Your new wallet signs there, and then the tokens move.</p>
+          <p className="soft">Nothing has moved yet. Your new wallet signs last, on the Outlive page. Then the tokens move.</p>
           <p className="soft">The approval works for this one rescue, for about 5 minutes.</p>
           <GivenBack site={view.site} permission={view.permission} />
-          <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>
+          <button className="main" onClick={() => void goToPage(view.rescue.siteTab)}>Go to the Outlive page</button>
         </Sheet>
       );
     case 'finished':
@@ -105,7 +108,7 @@ function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
         <Sheet step={3} title="You are finished here">
           <p className="soft">The Outlive page shows what moved. You can close this tab.</p>
           <GivenBack site={view.site} permission={view.permission} />
-          <button className="main" onClick={() => void browser.tabs.update(view.rescue.siteTab, { active: true })}>Go to the Outlive page</button>
+          <button className="main" onClick={() => void goToPage(view.rescue.siteTab)}>Go to the Outlive page</button>
         </Sheet>
       );
   }

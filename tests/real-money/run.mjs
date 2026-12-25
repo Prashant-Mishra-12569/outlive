@@ -14,7 +14,7 @@ import { Address, Asset, Contract, Keypair, Networks, Operation, TransactionBuil
 import { send } from '@outlive/core';
 import { addReader, addVarial, openBrowser, serveFolder } from '../../demo/browser.mjs';
 import { makeOwnWallet } from '../../demo/own-wallet.mjs';
-import { press, see } from '../../demo/screens.mjs';
+import { comesToFront, press, see } from '../../demo/screens.mjs';
 import { must } from '../../demo/start.mjs';
 
 const IMAGE = 'stellar/quickstart@sha256:f71acf58972277966ca954ae24c8cec4c028b1dd7e0ee2d588d50e099e6ae14c';
@@ -186,11 +186,11 @@ try {
       await varialShows(networkPassphrase);
       step('Varial changed its network right before the signature: nothing was signed until it was right again');
     } else await press(web, 'Move this token');
-    await see(web, 'This token has arrived');
+    await see(web, /This token has arrived|You are finished/);
     must(!(await text(web)).includes('not what we expected'), 'The page says that the balances do not fit');
     must((await web.getByRole('link', { name: 'See the transaction' }).getAttribute('href')).startsWith('https://stellar.expert/explorer/public/tx/'), 'The link leads to another network');
     if (first) await look(web, 'page-arrived');
-    await see(ext, `${amount} XLM left your old wallet`);
+    await comesToFront(ext, 'rescue tab', `after ${amount} XLM`);
     costs.push(/new wallet([\d.]+) XLM/.exec((await text(web)).split('Network cost, paid by the')[1])[1]);
     step(`${amount} XLM moved, for ${costs.at(-1)} XLM`);
   };
@@ -198,7 +198,6 @@ try {
   await move('500.00');
   await see(ext, 'We tried it, and nothing moved');
   await move('99.00');
-  await press(ext, 'I am finished');
   await see(web, 'You are finished');
   await look(web, 'page-finished');
   must(await balance(oldWallet) === 0n && await balance(varial.publicKey()) > 10_594_0000000n, 'The balances are not what the screen says');

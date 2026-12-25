@@ -9,6 +9,7 @@ import { MoneySwitch, rescuesLocked } from './MoneySwitch';
 import { addTestMoney, connectVarial, hasMoney, keptTestWallet, makeTestWallet, startWith, type NewWallet } from './new-wallet';
 import { useNetworkSwitch } from './SwitchNetwork';
 import { NotSure, Unsure } from './Unsure';
+import { OwnComputer } from './OwnComputer';
 import { VARIAL } from './varial';
 
 type View =
@@ -132,7 +133,7 @@ function TheRescue({ place }: { place: Place }) {
     const { transaction } = await acceptToken(server, network.passphrase, token, by.address);
     await send(server, await by.sign(transaction));
     setView({ at: 'extension', waiting: true });
-    setProblem({ title: 'Your new wallet accepts this token now', text: 'Go back to the rescue tab and press "Try again".' });
+    setProblem({ title: 'Your new wallet accepts this token now', text: 'We try it again now. The rescue tab opens by itself in a few seconds, and you go on there.' });
   });
 
   const trouble = <>{problem && <Problem {...problem} />}{switching.steps}</>;
@@ -151,8 +152,9 @@ function TheRescue({ place }: { place: Place }) {
         )}
         {oneByOne && !view.over && (
           <>
-            <p className="good" role="status">Go back to the rescue tab for the rest or the next token. This page waits for it. If that was all, press “I am finished” there.</p>
-            <Working>Waiting for your next approval…</Working>
+            <p className="good" role="status"><b>You need to do nothing now.</b> We look what is left in your old wallet. If there is more, the rescue tab opens by itself in a few seconds, and you move the next part there. If not, this page says that you are finished.</p>
+            <Working>Looking what is left…</Working>
+            <p className="soft">Nothing opens? Click the tab with the name “Rescue tab: Outlive” at the top of Chrome.</p>
           </>
         )}
         {view.over === 'gone' && (
@@ -274,12 +276,13 @@ function TheRescue({ place }: { place: Place }) {
       {trouble}
       <div className="buttons">
         <button className="main" disabled={!!busy} onClick={() => void connectWallet()}>Connect {VARIAL}</button>
-        {!real && <button disabled={!!busy} onClick={() => void run('Making a test wallet on Stellar testnet…', async () => setWallet(await makeTestWallet()))}>Make a test wallet for me</button>}
+        {!real && <button disabled={!!doing} onClick={() => { switching.stop(); void run('Making a test wallet on Stellar testnet…', async () => setWallet(await makeTestWallet())); }}>{switching.waits ? 'Use a free test wallet instead' : 'Make a test wallet for me'}</button>}
       </div>
+      <OwnComputer />
       <p className="soft">Connect uses the account that is open in {VARIAL}. For another account, change it there first.</p>
       {real && <p className="warning">Beta, not audited. First a small part moves, then the rest. We move only {transferTokens(network.passphrase).map((t) => `${t.code} (at most ${amount(t.most, t.decimals).replace(/\.00$/, '')} at a time)`).join(', ')}.</p>}
       {place === 'test' && <><p className="soft">Here one touch moves all tokens, with our contract. With real money it is one token at a time, without our contract.</p><a className="button" href={PLACES.practice.address}>Practise one token at a time</a></>}
-      {place === 'practice' && <><p className="soft">You practise the way for real money: one token at a time, without our contract.</p><a className="button" href={PLACES.test.address}>Move all with one touch instead</a></>}
+      {place === 'practice' && <><p className="soft">You practise the way for real money: one token at a time, first a small part and then the rest, without our contract.</p><a className="button" href={PLACES.test.address}>Move all with one touch instead</a></>}
     </Sheet>
   );
 }

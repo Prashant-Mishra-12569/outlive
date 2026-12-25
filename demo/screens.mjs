@@ -7,6 +7,21 @@ const visible = (page, text) => page.getByText(text, { exact: false }).filter({ 
 export const see = (page, text) => visible(page, text).waitFor({ timeout: 45_000 });
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
+/** Which tab does the person see now? Asked in the rescue tab, because only the extension knows its tabs. */
+export const inFront = (ext) => ext.evaluate(async () => {
+  const mine = await chrome.tabs.getCurrent();
+  if (mine.active) return 'rescue tab';
+  return (await chrome.tabs.get(mine.openerTabId)).active ? 'our page' : 'another tab';
+});
+/** Nobody presses anything, and still the right tab comes to the front. */
+export async function comesToFront(ext, which, when) {
+  const end = Date.now() + 45_000;
+  while (await inFront(ext) !== which) {
+    must(Date.now() < end, `The ${which} did not come to the front ${when}`);
+    await new Promise((ok) => { setTimeout(ok, 250); });
+  }
+}
+
 /** Waits for a text. When the screen shows a problem first, throws what it says. */
 export async function seeOrProblem(page, text) {
   const problem = page.locator('.problem').filter({ visible: true });

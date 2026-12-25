@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Address, Asset, Contract, Keypair, Networks, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import { addReader, addVarial, openBrowser, serveFolder } from './browser.mjs';
 import { makeOwnWallet } from './own-wallet.mjs';
-import { press, see } from './screens.mjs';
+import { comesToFront, press, see } from './screens.mjs';
 import { must } from './start.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url)), networkPassphrase = Networks.TESTNET;
@@ -64,11 +64,10 @@ try {
     if (amount === '1.00') await shows(Networks.PUBLIC);
     await press(web, 'Move this token');
     if (amount === '1.00') { await see(web, 'to “Test Net”'); await shows(networkPassphrase); }
-    await see(web, 'This token has arrived');
+    await see(web, /This token has arrived|You are finished/);
     step(`${amount} XLM rescued: ${await web.getByRole('link', { name: 'See the transaction' }).getAttribute('href')}`);
-    await see(ext, `${amount} XLM left your old wallet`);
+    await comesToFront(ext, 'rescue tab', `after ${amount} XLM`);
   }
-  await press(ext, 'I am finished');
   await see(web, 'You are finished');
   await look(web, 'finished');
   must(await balance(address) === 0n, 'Something is still in the old wallet');

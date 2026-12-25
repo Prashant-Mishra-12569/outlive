@@ -6,8 +6,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Address, Asset, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
-import { addReader, openBrowser, serveFolder } from './browser.mjs';
-import { copyApproval, makeWallet, press, see } from './screens.mjs';
+import { addReader, allowSite, openBrowser, serveFolder } from './browser.mjs';
+import { comesToFront, copyApproval, makeWallet, press, see } from './screens.mjs';
 import { must } from './start.mjs';
 import { txLink } from './stellar.mjs';
 
@@ -53,7 +53,8 @@ usdc.catch(() => {});
 
 const oldSite = await serveFolder(`${here}dist/wallet-site`, 4177), oldName = `localhost:${oldSite.port}`;
 const ourPage = await serveFolder(`${here}../apps/web/dist`, 4180, { onePage: true });
-const browser = await openBrowser(`${here}../apps/extension/dist/chrome-mv3-for-tests`);
+// The same build that people get. So the permission for the old site must really go back at the end.
+const browser = await openBrowser(`${here}../apps/extension/dist/chrome-mv3`);
 let oldSiteIsUp = true;
 const errors = [];
 browser.context.on('page', (p) => p.on('pageerror', (e) => errors.push(`${p.url()}: ${e.message}`)));
@@ -68,6 +69,8 @@ try {
 
   const web = await browser.context.newPage();
   const start = async () => {
+    await allowSite(browser, 'http://localhost/*');
+    await web.bringToFront();
     const opening = browser.context.waitForEvent('page', { timeout: 20_000 });
     await press(web, 'Start the rescue');
     const ext = await opening, reader = await addReader(browser.context, ext);
@@ -111,7 +114,7 @@ try {
   const move = async (code, text, { token, first = false } = {}) => {
     await ext.getByRole('radio', { name: code }).click();
     await see(ext, 'We tried it, and nothing moved');
-    must((await main(ext)).includes(`You move now${first ? 'First a small part. When it has arrived, the rest.' : ''}${text} ${code}`), `The screen does not say ${text} ${code}: ${await main(ext)}`);
+    must((await main(ext)).includes(`You move now${text} ${code}`) && (await main(ext)).includes('This goes in two parts') === first, `The screen does not say ${text} ${code}: ${await main(ext)}`);
     if (await ext.locator('[name=new-address]').count()) await ext.fill('[name=new-address]', newWallet);
     must((await main(ext)).includes(newWallet), 'The full new address is not shown');
     if (first) await look(ext, 'ready');
@@ -122,15 +125,16 @@ try {
     must(await balance(token, oldWallet) === before, 'The extension moved something by itself');
     if (first) await look(ext, 'approved');
     await see(web, 'Your new wallet signs last');
+    await comesToFront(ext, 'our page', 'for the signature');
     must((await main(web)).includes(`${text}`) && (await main(web)).includes(newWallet), 'Our page shows something else');
     if (first) await look(web, 'page-sign');
     approvals.push(await copied);
     await press(web, 'Move this token');
-    await see(web, 'This token has arrived');
+    await see(web, /This token has arrived|You are finished/);
     must(!(await main(web)).includes('not what we expected'), 'The page says that the balances do not fit');
     const link = await web.getByRole('link', { name: 'See the transaction' }).getAttribute('href'), hash = link.split('/').pop();
     if (first) await look(web, 'page-arrived');
-    await see(ext, 'left your old wallet');
+    await see(ext, /left your old wallet|You are finished here/);
     const done = await server.getTransaction(hash), paid = Number(done.resultXdr.feeCharged) / 1e7;
     must(done.status === 'SUCCESS', 'The transaction did not succeed');
     must(paid <= Number(shown), `It cost ${paid} XLM, and the screen had said at most ${shown}`);
@@ -138,6 +142,8 @@ try {
     step(`${text} ${code} moved, for ${paid} XLM (shown before: at most ${shown}): ${txLink(hash)}`);
   };
   await move('XLM', '1.00', { token: XLM, first: true });
+  await comesToFront(ext, 'rescue tab', 'after the first part');
+  step('the rescue tab came back by itself for the next part');
   await look(ext, 'next');
 
   // The new wallet does not accept USDC yet. That one waits, and XLM can still go.
@@ -152,11 +158,15 @@ try {
   await see(web, 'Token: USDC');
   await press(web, 'Add this token');
   await see(web, 'Your new wallet accepts this token now');
-  await press(ext, 'Try again');
+  await comesToFront(ext, 'rescue tab', 'after the new wallet accepted the token');
+  step('the rescue tab saw by itself that the new wallet accepts the token');
   await move('USDC', '3.00', { token: USDC });
-  await see(ext, 'We see none of these tokens in this wallet now');
-  await press(ext, 'I am finished');
+  // Nobody presses anything now. We see nothing more, so both tabs say that it is over.
+  await see(ext, 'You are finished here');
   await see(web, 'You are finished');
+  await see(ext, 'We gave back the permission for localhost');
+  await comesToFront(ext, 'our page', 'at the end');
+  must(await web.getByRole('list', { name: 'Everything that arrived' }).getByRole('link').count() === 3, 'The page does not list all three transactions');
   await look(web, 'page-finished');
   must(await balance(XLM, oldWallet) === 0n && await balance(USDC, oldWallet) === 0n && await balance(USDC, newWallet) === 3_0000000n, 'The balances on Stellar are not what the screen says');
 

@@ -10,7 +10,7 @@ import {
   Address, Asset, AuthRevocableFlag, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr,
 } from '@stellar/stellar-sdk';
 import { addReader, openBrowser, serveFolder } from './browser.mjs';
-import { makeWallet, press, see } from './screens.mjs';
+import { comesToFront, makeWallet, press, see } from './screens.mjs';
 import { must } from './start.mjs';
 import { txLink } from './stellar.mjs';
 
@@ -210,7 +210,7 @@ try {
   await press(web, 'Add this token');
   await see(web, 'Your new wallet accepts this token now');
   await look(web, 'page-accepted');
-  await press(ext, 'Try again');
+  await comesToFront(ext, 'rescue tab', 'after the new wallet accepted the token');
   await see(ext, 'We tried it, and nothing moved');
   step('a token was added by its address, and the new wallet accepted it');
 

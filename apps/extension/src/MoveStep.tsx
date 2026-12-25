@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { browser } from 'wxt/browser';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
   KNOWN_TOKENS, MAX_MOVES, Stop, balanceOf, connect, holdings, passkeyOf, planRescue, readToken, signRescue, stellarTime, tryRescue,
@@ -10,6 +9,7 @@ import { NewAddress, OpenToOthers } from './parts';
 import { comparePasted, type Rescue } from './requests';
 import type { Site } from './site';
 import { store } from './store';
+import { comeBack, goToPage, useAccepted } from './tabs';
 import { COST_CHANGED, explain } from './words';
 
 interface Props { rescue: Rescue; site: Site; wallet: Wallet; onOther: () => void; onApproved: (approval: string) => Promise<void> }
@@ -81,6 +81,11 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
     })();
   }, [chosen, plan, fail, rescue.id, round, wallet]);
 
+  useAccepted(!!problem?.needsToken && !busy, async () => {
+    const server = await connect(NETWORK.rpc);
+    return tryRescue(server, plan(await stellarTime(server)), wallet).then(() => true, (e: unknown) => e instanceof Stop && !['NEW_WALLET_CANNOT_HOLD', 'NO_CONNECTION'].includes(e.code));
+  }, () => { setRound((n) => n + 1); void comeBack(rescue.siteTab); });
+
   const move = async () => {
     setProblem(undefined);
     setBusy('Trying it one more time…');
@@ -137,7 +142,7 @@ export function MoveStep({ rescue, site, wallet, onOther, onApproved }: Props) {
       )}
       {problem && (
         <Problem {...problem} title={stuck ? `${stuck} does not move` : problem.title}>
-          {problem.needsToken && <button onClick={() => void browser.tabs.update(rescue.siteTab, { active: true })}>Go to the Outlive page</button>}
+          {problem.needsToken && <button onClick={() => void goToPage(rescue.siteTab)}>Go to the Outlive page</button>}
           {!busy && <button onClick={() => (tokens ? setRound(round + 1) : void load())}>Try again</button>}
         </Problem>
       )}

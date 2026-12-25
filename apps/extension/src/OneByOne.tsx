@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { browser } from 'wxt/browser';
 import {
   Stop, allSay, approvalUsed, balanceOf, connectTo, holdings, nextAmount, passkeyOf, planTransfer, signTransfer, stellarTime, transferTokens, tryTransferOnAll,
   type Holding, type LimitedToken, type Wallet,
@@ -9,12 +8,15 @@ import { NewAddress, OpenToOthers } from './parts';
 import { comparePasted, type Rescue } from './requests';
 import type { Site } from './site';
 import { store } from './store';
+import { comeBack, goToPage, useAccepted } from './tabs';
 import { explain } from './words';
 
 interface Props { rescue: Rescue; site: Site; wallet: Wallet; onOther: () => void; onFinished: () => Promise<void> }
 interface Moving { token: LimitedToken; amount: bigint; before: bigint; approval: string; approved: number }
 /** An approval works for about 5 minutes. After a little more than that it can never move anything. */
 const APPROVAL_IS_OVER = 7 * 60_000;
+/** Time to read the balances on the Outlive page, before this screen comes back for the next part. */
+const TIME_TO_READ = 5000;
 
 /**
  * The way for real money, and its practice with test money. Our contract is not in between: the passkey approves one
@@ -125,7 +127,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       await store.put({ ...saved, state: 'approved', approval });
       setOver(false);
       setMoving({ token, amount: now.amount, before: held, approval, approved: Date.now() });
-      await browser.tabs.update(rescue.siteTab, { active: true }).catch(() => undefined);
+      await goToPage(rescue.siteTab);
     } catch (e) { await fail(e); } finally { setBusy(''); }
   };
 
@@ -158,11 +160,26 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
     return () => { on = false; };
   }, [moving, network, wallet.address, rescue.id, load]);
 
-  if (moving) return <Approved moving={moving} over={over} real={real} to={rescue.to} onPage={() => void browser.tabs.update(rescue.siteTab, { active: true })} onAgain={() => { setMoving(undefined); void load(); }} />;
+  // One part has arrived, and the person looks at the Outlive page. If we see nothing more, that was all, and the page
+  // says so by itself. If there is more, this screen comes back when it is ready for the next part.
+  const nothingLeft = tokens?.length === 0 && unread.length === 0, asks = !!problem?.needsToken;
+  const finish = useRef(onFinished);
+  useEffect(() => { finish.current = onFinished; });
+  useEffect(() => {
+    if (!arrived || busy || asks) return;
+    if (nothingLeft) { void finish.current(); return; }
+    const back = setTimeout(() => void comeBack(rescue.siteTab), TIME_TO_READ);
+    return () => clearTimeout(back);
+  }, [arrived, busy, asks, nothingLeft, rescue.siteTab]);
+
+  useAccepted(asks && !busy, () => tryIt().then(() => true, (e: unknown) => e instanceof Stop && !['NEW_WALLET_CANNOT_HOLD', 'NO_CONNECTION', 'NOT_AGREED'].includes(e.code)),
+    () => { setRound((n) => n + 1); void comeBack(rescue.siteTab); });
+
+  if (moving) return <Approved moving={moving} over={over} real={real} to={rescue.to} onPage={() => void goToPage(rescue.siteTab)} onAgain={() => { setMoving(undefined); void load(); }} />;
 
   const same = comparePasted(typed, rescue.to) === 'same';
   return (
-    <Sheet step={2} title={arrived ? 'What do you want to move next?' : 'We found your wallet'}>
+    <Sheet step={2} title={!arrived ? 'We found your wallet' : tokens?.length ? 'Now the next part' : 'This part has arrived'}>
       {arrived && <p className="good" role="status">{arrived} The Outlive page shows both balances.</p>}
       <details><summary>{short(wallet.address)}</summary><FullAddress value={wallet.address} /></details>
       <OpenToOthers wallet={wallet} />
@@ -187,14 +204,17 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       {trial && !busy && <p className="good" role="status">We tried it, and nothing moved. It works.</p>}
       {problem && (
         <Problem {...problem}>
-          {problem.needsToken && <button onClick={() => void browser.tabs.update(rescue.siteTab, { active: true })}>Go to the Outlive page</button>}
+          {problem.needsToken && <button onClick={() => void goToPage(rescue.siteTab)}>Go to the Outlive page</button>}
           {!busy && <button onClick={() => void load()}>Try again</button>}
         </Problem>
       )}
       {token && part > 0n && (
         <>
+          {!tried && part < held && (
+            <p className="soft"><b>This goes in two parts.</b> First only {amount(part, token.decimals)} {token.code}, so you can see that it arrives in your new wallet. Then the other {amount(held - part, token.decimals)} {token.code}. You approve each part.</p>
+          )}
           <ul className="rows" aria-label="What moves now">
-            <li><span>You move now{part < held && <small>{tried ? `Our limit for one move is ${amount(token.most, token.decimals)} ${token.code}. The rest comes after.` : 'First a small part. When it has arrived, the rest.'}</small>}</span><b>{amount(part, token.decimals)} {token.code}</b></li>
+            <li><span>You move now{tried && part < held && <small>Our limit for one move is {amount(token.most, token.decimals)} {token.code}. The rest comes after.</small>}</span><b>{amount(part, token.decimals)} {token.code}</b></li>
             <li>Network cost, paid by the new wallet<b>{trial ? `${amount(trial.cost)} XLM` : '…'}<small>at most</small></b></li>
             <li>Outlive fee<b>None</b></li>
           </ul>
@@ -213,7 +233,8 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
           <button className="main" disabled={!!busy || !trial || !same || !understood} onClick={() => void move()}>Move this token</button>
         </>
       )}
-      {tried || tokens?.length === 0 ? <button disabled={!!busy} onClick={() => void onFinished()}>I am finished</button>
+      {tokens?.length === 0 ? <button disabled={!!busy} onClick={() => void onFinished()}>I am finished</button>
+        : tried ? <button className="quiet" disabled={!!busy} onClick={() => void onFinished()}>Stop here. The rest stays in the old wallet</button>
         : <button className="quiet" disabled={!!busy} onClick={onOther}>This is not my wallet</button>}
     </Sheet>
   );
@@ -224,7 +245,7 @@ function Approved({ moving, over, real, to, onPage, onAgain }: { moving: Moving;
     <Sheet step={3} title="Your passkey approved it">
       <ul className="rows"><li>Approved<b>{amount(moving.amount, moving.token.decimals)} {moving.token.code}</b></li></ul>
       <div className="field">It goes to<FullAddress value={to} /></div>
-      <p className="soft">Nothing has moved yet. Go to the Outlive page. Your new wallet signs there. Then come back here for the next token.</p>
+      <p className="soft">Nothing has moved yet. Your new wallet signs last, on the Outlive page. We opened that page for you. When this part has arrived, we bring you back here if there is more to move.</p>
       <p className="soft">The approval works for this one move, for about 5 minutes.</p>
       {over ? <p className="warning">The approval has run out, and we did not see this amount leave your old wallet. You can approve it again.</p> : <Working>Waiting until {real ? 'the token has' : 'the test token has'} moved…</Working>}
       <button className="main" onClick={onPage}>Go to the Outlive page</button>
