@@ -15,9 +15,9 @@ const SMALL = 1_0000000n;
 
 type Server = Pick<rpc.Server, 'getLedgerEntries' | 'simulateTransaction'>;
 
-/** What sleeps of these contracts, as text: the contract itself, or its code. */
-export async function sleeping(server: Pick<Server, 'getLedgerEntries'>, contracts: readonly string[]): Promise<string[]> {
-  const { entries: found, latestLedger } = await server.getLedgerEntries(...contracts.map(instanceKey));
+/** What sleeps of these contracts, as text: the contract itself, its code, or `more` entries that belong to it. */
+export async function sleeping(server: Pick<Server, 'getLedgerEntries'>, contracts: readonly string[], more: readonly xdr.LedgerKey[] = []): Promise<string[]> {
+  const { entries: found, latestLedger } = await server.getLedgerEntries(...contracts.map(instanceKey), ...more);
   const codes = new Map<string, xdr.LedgerKey>();
   for (const entry of found) {
     const hash = codeOf(entry);

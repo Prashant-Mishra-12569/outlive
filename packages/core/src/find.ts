@@ -1,5 +1,6 @@
 import { Address, Keypair, StrKey, hash, xdr, type rpc } from '@stellar/stellar-sdk';
 import { KNOWN_AUTH_DIGEST_SCHEMES } from 'smart-account-kit';
+import { kitCode } from './passkey-kit.js';
 import { Stop } from './errors.js';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -43,8 +44,10 @@ export function codeOf({ val }: { val: xdr.LedgerEntryData }): Uint8Array | unde
   return executable.type === 'contractExecutableWasm' ? executable.wasmHash.toBytes() : undefined;
 }
 export const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+/** The codes of Smart Account Kit that we can sign for. */
+export const isSmartAccount = (codeHash: string) => Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash);
 /** A wallet code that we can sign for. */
-export const isKnownCode = (codeHash: string) => Object.hasOwn(KNOWN_AUTH_DIGEST_SCHEMES, codeHash);
+export const isKnownCode = (codeHash: string) => isSmartAccount(codeHash) || !!kitCode(codeHash);
 
 /**
  * Asks Stellar which of the possible addresses really exists. The names of both toolkits are public, so

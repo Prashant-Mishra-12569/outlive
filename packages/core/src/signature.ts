@@ -46,6 +46,8 @@ export function toStellarSignature(der: Uint8Array): Uint8Array {
   return out;
 }
 
+/** The right passkey answered, but the wallet holds another public key for it. */
+export const ANOTHER_KEY = 'the signature does not fit the wallet';
 const own = (b: Uint8Array) => new Uint8Array(b);
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const fromBase64Url = (s: string) =>
@@ -72,7 +74,7 @@ export async function checkAnswer(
   const ecdsa = { name: 'ECDSA', namedCurve: 'P-256' };
   const key = await crypto.subtle.importKey('raw', own(want.publicKey), ecdsa, false, ['verify']);
   const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, own(raw), signed);
-  if (!ok) throw wrong('the signature does not fit the wallet');
+  if (!ok) throw wrong(ANOTHER_KEY);
   return raw;
 }
 

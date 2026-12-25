@@ -2,6 +2,7 @@ import { Address, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk'
 import { stellarTime, tryCall, view, type Line } from './connection.js';
 import { Stop } from './errors.js';
 import { candidateWallets, hex } from './find.js';
+import { kitCode, type KitCode } from './passkey-kit.js';
 import { rescueArgs } from './rescue.js';
 import { KNOWN_TOKENS, holdings, type Holding } from './tokens.js';
 import { KEY_SIZE, MAX_RULE_ID, readCode, usableSigner } from './wallet.js';
@@ -46,11 +47,12 @@ export async function checkWallet(address: string, networks: readonly CheckNetwo
   }
 
   const { type, codeHash, ledger } = home.value;
-  const lines = type === 'known'
-    ? await readLines(network, address, ledger, codeHash === OLD_CODE)
+  const kit = codeHash === undefined ? undefined : kitCode(codeHash);
+  const lines = kit ? kitLines(kit)
+    : type === 'known' ? await readLines(network, address, ledger, codeHash === OLD_CODE)
     : [
       ...unread(['found'], 'We cannot read the signers of a wallet whose code we do not know.'),
-      { id: 'code' as const, is: 'fail' as const, says: 'We do not know this wallet’s code', why: 'Outlive stops at code that it does not know, because guessing could go wrong. Use a published version of Smart Account Kit, or ask us to add yours.', ...(codeHash && { detail: `Code fingerprint: ${codeHash}` }) },
+      { id: 'code' as const, is: 'fail' as const, says: 'We do not know this wallet’s code', why: 'Outlive stops at code that it does not know, because guessing could go wrong. Use a published version of Smart Account Kit or passkey-kit, or ask us to add yours.', ...(codeHash && { detail: `Code fingerprint: ${codeHash}` }) },
       ...unread(['money', 'cost', 'backup'], 'We do not know this code, so we cannot say.'),
     ];
   return {
@@ -58,6 +60,16 @@ export async function checkWallet(address: string, networks: readonly CheckNetwo
     ...(network.name === 'mainnet' && { note: 'This answer is about the wallet. Outlive itself moves money on the test network only, until experts have checked it.' }),
   };
 }
+
+/** The rescue opens these wallets. This check cannot look inside without knowing the passkey, and says so. */
+const kitLines = ({ open }: KitCode): CheckLine[] => [
+  ...unread(['found'], KIT),
+  open ? {
+    id: 'code', is: 'fail', says: 'Anybody can take over a wallet with this code',
+    why: 'This old version of passkey-kit lets everybody replace the passkey. The makers of passkey-kit describe it and how to repair it in docs/legacy-wallet-upgrade.md. Upgrade your users’ wallets now, or ask them to move their money out.',
+  } : { id: 'code', is: 'pass', says: 'We know this wallet’s code', why: 'It is a published version of passkey-kit, so our rescue knows how to ask for the approval.' },
+  ...unread(['money', 'cost', 'backup'], KIT),
+];
 
 function wrongAddress(address: string): Pick<WalletCheck, 'says' | 'why'> | undefined {
   if (StrKey.isValidContract(address)) return undefined;
@@ -82,6 +94,7 @@ const QUESTIONS: Record<CheckLine['id'], string> = {
 const unread = (ids: readonly CheckLine['id'][], why: string, detail?: { detail?: string }): CheckLine[] =>
   ids.map((id) => ({ id, is: 'unknown', says: QUESTIONS[id], why, ...detail }));
 const detailOf = (e: unknown) => ({ detail: e instanceof Stop ? e.detail ?? e.message : String(e) });
+const KIT = 'This is a wallet of passkey-kit. It does not list its keys, so we cannot look inside from here. In a rescue the passkey itself shows us the way.';
 const SILENT = 'Stellar did not answer, so we cannot say. Try again in a minute.';
 
 type RawRule = Record<string, unknown>;

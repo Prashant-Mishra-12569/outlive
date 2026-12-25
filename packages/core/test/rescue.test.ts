@@ -3,7 +3,7 @@ import { computeEntryAuthDigest } from 'smart-account-kit';
 import { describe, expect, test } from 'vitest';
 import {
   KNOWN_TOKENS, Stop, approvedCalls, minimumsFromTrial, planRescue, readSignedRescue, signRescue, stellarTime, tryRescue,
-  type StopCode, type Wallet,
+  type SmartAccount, type StopCode,
 } from '../src/index.js';
 import { instanceKey } from '../src/find.js';
 import { usableSigner } from '../src/wallet.js';
@@ -15,6 +15,7 @@ const [rescueContract, from, verifier, usdc] = ['rescue', 'old wallet', 'verifie
 const xlm = Asset.native().contractId(networkPassphrase);
 const to = Keypair.random().publicKey();
 const now = 1_800_000_000;
+const old: SmartAccount = { kind: 'smart-account-kit', address: from, codeHash: 'x', scheme: 'preimage-v1', ruleId: 0, verifier, publicKey: new Uint8Array(65), credentialId: new Uint8Array(16) };
 const plan = (moves = [{ token: xlm, amount: 100n }, { token: usdc, amount: 7n }]) =>
   planRescue({ networkPassphrase, rescueContract, from, to, moves }, now);
 const server = { getLatestLedger: async () => ({ sequence: 1000 }) } as unknown as Parameters<typeof signRescue>[0];
@@ -66,7 +67,8 @@ describe('the plan', () => {
 });
 
 describe('the passkey approval', () => {
-  const walletOf = (p: ReturnType<typeof memoryPasskey>, scheme: Wallet['scheme'] = 'preimage-v1'): Wallet => ({
+  const walletOf = (p: ReturnType<typeof memoryPasskey>, scheme: SmartAccount['scheme'] = 'preimage-v1'): SmartAccount => ({
+    kind: 'smart-account-kit',
     address: from, codeHash: '', scheme, ruleId: 0, verifier, publicKey: p.publicKey, credentialId: p.credentialId,
   });
 
@@ -155,11 +157,11 @@ describe('the trial', () => {
       const reads = op!.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract' && op.func.invokeContract.functionName.toString() === 'balance';
       return reads ? { result: { retval: nativeToScVal(100_0000000n, { type: 'i128' }) } } : trial(tx);
     }) as never;
-    await expect(tryRescue(server, small, { verifier })).resolves.toEqual({ waking: 3_0000000n });
+    await expect(tryRescue(server, small, old)).resolves.toEqual({ waking: 3_0000000n });
   });
 
   test('passes when Stellar needs exactly the calls we planned', async () => {
-    await expect(tryRescue(trialServer(approvedCalls(small)), small, { verifier })).resolves.toEqual({ waking: 0n });
+    await expect(tryRescue(trialServer(approvedCalls(small)), small, old)).resolves.toEqual({ waking: 0n });
   });
 
   test('one token that does not move alone is named, so that the others can go', async () => {
@@ -174,9 +176,9 @@ describe('the trial', () => {
         return moves.some((m) => blocked.includes(m.token)) ? { error: 'frozen' } : { result: { auth: [] } };
       },
     }) as never;
-    await expect(tryRescue(answers([usdc]), plan(), { verifier })).rejects.toEqual(expect.objectContaining({ code: 'TOKEN_STUCK', detail: usdc }));
-    await expect(tryRescue(answers([usdc, xlm]), plan(), { verifier })).rejects.toEqual(stops('TRIAL_FAILED'));
-    await expect(tryRescue(answers([xlm]), small, { verifier })).rejects.toEqual(stops('TRIAL_FAILED'));
+    await expect(tryRescue(answers([usdc]), plan(), old)).rejects.toEqual(expect.objectContaining({ code: 'TOKEN_STUCK', detail: usdc }));
+    await expect(tryRescue(answers([usdc, xlm]), plan(), old)).rejects.toEqual(stops('TRIAL_FAILED'));
+    await expect(tryRescue(answers([xlm]), small, old)).rejects.toEqual(stops('TRIAL_FAILED'));
   });
 
   test('the deadline comes from the time on Stellar, not from this computer', async () => {
@@ -192,17 +194,17 @@ describe('the trial', () => {
   test('a new wallet that is missing or cannot hold a token stops before the trial', async () => {
     const never = async () => { throw new Error('The trial must not run'); };
     const missing = { ...trialServer(approvedCalls(small)), getAccount: async () => { throw new Error('Account not found'); }, simulateTransaction: never };
-    await expect(tryRescue(missing as never, small, { verifier })).rejects.toEqual(stops('NEW_WALLET_MISSING'));
+    await expect(tryRescue(missing as never, small, old)).rejects.toEqual(stops('NEW_WALLET_MISSING'));
     // Stellar refuses to give the balance of a token that the wallet has not accepted.
     let asked = 0;
     const noTrust = { ...trialServer(approvedCalls(plan())), simulateTransaction: async () => { asked += 1; return { error: 'trustline entry is missing' }; } };
-    await expect(tryRescue(noTrust as never, plan(), { verifier })).rejects.toEqual(expect.objectContaining({ code: 'NEW_WALLET_CANNOT_HOLD', detail: usdc }));
+    await expect(tryRescue(noTrust as never, plan(), old)).rejects.toEqual(expect.objectContaining({ code: 'NEW_WALLET_CANNOT_HOLD', detail: usdc }));
     expect(asked).toBe(1);
   });
 
   test('stops when a connection asks us to approve anything else', async () => {
     const other = approvedCalls(plan([{ token: xlm, amount: 101n }]));
-    await expect(tryRescue(trialServer(other), small, { verifier })).rejects.toEqual(stops('TRIAL_DIFFERS'));
+    await expect(tryRescue(trialServer(other), small, old)).rejects.toEqual(stops('TRIAL_DIFFERS'));
   });
 });
 

@@ -5,10 +5,11 @@ import { signAuthEntryWithSigners } from 'smart-account-kit';
 import { Stop } from './errors.js';
 import { address, call, i128, invocation, newWalletAccount, struct, type Move } from './exit.js';
 import { highestCost } from './sending.js';
-import { checkAnswer, encodeAnswer, type AskPasskey } from './signature.js';
+import { approvalMessage, kitSignature, signerEntries } from './passkey-kit.js';
+import { encodeAnswer, type AskPasskey } from './signature.js';
 import { balanceOf } from './tokens.js';
 import { canPay, sleeping, wakes, wakingCost } from './waking.js';
-import type { Wallet } from './wallet.js';
+import { checkOwner, type Wallet } from './wallet.js';
 
 // The same limit as in contracts/rescue.
 export const MAX_MOVES = 8;
@@ -96,7 +97,7 @@ async function stuck(server: Server, plan: RescuePlan): Promise<string[]> {
  * Runs the rescue without signing or sending it. Nothing moves. Says what it costs to wake up the old
  * wallet, which is zero when it does not sleep.
  */
-export async function tryRescue(server: Server, plan: RescuePlan, wallet: Pick<Wallet, 'verifier'>): Promise<{ waking: bigint }> {
+export async function tryRescue(server: Server, plan: RescuePlan, wallet: Wallet): Promise<{ waking: bigint }> {
   const source = await checkNewWallet(server, plan);
   const sim = await server.simulateTransaction(rescueTransaction(source, plan, []));
   if (rpc.Api.isSimulationError(sim)) {
@@ -112,11 +113,16 @@ export async function tryRescue(server: Server, plan: RescuePlan, wallet: Pick<W
     throw new Stop('TRIAL_DIFFERS', 'The trial did something we did not expect, so we stopped. Nothing moved.');
   }
   // The trial knows which balances and tokens sleep. It does not run the passkey check, so we look at that ourselves.
-  const asleep = new Set([...wakes(sim.transactionData.build()), ...await sleeping(server, [plan.from, wallet.verifier, plan.rescueContract])]);
+  const asleep = new Set([...wakes(sim.transactionData.build()), ...await sleepingParts(server, wallet, [plan.rescueContract])]);
   const waking = await wakingCost(server, plan.networkPassphrase, plan.to, [...asleep]);
   if (waking) await canPay(server, plan.networkPassphrase, plan.to, waking);
   return { waking };
 }
+
+/** What a wallet needs to check its passkey. A trial does not run that check, so it does not show what sleeps there. */
+const sleepingParts = (server: Server, wallet: Wallet, others: readonly string[]) => (wallet.kind === 'passkey-kit'
+  ? sleeping(server, [wallet.address, ...others], [signerEntries(wallet.address, wallet.credentialId)[1]])
+  : sleeping(server, [wallet.address, wallet.verifier, ...others]));
 
 /**
  * Asks for the passkey and returns the signed approval as text. The message to
@@ -137,6 +143,12 @@ export async function signRescue(
     })),
     rootInvocation: approvedCalls(plan),
   });
+  if (wallet.kind === 'passkey-kit') {
+    const challenge = approvalMessage(unsigned, plan.networkPassphrase);
+    const answer = await ask(challenge, wallet.credentialId);
+    const raw = await checkOwner(wallet, answer, challenge);
+    return withSignature(unsigned, kitSignature(wallet.credentialId, answer, raw)).toXdr('base64');
+  }
   // The kit's types ask for Node's Buffer, but plain bytes work and browsers have no Buffer.
   const bytes = (b: Uint8Array) => b as never;
   const keyData = bytes(new Uint8Array([...wallet.publicKey, ...wallet.credentialId]));
@@ -145,7 +157,7 @@ export async function signRescue(
     signAuthDigest: async (digest: Uint8Array) => {
       const challenge = new Uint8Array(digest);
       const answer = await ask(challenge, wallet.credentialId);
-      const raw = await checkAnswer(answer, { ...wallet, challenge });
+      const raw = await checkOwner(wallet, answer, challenge);
       return bytes(encodeAnswer(answer, raw));
     },
   }], {
@@ -154,6 +166,15 @@ export async function signRescue(
     contextRuleIds: Array.from({ length: 1 + plan.moves.length }, () => wallet.ruleId),
     authDigestScheme: wallet.scheme,
     expiration: sequence + VALID_LEDGERS,
+  });
+}
+
+function withSignature(entry: xdr.SorobanAuthorizationEntry, signature: xdr.ScVal): xdr.SorobanAuthorizationEntry {
+  if (entry.credentials.type !== 'sorobanCredentialsAddress') throw new Error('not an approval of a wallet');
+  const { address: by, nonce, signatureExpirationLedger } = entry.credentials.address;
+  return new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({ address: by, nonce, signatureExpirationLedger, signature })),
+    rootInvocation: entry.rootInvocation,
   });
 }
 
