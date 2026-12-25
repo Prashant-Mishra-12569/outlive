@@ -93,7 +93,7 @@ function Next({ address, looked: { real, test } }: { address: string; looked: Lo
   if (test?.type === 'known') {
     steps.push(<div key="rescue"><h3>Rescue this wallet</h3><p className="soft">This is a passkey wallet on the test network. If its website is gone, your passkey can still move the tokens to a new wallet.</p><a className="button main" href="/rescue?money=test">Rescue this wallet</a></div>);
   } else if (real?.type === 'known') {
-    steps.push(<div key="wait"><h3>This is a passkey wallet</h3><p className="soft">Our rescue can open this type. It runs on the test network only until experts have checked it, so please do not hurry. We never ask you for secret words.</p></div>);
+    steps.push(<div key="wait"><h3>This is a passkey wallet</h3><p className="soft">Our rescue can open this type. Today it moves only test money. Real money comes after our first real rescue, so please do not hurry. We never ask you for secret words.</p></div>);
   } else if (real?.type === 'unknown' || test?.type === 'unknown') {
     steps.push(<div key="unknown"><h3>We do not know this type yet</h3><p className="soft">There is a contract at this address, but not a wallet that our rescue can open.</p></div>);
   } else if (!passkey && !phoenix && (real?.tokens.length || test?.tokens.length)) {

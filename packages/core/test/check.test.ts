@@ -165,7 +165,7 @@ test('on mainnet it tries the token itself, and says that Outlive does not move 
   const [token] = KNOWN_TOKENS[Networks.PUBLIC]!;
   const { server, asked } = chain({ address: real, holds: { [token!.contract]: 5n } });
   const result = await checkWallet(real, [testnet({ address: wallet }), { ...mainnet(), server }]);
-  expect(result).toMatchObject({ is: 'yes', network: 'mainnet', note: expect.stringContaining('test network only') });
+  expect(result).toMatchObject({ is: 'yes', network: 'mainnet', note: expect.stringContaining('only test money today') });
   expect(asked.filter((a) => ['rescue', 'transfer'].includes(a.name)).map((a) => [a.contract, a.name])).toEqual([[token!.contract, 'transfer']]);
 });
 

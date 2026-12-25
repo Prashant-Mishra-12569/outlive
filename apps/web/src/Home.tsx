@@ -64,12 +64,12 @@ function HowItWorks() {
 }
 
 const CAN = [
-  ['Passkey wallets made with Smart Account Kit', 'With one passkey that may approve everything. On the test network today.'],
-  ['Passkey wallets made with passkey-kit', 'Ten published versions, with a passkey that has no limits. On the test network today.'],
+  ['Passkey wallets made with Smart Account Kit', 'With one passkey that may approve everything. With test money today.'],
+  ['Passkey wallets made with passkey-kit', 'Ten published versions, with a passkey that has no limits. With test money today.'],
   ['Money in Phoenix’s pools', 'With your own Stellar wallet, for real money. Beta: we have only run trials there.'],
 ] as const;
 const CANNOT = [
-  ['Real money in a passkey wallet', 'Not yet. The rescue runs on the test network only.'],
+  ['Real money in a passkey wallet', 'Not yet. It is built, and comes after our first real rescue.'],
   ['Money in other apps', 'Each app needs its own way out. Phoenix is the only one we know.'],
   ['Money on an exchange', 'The exchange holds the keys. Only it can pay you.'],
   ['A passkey that was deleted', 'If it is gone from your phone and computer, nobody can open the wallet. Outlive cannot break into anything.'],
@@ -92,8 +92,8 @@ function Honest() {
     <section className="honest">
       <h2>Good to know before you start</h2>
       <dl>
-        <div><dt>Your money never passes through us</dt><dd>It goes from the old wallet to your new one in a single step. There is no fee, only the network cost.</dd></div>
-        <div><dt>You need a computer with Chrome</dt><dd>The rescue uses our extension, and phone browsers cannot run it. The passkey itself can stay on your phone.</dd></div>
+        <div><dt>Your money never passes through us</dt><dd>It goes straight from the old wallet to your new one. There is no fee, only the network cost.</dd></div>
+        <div><dt>You need a computer with Chrome</dt><dd>The rescue uses our extension, and phone browsers do not run it. The passkey itself can stay on your phone.</dd></div>
         <div><dt>This is not audited</dt><dd>We checked it ourselves, again and again. No outside expert has. Everything is open, so you can look.</dd></div>
       </dl>
     </section>
