@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page can talk to these Stellar connections and to nobody else. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src __CONNECTIONS__; form-action 'none'; base-uri 'none'" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Tea Caddy: __MONEY__, private test</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="own.css" />
+  </head>
+  <body>
+    <header>
+      <p class="name"><img src="icon.svg" alt="" width="32" height="32" />Tea Caddy</p>
+      <p class="tag">__MONEY__, private test</p>
+    </header>
+    <main>
+      <section id="closed">
+        <h1>This is a private test</h1>
+        <p class="lead">There is nothing here for you, and this website will be deleted soon. Never put money in here.</p>
+        <p><a href="https://outlive-stellar.vercel.app/try">Try a rescue with test money</a></p>
+      </section>
+      <section id="open" hidden>
+        <h1>One small wallet for our own test</h1>
+        <p class="lead">It gets __START__ XLM and not more. Then we delete this website, and rescue the money with Outlive.</p>
+        <ol id="todo">
+          <li id="one">
+            <h2>Connect the wallet that pays</h2>
+            <button id="connect" class="main">Connect Varial (formerly Freighter)</button>
+            <div id="payer" hidden><p>This account pays:</p><code></code></div>
+          </li>
+          <li id="two">
+            <h2>Make the passkey wallet</h2>
+            <label class="yes"><input type="checkbox" id="understood" /> <span>__WARNING__ <b>I understand</b></span></label>
+            <button id="make" class="main" disabled>Make the wallet with my passkey</button>
+          </li>
+          <li id="three">
+            <h2>Put __START__ XLM in it</h2>
+            <button id="fill" class="main" disabled>Put __START__ XLM in it</button>
+          </li>
+        </ol>
+        <div id="ask" role="alertdialog" aria-labelledby="ask-what" hidden>
+          <h2 id="ask-what" tabindex="-1"></h2>
+          <dl>
+            <dt>Network cost, at most</dt><dd id="ask-cost"></dd>
+            <dt id="ask-to-name">To</dt><dd><code id="ask-to"></code></dd>
+          </dl>
+          <div class="buttons"><button id="ask-yes" class="main">Sign it in Varial</button><button id="ask-no">Stop</button></div>
+        </div>
+        <p id="status" role="status"></p>
+        <div id="ready" hidden>
+          <h2>In this caddy</h2>
+          <p id="balance"></p>
+          <p>Its address:</p>
+          <code id="address"></code>
+          <p class="links"><a id="create-link" target="_blank" rel="noopener">How it was made</a><a id="fund-link" target="_blank" rel="noopener">How the money arrived</a></p>
+          <p class="hint">Save both links and the address. Next: delete this website, look at the 404, and rescue the money with Outlive.</p>
+        </div>
+      </section>
+    </main>
+    <footer>Made for one test of Outlive. It can go offline at any time.</footer>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
