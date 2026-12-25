@@ -16,6 +16,9 @@ export const store: Store & { get(id: string): Promise<Rescue | undefined> } = {
   remove: (id) => browser.storage.session.remove(PREFIX + id),
 };
 
+/** Does this tab still show a screen of ours? It may be closed, or show another page by now. */
+export const isOurScreen = async (tab: number) => (await browser.runtime.getContexts({ contextTypes: ['TAB'], tabIds: [tab] })).length > 0;
+
 /** Gives the permission for a site back. Says if it is really gone. */
 export async function giveBack(permission: string): Promise<boolean> {
   try { await browser.permissions.remove({ origins: [permission] }); } catch { /* fixed in the test build */ }

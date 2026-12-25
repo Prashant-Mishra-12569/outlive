@@ -173,6 +173,23 @@ describe('one token at a time', () => {
     expect(await ask({ to }, practice)).toEqual({ state: 'closed' });
     expect(saved.size).toBe(0);
   });
+
+  test('"I am finished" is something else than a tab that is gone', async () => {
+    await ask({ to }, practice);
+    await store.put({ ...only(), state: 'finished' });
+    await leftScreen(9, true, store, back);
+    expect(await ask({ to }, practice)).toEqual({ state: 'finished' });
+    expect(saved.size).toBe(0);
+  });
+
+  test('it keeps the permission between two tokens, also when another rescue of the same site ends', async () => {
+    const site = 'https://old-wallet.com/*';
+    await ask({ to }, practice);
+    await store.put({ ...only(), state: 'approved', approval: 'first', permission: site });
+    expect(await release(site, 'another', store, back)).toBe('needed');
+    await leftScreen(9, true, store, back);
+    expect(await release(site, 'another', store, back)).toBe('gone');
+  });
 });
 
 describe('the permission for a site goes back', () => {

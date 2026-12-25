@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { REAL_RESCUES } from '../../../packages/ui/src/real-rescues';
 import { answer, dropRescue, leftScreen, type Reply } from '../src/requests';
-import { giveBack, store } from '../src/store';
+import { giveBack, isOurScreen, store } from '../src/store';
 
 export default defineBackground(() => {
   // One at a time, so two quick messages cannot open two screens, and a closing tab cannot bring back an old approval.
@@ -19,7 +19,10 @@ export default defineBackground(() => {
       return tab.id;
     }, {
       realRescues: REAL_RESCUES,
-      drop: (old) => dropRescue(old, store, giveBack, (tab) => browser.tabs.remove(tab).catch(() => undefined)),
+      drop: (old) => dropRescue(old, store, giveBack, async (tab) => {
+        // The person may have opened something else in that tab. That is not ours to close.
+        if (await isOurScreen(tab).catch(() => false)) await browser.tabs.remove(tab).catch(() => undefined);
+      }),
     })).then((r) => reply({ ...r, version }), () => reply({ state: 'refused', version }));
     return true;
   });

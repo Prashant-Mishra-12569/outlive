@@ -22,15 +22,15 @@ export interface Rescue {
   screenTab?: number;
   /** The one site we may use right now, given back at the end. */
   permission?: string;
-  state: 'waiting' | 'needs-token' | 'approved' | 'closed';
+  state: 'waiting' | 'needs-token' | 'approved' | 'closed' | 'finished';
   token?: string;
   approval?: string;
-  /** One token at a time: a first small part has arrived. */
-  tried?: true;
+  /** One token at a time: the old wallet from which a first small part has arrived. */
+  tried?: string;
 }
 
 export type Reply =
-  | { state: 'waiting' | 'closed' | 'refused' }
+  | { state: 'waiting' | 'closed' | 'finished' | 'refused' }
   | { state: 'needs-token'; token: string }
   | { state: 'approved'; approval: string };
 
@@ -99,6 +99,11 @@ export async function answer(
     else await store.remove(mine.id);
     return { state: 'approved', approval: approval! };
   }
+  // One token at a time: the person pressed "I am finished" on our screen.
+  if (mine.state === 'finished') {
+    await store.remove(mine.id);
+    return { state: 'finished' };
+  }
   // One token at a time: the page took an approval after our screen was closed. Nothing more comes from there.
   if (mine.state === 'closed' || mine.screenTab === undefined) {
     await store.remove(mine.id);
@@ -119,7 +124,9 @@ export async function dropRescue(old: Rescue, store: Store, giveBack: (permissio
 export type Released = 'gone' | 'needed' | 'stuck';
 /** Gives a permission back, but not while another rescue of the same site still needs it. */
 export async function release(permission: string, id: string, store: Store, giveBack: (permission: string) => Promise<boolean>): Promise<Released> {
-  const uses = (r: Rescue) => r.id !== id && r.permission === permission && (r.state === 'waiting' || r.state === 'needs-token');
+  const uses = (r: Rescue) => r.id !== id && r.permission === permission && (r.state === 'waiting' || r.state === 'needs-token'
+    // One token at a time goes on after an approval.
+    || (r.state === 'approved' && PLACES[r.place].oneByOne && r.screenTab !== undefined));
   if ((await store.all()).some(uses)) return 'needed';
   return await giveBack(permission) ? 'gone' : 'stuck';
 }
@@ -137,7 +144,7 @@ export async function leftScreen(tab: number, closed: boolean, store: Store, giv
     const now = (await store.all()).find((r) => r.id === id);
     if (!now) continue;
     const { permission, screenTab: screen, ...rescue } = now;
-    await store.put({ ...rescue, ...(!closed && screen !== undefined && { screenTab: screen }), ...(!gone && permission && { permission }), ...(closed && rescue.state !== 'approved' && { state: 'closed' as const }) });
+    await store.put({ ...rescue, ...(!closed && screen !== undefined && { screenTab: screen }), ...(!gone && permission && { permission }), ...(closed && !['approved', 'finished'].includes(rescue.state) && { state: 'closed' as const }) });
   }
 }
 

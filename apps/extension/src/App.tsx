@@ -7,7 +7,7 @@ import { MoveStep } from './MoveStep';
 import { OneByOne } from './OneByOne';
 import { release, takeScreen, type Released, type Rescue } from './requests';
 import { checkSite, readSite, type Site, type SiteAnswer } from './site';
-import { giveBack, store } from './store';
+import { giveBack, isOurScreen, store } from './store';
 import { NOT_ALLOWED, NOT_A_SITE, STILL_ANSWERS, explain } from './words';
 
 /** What the passkey answered to our first question. With it we see if a wallet really belongs to it. */
@@ -40,8 +40,12 @@ function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
     void (async () => {
       const mine = id ? await takeScreen(id, (await browser.tabs.getCurrent())?.id, store, isOurScreen) : undefined;
       if (mine && !('elsewhere' in mine)) onRescue(mine);
-      if (mine && 'elsewhere' in mine) setView({ at: 'elsewhere', tab: mine.elsewhere });
-      else setView(mine && ['waiting', 'needs-token'].includes(mine.state) ? { at: 'site', rescue: mine } : { at: 'start' });
+      if (mine && 'elsewhere' in mine) {
+        const there = await store.get(id!);
+        if (there) onRescue(there);
+        setView({ at: 'elsewhere', tab: mine.elsewhere });
+      // One token at a time goes on after an approval, also when somebody loads this tab again before the page has taken it.
+      } else setView(mine && (['waiting', 'needs-token'].includes(mine.state) || (mine.state === 'approved' && PLACES[mine.place].oneByOne)) ? { at: 'site', rescue: mine } : { at: 'start' });
     })();
   }, [onRescue]);
 
@@ -70,7 +74,7 @@ function Screens({ onRescue }: { onRescue: (rescue: Rescue) => void }) {
         return <OneByOne rescue={view.rescue} site={view.opened.site} wallet={view.wallet} onOther={() => setView({ at: 'site', rescue: view.rescue, opened: view.opened })}
           onFinished={async () => {
             const permission = await giveSiteBack(view.rescue, view.opened.site), now = await store.get(view.rescue.id);
-            if (now) await store.put({ ...now, state: 'closed' });
+            if (now) await store.put({ ...now, ...(permission === 'stuck' && { permission: view.opened.site.permission }), state: 'finished' });
             setView({ at: 'finished', rescue: view.rescue, site: view.opened.site, permission });
           }} />;
       }
@@ -112,9 +116,6 @@ function GivenBack({ site, permission }: { site: Site; permission: Released }) {
     : permission === 'needed' ? <p className="soft">Your other rescue of {site.host} still needs the permission. It gives it back at its end.</p>
     : <p className="warning">Your browser did not take back the permission for {site.host}. Open chrome://extensions, choose Outlive, then Details, and remove the site there.</p>;
 }
-
-/** Does this tab still show a screen of ours? It may be closed, or show another page by now. */
-const isOurScreen = async (tab: number) => (await browser.runtime.getContexts({ contextTypes: ['TAB'], tabIds: [tab] })).length > 0;
 
 /** Opened from the toolbar, so there is no new address yet. */
 function Start() {

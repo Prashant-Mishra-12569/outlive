@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import {
-  Stop, allSay, balanceOf, connectTo, holdings, nextAmount, passkeyOf, planTransfer, signTransfer, stellarTime, transferTokens, tryTransfer,
+  Stop, allSay, approvalUsed, balanceOf, connectTo, holdings, nextAmount, passkeyOf, planTransfer, signTransfer, stellarTime, transferTokens, tryTransferOnAll,
   type Holding, type LimitedToken, type Wallet,
 } from '@outlive/core';
 import { FullAddress, PLACES, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
@@ -12,7 +12,7 @@ import { store } from './store';
 import { explain } from './words';
 
 interface Props { rescue: Rescue; site: Site; wallet: Wallet; onOther: () => void; onFinished: () => Promise<void> }
-interface Moving { token: LimitedToken; amount: bigint; before: bigint; approved: number }
+interface Moving { token: LimitedToken; amount: bigint; before: bigint; approval: string; approved: number }
 /** An approval works for about 5 minutes. After a little more than that it can never move anything. */
 const APPROVAL_IS_OVER = 7 * 60_000;
 
@@ -29,8 +29,10 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
   const [typed, setTyped] = useState('');
   const [understood, setUnderstood] = useState(!real);
   /** The first small part has arrived. From now on we go up to the limit. */
-  const [tried, setTried] = useState(!!rescue.tried);
+  const [tried, setTried] = useState(rescue.tried === wallet.address);
   const [moving, setMoving] = useState<Moving>();
+  /** The approval is too old to work, and we have looked since: it was not used. */
+  const [over, setOver] = useState(false);
   const [arrived, setArrived] = useState('');
   const [busy, setBusy] = useState('Reading your tokens from Stellar…');
   const [problem, setProblem] = useState<Message & { needsToken?: boolean }>();
@@ -67,11 +69,10 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const plan = useCallback(() => planTransfer({ networkPassphrase: network.passphrase, from: wallet.address, to: rescue.to, token: chosen, amount: part }), [network, wallet.address, rescue.to, chosen, part]);
-  /** Every connection must say that it works. The higher price counts. */
+  /** Every connection must say that it works, and for the same price. */
   const tryIt = useCallback(async () => {
     const servers = await connectTo(network.rpc, network.agree), now = plan();
-    const all = await Promise.all(servers.map((s) => tryTransfer(s, now, wallet)));
-    return { servers, now, trial: all.reduce((a, b) => (b.cost > a.cost ? b : a)) };
+    return { servers, now, trial: await tryTransferOnAll(servers, now, wallet) };
   }, [network, plan, wallet]);
 
   // Try it by itself every time the choice changes. Nothing moves in a trial.
@@ -110,7 +111,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
         return;
       }
       const before = await allSay(servers, (s) => balanceOf(s, network.passphrase, token.contract, wallet.address));
-      if (before !== held) { setProblem({ title: 'The amount in your old wallet changed', text: 'Nothing moved. We read it again.' }); void load(); return; }
+      if (before !== held) { await load(); setProblem({ title: 'The amount in your old wallet changed', text: 'Nothing moved. We read it again. Look at the new amount.' }); return; }
       // The clock and the newest ledger of every connection. The older ledger counts, so the approval never lasts too long.
       await Promise.all(servers.map((s) => stellarTime(s)));
       const ledger = Math.min(...await Promise.all(servers.map(async (s) => (await s.getLatestLedger()).sequence)));
@@ -119,7 +120,8 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       // Forgotten in the meantime, because the page changed to the other money.
       if (!saved) throw new Error('This rescue is over. Start again on the Outlive page.');
       await store.put({ ...saved, state: 'approved', approval });
-      setMoving({ token, amount: now.amount, before: held, approved: Date.now() });
+      setOver(false);
+      setMoving({ token, amount: now.amount, before: held, approval, approved: Date.now() });
       await browser.tabs.update(rescue.siteTab, { active: true }).catch(() => undefined);
     } catch (e) { await fail(e); } finally { setBusy(''); }
   };
@@ -131,17 +133,21 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
     const look = async () => {
       try {
         const servers = await connectTo(network.rpc, network.agree);
-        const now = await allSay(servers, (s) => balanceOf(s, network.passphrase, moving.token.contract, wallet.address));
+        // Stellar remembers a used approval for as long as it could work. After that the balance says it.
+        const [used, now] = await Promise.all([
+          allSay(servers, (s) => approvalUsed(s, moving.approval)), allSay(servers, (s) => balanceOf(s, network.passphrase, moving.token.contract, wallet.address)),
+        ]);
         if (!on) return;
-        if (now !== undefined && now <= moving.before - moving.amount) {
+        if (used || (now !== undefined && now <= moving.before - moving.amount)) {
           const saved = await store.get(rescue.id);
-          if (saved) await store.put({ ...saved, tried: true });
+          if (saved) await store.put({ ...saved, tried: wallet.address });
           setTried(true);
           setArrived(`${amount(moving.amount, moving.token.decimals)} ${moving.token.code} left your old wallet.`);
           setMoving(undefined);
           void load();
           return;
         }
+        if (Date.now() > moving.approved + APPROVAL_IS_OVER) setOver(true);
       } catch { /* we look again in a moment */ }
       if (on) setTimeout(() => void look(), 3000);
     };
@@ -149,7 +155,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
     return () => { on = false; };
   }, [moving, network, wallet.address, rescue.id, load]);
 
-  if (moving) return <Approved moving={moving} real={real} to={rescue.to} onPage={() => void browser.tabs.update(rescue.siteTab, { active: true })} onAgain={() => { setMoving(undefined); void load(); }} />;
+  if (moving) return <Approved moving={moving} over={over} real={real} to={rescue.to} onPage={() => void browser.tabs.update(rescue.siteTab, { active: true })} onAgain={() => { setMoving(undefined); void load(); }} />;
 
   const same = comparePasted(typed, rescue.to) === 'same';
   return (
@@ -178,7 +184,7 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       {problem && (
         <Problem {...problem}>
           {problem.needsToken && <button onClick={() => void browser.tabs.update(rescue.siteTab, { active: true })}>Go to the Outlive page</button>}
-          {!busy && <button onClick={() => (tokens ? setRound(round + 1) : void load())}>Try again</button>}
+          {!busy && <button onClick={() => void load()}>Try again</button>}
         </Problem>
       )}
       {token && part > 0n && (
@@ -203,25 +209,20 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
           <button className="main" disabled={!!busy || !trial || !same || !understood} onClick={() => void move()}>Move this token</button>
         </>
       )}
-      {arrived || tokens?.length === 0 ? <button disabled={!!busy} onClick={() => void onFinished()}>I am finished</button>
+      {tried || tokens?.length === 0 ? <button disabled={!!busy} onClick={() => void onFinished()}>I am finished</button>
         : <button className="quiet" disabled={!!busy} onClick={onOther}>This is not my wallet</button>}
     </Sheet>
   );
 }
 
-function Approved({ moving, real, to, onPage, onAgain }: { moving: Moving; real: boolean; to: string; onPage: () => void; onAgain: () => void }) {
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setOver(true), Math.max(0, moving.approved + APPROVAL_IS_OVER - Date.now()));
-    return () => clearTimeout(timer);
-  }, [moving]);
+function Approved({ moving, over, real, to, onPage, onAgain }: { moving: Moving; over: boolean; real: boolean; to: string; onPage: () => void; onAgain: () => void }) {
   return (
     <Sheet step={3} title="Your passkey approved it">
       <ul className="rows"><li>Approved<b>{amount(moving.amount, moving.token.decimals)} {moving.token.code}</b></li></ul>
       <div className="field">It goes to<FullAddress value={to} /></div>
       <p className="soft">Nothing has moved yet. Go to the Outlive page. Your new wallet signs there. Then come back here for the next token.</p>
       <p className="soft">The approval works for this one move, for about 5 minutes.</p>
-      {over ? <p className="warning">The approval has run out, and this amount is still in your old wallet. You can approve it again.</p> : <Working>Waiting until {real ? 'the token has' : 'the test token has'} moved…</Working>}
+      {over ? <p className="warning">The approval has run out, and we did not see this amount leave your old wallet. You can approve it again.</p> : <Working>Waiting until {real ? 'the token has' : 'the test token has'} moved…</Working>}
       <button className="main" onClick={onPage}>Go to the Outlive page</button>
       {over ? <button onClick={onAgain}>Approve it again</button> : <button className="quiet" onClick={onAgain}>It did not work? Go back</button>}
     </Sheet>
