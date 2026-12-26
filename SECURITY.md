@@ -5,11 +5,11 @@ what Outlive does with that power, what stops misuse, and what is not done yet.
 Every point links to the code or the test that shows it. [A longer list](docs/threats.md) goes
 through every way of stealing that we could think of, each with its test.
 
-**Beta, not audited.** Today the rescue of a passkey wallet works with test money. There are two ways:
+**Beta, not audited.** There are two ways to rescue a passkey wallet:
 
 | | Test money | Real money |
 |---|---|---|
-| State | Works on testnet | Built, but [switched off](packages/ui/src/real-rescues.ts) until we have rescued 5 XLM of our own. Everybody can [practise it with test money](docs/test-it-yourself.md#test-3-the-way-for-real-money-with-test-money) |
+| State | Works on testnet | Beta, open to everybody since 26 December 2026. [One setting](packages/ui/src/real-rescues.ts) pauses it. Everybody can [practise it with test money](docs/test-it-yourself.md#test-3-the-way-for-real-money-with-test-money) |
 | How | All tokens in one step, through our [rescue contract](#the-rescue-contract) | [One token at a time](#the-way-for-real-money), without any contract of ours |
 | Connections to Stellar | One | Two, run by different people, that must say the same |
 
@@ -38,7 +38,7 @@ Phoenix’s contract.
 | You paste the address of your new wallet, copied from that wallet. The extension compares all 56 characters with the one that our page sent, and does not show it before | [test](apps/extension/test/requests.test.ts), [script](demo/rescue.mjs) |
 | It sends no transaction. It gives the approval once, only to the tab that asked | [test](apps/extension/test/requests.test.ts) |
 | Test money or real money: it learns this from the address of our page, which Chrome tells it, and not from the message. When the page changes its money, everything from before is forgotten and the rescue tab closes | [requests.ts](apps/extension/src/requests.ts), [test](apps/extension/test/requests.test.ts) |
-| While real rescues are switched off, it does not listen to a page that asks for real money | [test](apps/extension/test/requests.test.ts) |
+| While real rescues are paused, it does not listen to a page that asks for real money | [test](apps/extension/test/requests.test.ts) |
 | It keeps a rescue only in the memory of the browser. Web pages cannot read it | [store.ts](apps/extension/src/store.ts) |
 
 We have no server. The extension talks to the site you typed, to see if it answers, and
@@ -144,8 +144,8 @@ safety net. It does not know every dangerous function.
 - **No audit.** We broke the contracts on purpose in 84 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
 - **Real money was rescued only twice.** It was [5 XLM of our own](EVIDENCE.md#real-money-after-the-website-was-deleted), both times out of the same wallet. Scripts
-  did more on testnet and on [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money). Online it
-  stays switched off for now. Our [rescue contract](deployments/testnet.json) is on testnet only.
+  did more on testnet and on [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money). It is
+  open to everybody all the same, with the limits above. Our [rescue contract](deployments/testnet.json) is on testnet only.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
   exits that we link to are on testnet, out of a pool with the same code as Phoenix’s.
 - **Only wallets made with Smart Account Kit or passkey-kit**, with one passkey that may approve

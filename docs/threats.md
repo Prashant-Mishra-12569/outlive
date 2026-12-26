@@ -51,7 +51,7 @@ This part is about the way through our contract.
 
 ## One token at a time, without our contract
 
-This is the way for real money. Online, real rescues are switched off. We did [two with 5 XLM of our own](../EVIDENCE.md#real-money-after-the-website-was-deleted). The old wallet approves a
+This is the way for real money. They are beta, and open to everybody since 26 December 2026. We did [two with 5 XLM of our own](../EVIDENCE.md#real-money-after-the-website-was-deleted). The old wallet approves a
 plain transfer on the token itself. The new wallet sends it and pays the cost.
 
 | What could go wrong | What stops it | Test |
@@ -75,7 +75,7 @@ plain transfer on the token itself. The new wallet sends it and pays the cost.
 | What could go wrong | What stops it | Test |
 |---|---|---|
 | The page changes from test money to real money, and something from before stays | The page starts from zero. The extension forgets the approval, gives the permission back and closes its tab | [when the page changes its money, the approval, the permission and the screen from before are gone](../apps/extension/test/requests.test.ts), [the script, one token at a time](../demo/one-by-one.mjs) |
-| Real money moves although real rescues are switched off | The extension does not listen to the page for real money then, and the page shows no way in | [only our three rescue pages may ask, and real money only when it is switched on](../apps/extension/test/requests.test.ts) |
+| Something is wrong, and people still move real money | One setting pauses real rescues. Then the page shows no way in, and a new extension does not listen to it. We cannot change an extension that somebody already has | [only our three rescue pages may ask, and real money only when it is switched on](../apps/extension/test/requests.test.ts) |
 | You think that it is test money, and it is real | You choose first, and nothing is chosen for you. Every screen says "Test money" or "Real money", in words and in another colour | [every screen of the test-money pages says "Test money"](../demo/pages.mjs), [the script for real money, on a private network](../tests/real-money/run.mjs) |
 | Varial (formerly Freighter) is on the other network | We ask it before every signature, show how to switch, and go on when it is right | [Varial on the wrong network: the page says how to switch, sees the change and goes on by itself](../demo/pages.mjs), [the script for real money, on a private network](../tests/real-money/run.mjs) |
 | One connection lies about your wallet, your balances or the trial of a real rescue | Two connections, each run by somebody else, must say the same. When only one answers, we stop | [different answers stop, and so does one that does not answer](../packages/core/test/transfer.test.ts), [two names of the same connection are not two connections](../packages/core/test/transfer.test.ts), [the script for real money, on a private network](../tests/real-money/run.mjs) |

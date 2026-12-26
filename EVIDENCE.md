@@ -71,8 +71,8 @@ State on 25 December 2026.
 | Wallets made with passkey-kit | Works on testnet with the real extension and a virtual passkey reader, for two of the oldest codes. Ten codes pass our tests. [In four of them](#wallets-made-with-passkey-kit) anybody can replace the passkey, and then nobody can help | [transaction](https://stellar.expert/explorer/testnet/tx/831f3e36bcbd3f807d56dbbc1b4e131ff4b29aea4d0b41ddc488d46e6198a9d2), [transaction](https://stellar.expert/explorer/testnet/tx/884501edde58381c6bc87c42d8876c770861c381802016025e88bf86987b67ef), [script](demo/kit-wallets.mjs), [tests](tests/rescue/src/real/kit.rs) |
 | The rescue of another site's passkey on a phone | Not yet. Phone browsers do not run our extension | |
 | The way for real money: one token, one approval, no contract of ours | Works on testnet. A person did it with a finger on a phone and Varial (formerly Freighter), and a script does it with attacks | [transactions of the person](#a-person-moves-one-token-at-a-time), [of the script](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
-| The same with real rescues switched on | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
-| A rescue of real money | Done twice by a person, with the same 5 XLM of our own. The second time the website of the wallet was deleted. For everybody else the choice is visible and locked | [after the website was deleted](#real-money-after-the-website-was-deleted), [the first time](#a-person-rescues-real-money), [the setting](packages/ui/src/real-rescues.ts) |
+| The same screens for real money | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
+| A rescue of real money | Done twice by a person, with the same 5 XLM of our own. The second time the website of the wallet was deleted. Open to everybody as beta since then. We have not tried it with a real passkey-kit wallet, USDC or EURC | [after the website was deleted](#real-money-after-the-website-was-deleted), [the first time](#a-person-rescues-real-money), [the setting](packages/ui/src/real-rescues.ts) |
 | Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
 
 ## Contracts
@@ -446,8 +446,8 @@ said "[object Object]", which helps nobody. Nothing moved, and the person approv
 again, says in plain words what happened, and "Try again" works without the passkey. [The script](demo/one-by-one.mjs) checks it.
 
 **What this does not show:** it was our own wallet, one kind of wallet code and one token. We deleted the website ourselves, and we still own
-its name. The website and the extension of Outlive ran on the person's own computer with [real rescues switched on](packages/ui/src/real-rescues.ts),
-because online they are locked.
+its name. The website and the extension of Outlive ran on the person's own computer, because online real rescues
+were still switched off then. We opened them for everybody later on that day, as beta.
 
 ## A person rescues real money
 
@@ -466,7 +466,7 @@ New wallet, in Varial (formerly Freighter): [`GBFARHKSVH3ADBDDX76R4ISDLBGWASX7I6
 | Rescued: the other 4 XLM | 09:16:58 | 0.0013249 XLM | [138b2cbc…](https://stellar.expert/explorer/public/tx/138b2cbcf92f9f111c8a18ab35a0e1db8ab8d225e85b30315b0683c497d4b94a) |
 
 The new wallet also paid for everything. All four steps together cost 0.2008282 XLM. The website and the extension were built on
-the person's own computer with [real rescues switched on](packages/ui/src/real-rescues.ts), because online they are locked.
+the person's own computer, because online real rescues were still switched off then.
 
 ![The first XLM has arrived](docs/images/real-money-arrived.png)
 

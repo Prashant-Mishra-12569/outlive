@@ -25,7 +25,7 @@
     npm run test:kit-wallets   two old wallets of passkey-kit, and one that a stranger took over
     npm run test:one-by-one    the way for real money, with test money: no contract of ours
     npm run test:own-money     our own small story: a wallet, 5 XLM, its website deleted, a rescue
-    npm run test:real-money    the same screens with real rescues switched on, on a private network. Needs Docker
+    npm run test:real-money    the screens for real money on a private network, and the switch that pauses them. Needs Docker
     npm run test:online    our page online, the extension it offers, a wallet of another site online
     npm run test:no-screens    a rescue without the screens, and three attacks
     npm run test:asleep    a wallet that Stellar put to sleep. Needs Docker, not a browser
@@ -49,6 +49,5 @@ with Outlive, and 2 when it could not check. For automatic tests: `npm run -s ch
 
 ## Real rescues
 
-They are switched off in the website and in the extension with one setting,
-[real-rescues.ts](../packages/ui/src/real-rescues.ts). A build of your own can switch them on with the environment variable
-`VITE_REAL_RESCUES=on`. Beta, not audited.
+They are open to everybody. Beta, not audited. One setting pauses them in the website and in the extension,
+[real-rescues.ts](../packages/ui/src/real-rescues.ts): build with the environment variable `VITE_REAL_RESCUES=off`.

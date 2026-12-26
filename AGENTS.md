@@ -22,7 +22,7 @@ Other commands:
 | `npm run test:rescue` | A rescue through every screen of the extension, on testnet | Internet, test browser |
 | `npm run test:one-by-one` | The way for real money, with test money: one token at a time, without our contract | Internet, test browser |
 | `npm run test:own-money` | A wallet with 5 XLM, its website deleted, and a rescue, with test money | Internet, test browser |
-| `npm run test:real-money` | The same screens with real rescues switched on, on a private network | Docker, test browser |
+| `npm run test:real-money` | The screens for real money on a private network, and the switch that pauses them | Docker, test browser |
 | `npm run test:kit-wallets` | Rescues of old passkey-kit wallets, on testnet | Internet, test browser |
 | `npm run test:no-screens` | A rescue without the screens, and three refused attacks, on testnet | Internet, test browser |
 | `npm run build:site -w @outlive/demo` | Builds the sample wallet site into `demo/dist/wallet-site` | Nothing else |
@@ -40,4 +40,4 @@ Where things are:
 
 Known limits: "What works and what does not" in [EVIDENCE.md](EVIDENCE.md), and [SECURITY.md](SECURITY.md).
 
-Rescues with real money are switched off by one setting, `packages/ui/src/real-rescues.ts`.
+Rescues with real money are beta. One setting pauses them, `packages/ui/src/real-rescues.ts`.
