@@ -168,9 +168,10 @@ Nothing critical.** One high finding in our private site, which nobody had used 
 We also fixed most of the small findings. For example, one connection alone cannot frighten you with "your passkey was removed" any more, and
 the rescue tab says that an amount stayed in the old wallet only after it has looked. Both reviewers checked the repairs once.
 
-**Found afterwards, by the first rescue of real money:** a connection that was a few seconds behind showed an old balance, and our page
-warned that something was wrong. The money was right. The page now looks again first, and [the script](../demo/one-by-one.mjs) runs
-with such a slow connection. No review came after this change.
+**Found afterwards, by our two rescues of real money:** a connection that was a few seconds behind showed an old balance, and our page
+warned that something was wrong. The money was right. The page now looks again first. Another time a busy connection
+stopped the check of an approval, and the page showed an error that nobody can read. Now it asks again and says what happened.
+[The script](../demo/one-by-one.mjs) runs with both kinds of connection. No review came after these changes.
 
 ## What is still a risk
 
@@ -183,7 +184,7 @@ with such a slow connection. No review came after this change.
   must sign it, and our page refuses it. Do not trust text in that log.
 - **One connection to Stellar can lie** about balances and prices. It cannot change what the passkey signs, or lead
   you to another contract. With test money we ask only one. With real money two must agree, but two can be wrong together.
-- **Real money has moved this way only once**, [5 XLM of our own](../EVIDENCE.md#a-person-rescues-real-money) out of one wallet. Scripts did more, with test money.
+- **Real money has moved this way only twice**, [5 XLM of our own](../EVIDENCE.md#real-money-after-the-website-was-deleted) out of the same wallet. Scripts did more, with test money.
 - **With real money anybody who sees your approval can send it.** The money goes to your new wallet all the same,
   and we say it.
 - **A token that locks, or that takes a fee**, cannot be rescued. The other tokens can.

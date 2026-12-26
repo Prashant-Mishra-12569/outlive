@@ -1,6 +1,6 @@
 # Evidence
 
-Every contract and transaction here is ours. [One rescue](#a-person-rescues-real-money) was real money on Stellar
+Every contract and transaction here is ours. [Two rescues](#real-money-after-the-website-was-deleted) were real money on Stellar
 **mainnet**. All the rest is on Stellar **testnet**, and two tests ran on a private network instead. They say so, and have no links.
 Each transaction was checked on Horizon, a second source next to the connection
 that sent it. The same facts for programs: [deployments/testnet.json](deployments/testnet.json).
@@ -13,6 +13,7 @@ that sent it. The same facts for programs: [deployments/testnet.json](deployment
 
 **Rescues by a person**
 
+- [Real money, after the website was deleted](#real-money-after-the-website-was-deleted)
 - [A person rescues real money](#a-person-rescues-real-money)
 - [A person rescues a wallet from a deleted website](#a-person-rescues-a-wallet-from-a-deleted-website)
 - [A person rescues a wallet into Varial (formerly Freighter)](#a-person-rescues-a-wallet-into-varial-formerly-freighter)
@@ -71,7 +72,7 @@ State on 25 December 2026.
 | The rescue of another site's passkey on a phone | Not yet. Phone browsers do not run our extension | |
 | The way for real money: one token, one approval, no contract of ours | Works on testnet. A person did it with a finger on a phone and Varial (formerly Freighter), and a script does it with attacks | [transactions of the person](#a-person-moves-one-token-at-a-time), [of the script](#one-token-at-a-time-without-our-contract), [script](demo/one-by-one.mjs), [tests with the real wallet codes](tests/rescue/src/real/direct.rs) |
 | The same with real rescues switched on | Works on a private network that has the name of mainnet. Two connections must agree, and only XLM, USDC and EURC move, up to a limit | [one run](#a-dress-rehearsal-for-real-money), [script](tests/real-money/run.mjs) |
-| A rescue of real money | Done once, with 5 XLM of our own, by a person. The website of that wallet was still online. For everybody else the choice is visible and locked | [transactions](#a-person-rescues-real-money), [the setting](packages/ui/src/real-rescues.ts) |
+| A rescue of real money | Done twice by a person, with the same 5 XLM of our own. The second time the website of the wallet was deleted. For everybody else the choice is visible and locked | [after the website was deleted](#real-money-after-the-website-was-deleted), [the first time](#a-person-rescues-real-money), [the setting](packages/ui/src/real-rescues.ts) |
 | Security audit | Not done | [what we did instead](docs/security-check.md), [every threat and its test](docs/threats.md) |
 
 ## Contracts
@@ -90,7 +91,7 @@ has the same fingerprint as the one on testnet. The rescue contract is paid for 
 9,341,590 and the exit contract until ledger 9,326,129, both about 169 days after 23 December 2026.
 
 **Which contract a rescue used:** the two rescues by a person on 23 December 2026, and the ones on our
-online pages, used the exit contract. The two on 25 December 2026 used no contract of ours. The rescue contract is newer. Each section says which one it was.
+online pages, used the exit contract. The ones on 25 and 26 December 2026 used no contract of ours. The rescue contract is newer. Each section says which one it was.
 
 ## The rescue contract
 
@@ -423,6 +424,31 @@ wallet only. Whoever still has the right passkey can move everything out before 
 changed new wallet, an approval used twice, a passkey that has run out, a passkey with limits, and a wallet that sleeps.
 On testnet we did a whole rescue with two of the ten.
 
+## Real money, after the website was deleted
+
+On 26 December 2026 a person did the whole story on Stellar mainnet, with 5 XLM of our own and no contract of ours. It is the same
+wallet as in [the first rescue of real money](#a-person-rescues-real-money): [`CCTHJ54Z6RP5XRTGMUMC2SKS3WRSWQ7GPA7PBYWY2VIGFXDHBSNKTLYJ`](https://stellar.expert/explorer/public/contract/CCTHJ54Z6RP5XRTGMUMC2SKS3WRSWQ7GPA7PBYWY2VIGFXDHBSNKTLYJ).
+Its passkey belongs to the name `tea-caddy-own-test.vercel.app`.
+
+| Step | Time (UTC) | Network cost | Transaction |
+|---|---|---|---|
+| 5 XLM go into the wallet again | 25 Dec, 16:45:48 | 0.0006311 XLM | [090af75b…](https://stellar.expert/explorer/public/tx/090af75bfef7d738beb7fd419406f7930b85f5385b6e7c220f8b1b1d9b60e06e) |
+| The website is deleted. Its address answers 404 | 26 Dec, 04:40:00 | | |
+| Rescued: 1 XLM | 26 Dec, 04:45:32 | 0.0013249 XLM | [dc02c4d5…](https://stellar.expert/explorer/public/tx/dc02c4d5ff12eee2af8ca4a99a877ce247fc9c1c314afb6a3b1f9639b18913a9) |
+| Rescued: the other 4 XLM | 26 Dec, 04:52:22 | 0.0013249 XLM | [dddb5c61…](https://stellar.expert/explorer/public/tx/dddb5c613bf1b5c3de9ec18bbc83c43223a352281bff0758cbcd35bcb3d333d0) |
+
+![The deleted website answers 404](docs/images/real-money-404.png)
+
+![Both parts have arrived](docs/images/real-money-finished.png)
+
+**What went wrong:** between the two moves a connection to Stellar had a problem while our page checked the second approval. The page
+said "[object Object]", which helps nobody. Nothing moved, and the person approved the 4 XLM once more. Now the page asks a busy connection
+again, says in plain words what happened, and "Try again" works without the passkey. [The script](demo/one-by-one.mjs) checks it.
+
+**What this does not show:** it was our own wallet, one kind of wallet code and one token. We deleted the website ourselves, and we still own
+its name. The website and the extension of Outlive ran on the person's own computer with [real rescues switched on](packages/ui/src/real-rescues.ts),
+because online they are locked.
+
 ## A person rescues real money
 
 On 25 December 2026 a person rescued 5 XLM on Stellar mainnet. It was our own money, in a wallet that we made for this test. No
@@ -448,8 +474,8 @@ the person's own computer with [real rescues switched on](packages/ui/src/real-r
 move our page showed the old balance of the new wallet, and warned that the balances are not what we expected. Both times a connection to Stellar was a
 few seconds behind. Now both pages look again before they say so, and [the script](demo/one-by-one.mjs) runs with such a slow connection.
 
-**What this does not show:** the website of the wallet was still online, so the extension warned about it first. We have shown a deleted website [with
-test money only](#a-person-rescues-a-wallet-from-a-deleted-website). It was one wallet, one kind of wallet code and one token.
+**What this does not show:** the website of the wallet was still online, so the extension warned about it first. [One day later](#real-money-after-the-website-was-deleted) we
+did it again without the website.
 
 ## A person moves one token at a time
 
@@ -535,7 +561,7 @@ deleted that site, saw the answer 404, and rescued the money one token at a time
 | Rescued: the other 4 XLM | [4b6a1a3a…](https://stellar.expert/explorer/testnet/tx/4b6a1a3a4e611973f841b339cb1c1e5534a1427ab932e1a66d075f449f2cbb48) |
 
 **What this does not show:** the site was on the computer and not on the internet, the passkey reader was virtual, and the money was
-test money. Later on the same day we did it [with real money](#a-person-rescues-real-money), but that site was still online then.
+test money. One day later we did it [with real money](#real-money-after-the-website-was-deleted).
 
 ## A wallet that sleeps
 

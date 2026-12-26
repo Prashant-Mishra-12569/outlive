@@ -143,7 +143,7 @@ safety net. It does not know every dangerous function.
 
 - **No audit.** We broke the contracts on purpose in 84 small ways and the tests noticed
   all of them ([result](docs/mutation-test.md)). That does not replace an audit.
-- **Real money was rescued only once.** It was [5 XLM of our own](EVIDENCE.md#a-person-rescues-real-money), out of one wallet. Scripts
+- **Real money was rescued only twice.** It was [5 XLM of our own](EVIDENCE.md#real-money-after-the-website-was-deleted), both times out of the same wallet. Scripts
   did more on testnet and on [a private network with the name of mainnet](EVIDENCE.md#a-dress-rehearsal-for-real-money). Online it
   stays switched off for now. Our [rescue contract](deployments/testnet.json) is on testnet only.
 - **We have not sent a mainnet exit out of Phoenix ourselves.** On mainnet we show live trials. The real
