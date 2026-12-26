@@ -57,7 +57,7 @@ export async function checkWallet(address: string, networks: readonly CheckNetwo
     ];
   return {
     ...verdict(lines), network: network.name, lines,
-    ...(network.name === 'mainnet' && { note: 'This answer is about the wallet. Outlive itself moves only test money today. Real money is not open for everybody yet.' }),
+    ...(network.name === 'mainnet' && { note: 'This answer is about the wallet. Our rescues of real money are beta and not audited. They move only XLM, USDC and EURC.' }),
   };
 }
 

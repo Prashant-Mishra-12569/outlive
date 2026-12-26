@@ -176,15 +176,14 @@ const checks = {
     await picture(page, 'rescue-add-375');
     await done();
   },
-  ...Object.fromEntries([375, 1440].map((width) => [`the rescue at ${width} pixels asks first which money, chooses nothing itself, and keeps real money locked`, async () => {
+  ...Object.fromEntries([375, 1440].map((width) => [`the rescue at ${width} pixels asks first which money, and chooses nothing itself`, async () => {
     // Anything that is not exactly one of our addresses leads to the same question.
-    for (const path of ['/rescue', '/rescue?money=real', '/rescue?money=both', `${TEST_MONEY}&x=1`]) {
+    for (const path of ['/rescue', '/rescue?money=both', `${TEST_MONEY}&x=1`]) {
       const { page, done } = await open({ viewport: { width, height: 850 } }, { path, before: silent });
       await page.getByRole('heading', { name: 'Which money do you want to rescue?' }).waitFor();
-      await page.getByText('Not open for everybody yet').waitFor();
-      assert.equal(await page.getByRole('link', { name: /Use real money/ }).count(), 0);
+      await page.getByText('Beta, not audited').first().waitFor();
+      assert.equal(await page.getByRole('link', { name: /Use real money/ }).getAttribute('href'), '/rescue?money=real');
       assert.equal(await page.getByRole('button', { name: /Connect/ }).count(), 0, 'it goes on without an answer');
-      assert.equal(await page.getByText('Rescues with real money are not open yet').count(), path === '/rescue?money=real' ? 1 : 0);
       if (path === '/rescue') await picture(page, `choose-${width}`);
       if (path === '/rescue') {
         await page.getByRole('link', { name: /Use test money/ }).click();
@@ -196,6 +195,18 @@ const checks = {
       await done();
     }
   }])),
+  'the page for real money says so, says beta, and offers no test wallet': async () => {
+    for (const width of [375, 1440]) {
+      const { page, done } = await open({ viewport: { width, height: 850 } }, { path: '/rescue?money=real', before: silent });
+      await page.getByRole('note', { name: 'You are using real money' }).waitFor();
+      await page.getByText('Beta, not audited').first().waitFor();
+      assert.equal(await page.getByRole('button', { name: /test wallet/i }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: /^Connect Varial/ }).count(), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      await picture(page, `rescue-real-${width}`);
+      await done();
+    }
+  },
   'every screen of the test-money pages says "Test money"': async () => {
     for (const path of [TEST_MONEY, ONE_BY_ONE, '/try', '/try?gone', '/phoenix?sample']) {
       const { page, done } = await open({}, { path, before: silent });

@@ -160,12 +160,12 @@ test('code we do not know is a no, and we do not guess the rest', async () => {
   expect(states(result)).toMatchObject({ found: 'unknown', money: 'unknown', cost: 'unknown', backup: 'unknown' });
 });
 
-test('on mainnet it tries the token itself, and says that Outlive does not move money there yet', async () => {
+test('on mainnet it tries the token itself, and says that our rescues of real money are beta', async () => {
   const real = candidateWallets(passkey.credentialId, Networks.PUBLIC)[0]!.address;
   const [token] = KNOWN_TOKENS[Networks.PUBLIC]!;
   const { server, asked } = chain({ address: real, holds: { [token!.contract]: 5n } });
   const result = await checkWallet(real, [testnet({ address: wallet }), { ...mainnet(), server }]);
-  expect(result).toMatchObject({ is: 'yes', network: 'mainnet', note: expect.stringContaining('only test money today') });
+  expect(result).toMatchObject({ is: 'yes', network: 'mainnet', note: expect.stringContaining('beta and not audited') });
   expect(asked.filter((a) => ['rescue', 'transfer'].includes(a.name)).map((a) => [a.contract, a.name])).toEqual([[token!.contract, 'transfer']]);
 });
 

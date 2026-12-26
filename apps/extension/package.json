@@ -1,6 +1,6 @@
 {
   "name": "@outlive/extension",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,6 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "build:for-tests": "wxt build --mode for-tests",
-    "build:for-tests-real": "wxt build --mode for-tests-real",
     "test": "tsc -p tsconfig.json && vitest run"
   },
   "dependencies": {

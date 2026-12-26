@@ -6,7 +6,7 @@ export function ChooseMoney({ asked }: { asked?: 'real' | undefined }) {
   return (
     <section className="choose">
       <h1>Which money do you want to rescue?</h1>
-      {asked && !REAL_RESCUES && <p className="warning" role="status">Rescues with real money are not open yet. You can practise with test money.</p>}
+      {asked && !REAL_RESCUES && <p className="warning" role="status">Rescues with real money are paused right now. You can practise with test money.</p>}
       <div>
         <a className="money-card test" href={PLACES.test.address}>
           {moneyIcon('test')}
@@ -18,15 +18,15 @@ export function ChooseMoney({ asked }: { asked?: 'real' | undefined }) {
           <a className="money-card real" href={PLACES.real.address}>
             {moneyIcon('real')}
             <h2>Real money</h2>
-            <p>Your own old wallet, with tokens that have value. One token at a time. Beta, not audited.</p>
+            <p>Your own old wallet, with tokens that have value. One token at a time. Beta, not audited: so far it moved only 5 XLM of our own.</p>
             <b className="button">Use real money</b>
           </a>
         ) : (
           <div className="money-card real locked">
             {moneyIcon('real')}
             <h2>Real money</h2>
-            <p>Your own old wallet, with tokens that have value. Our own first 5 XLM came out this way.</p>
-            <Pill is="wait">Not open for everybody yet</Pill>
+            <p>Your own old wallet, with tokens that have value.</p>
+            <Pill is="wait">Paused right now</Pill>
           </div>
         )}
       </div>

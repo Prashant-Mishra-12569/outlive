@@ -77,8 +77,8 @@ try {
     const { value } = await submit(who, Operation.createCustomContract({ address: Address.fromString(who.publicKey()), wasmHash: hash(wasm), salt, constructorArgs }));
     return Address.fromScVal(value).toString();
   };
-  ourPage = await serveFolder(`${root}apps/web/dist-real`, 4180, { onePage: true });
-  browser = await openBrowser(`${root}apps/extension/dist/chrome-mv3-for-tests-real`);
+  ourPage = await serveFolder(`${root}apps/web/dist`, 4180, { onePage: true });
+  browser = await openBrowser(`${root}apps/extension/dist/chrome-mv3-for-tests`);
   const { context } = browser;
   context.on('page', (p) => p.on('pageerror', (e) => errors.push(`${p.url()}: ${e.message}`)));
   // Nothing may leave this computer. The three public names lead to the private network.
@@ -116,10 +116,19 @@ try {
   const web = await context.newPage(), { signedFor, shows: varialShows } = await addVarial(web, varial, Networks.TESTNET);
   const text = async (page) => page.textContent('main');
 
+  // The switch: with it, nobody gets in, also not with the address of the page.
+  const paused = await serveFolder(`${root}apps/web/dist-paused`, 4186, { onePage: true }), closed = await context.newPage();
+  await closed.goto(`${paused.url}/rescue?money=real`);
+  await see(closed, 'Rescues with real money are paused right now');
+  await see(closed, 'Paused right now');
+  must(await closed.getByRole('link', { name: /Use real money/ }).count() === 0 && await closed.getByRole('button', { name: /Connect/ }).count() === 0, 'There is a way in, and it is paused');
+  await closed.close(); await paused.stop();
+  step('one setting pauses real rescues, and then there is no way in');
+
   // A test wallet from before must not follow the person to the real money.
   await web.goto(`${ourPage.url}/rescue`);
   await see(web, 'Which money do you want to rescue?');
-  must(!(await text(web)).includes('Not open for everybody yet'), 'This build still has the lock');
+  must(!(await text(web)).includes('Paused right now'), 'Real rescues are paused in this build');
   await web.evaluate(([seed]) => { sessionStorage.setItem('outlive-test-wallet', seed); sessionStorage.setItem('outlive-money', 'test'); }, [stranger.secret()]);
   await web.getByRole('link', { name: /Use real money/ }).click();
   await see(web, 'Where should your tokens go?');

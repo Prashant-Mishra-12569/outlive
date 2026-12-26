@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "build": "vite build",
-    "build:real": "vite build --outDir dist-real",
+    "build:paused": "vite build --outDir dist-paused",
     "start": "vite build && vite preview",
     "test": "tsc -p tsconfig.json && vitest run"
   },
