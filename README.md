@@ -11,7 +11,7 @@ Other recovery wallets need a setup before something goes wrong. Outlive needs n
 
 [Website](https://outlive-stellar.vercel.app) &nbsp;|&nbsp; [Chrome extension](https://outlive-stellar.vercel.app/extension) &nbsp;|&nbsp; [Every transaction](EVIDENCE.md) &nbsp;|&nbsp; [Security](SECURITY.md)
 
-<!-- VIDEO: replace this line with the link. --> Video: coming soon
+[**Watch the demo video**](https://youtu.be/8Dai-8vQOTU) (3 minutes, with real money on Stellar mainnet)
 
 **Built for Stellar Hacks: Full Orbit** &nbsp; [![Tests](https://github.com/Prashant-Mishra-12569/outlive/actions/workflows/tests.yml/badge.svg)](https://github.com/Prashant-Mishra-12569/outlive/actions/workflows/tests.yml)
 
