@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Stop, allSay, approvalUsed, balanceOf, connectTo, holdings, nextAmount, passkeyOf, planTransfer, signTransfer, stellarTime, transferTokens, tryTransferOnAll,
+  Stop, allSay, approvalUsed, balanceOf, connectTo, holdings, nextAmount, passkeyOf, patient, planTransfer, signTransfer, stellarTime, transferTokens, tryTransferOnAll,
   type Holding, type LimitedToken, type Wallet,
 } from '@outlive/core';
 import { FullAddress, PLACES, Problem, Sheet, Working, amount, short, type Message } from '@outlive/ui';
@@ -118,8 +118,8 @@ export function OneByOne({ rescue, site, wallet, onOther, onFinished }: Props) {
       const before = await allSay(servers, (s) => balanceOf(s, network.passphrase, token.contract, wallet.address));
       if (before !== held) { setChanged(true); await load(); return; }
       // The clock and the newest ledger of every connection. The older ledger counts, so the approval never lasts too long.
-      await Promise.all(servers.map((s) => stellarTime(s)));
-      const ledger = Math.min(...await Promise.all(servers.map(async (s) => (await s.getLatestLedger()).sequence)));
+      await Promise.all(servers.map((s) => patient(() => stellarTime(s))));
+      const ledger = Math.min(...await Promise.all(servers.map(async (s) => (await patient(() => s.getLatestLedger())).sequence)));
       setBusy('Use your passkey to approve. Your browser asks for it now.');
       const approval = await signTransfer(ledger, now, wallet, passkeyOf(site.host)), saved = await store.get(rescue.id);
       // Forgotten in the meantime, because the page changed to the other money.

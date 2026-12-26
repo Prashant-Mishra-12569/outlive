@@ -1,5 +1,5 @@
 import {
-  KNOWN_TOKENS, Stop, allSay, approvalUsed, balanceOf, connect, connectTo, outcome, prepareSend, prepareTransferOnAll, readToken, send, stellarTime, type Move, type Sent, type Token,
+  KNOWN_TOKENS, Stop, allSay, approvalUsed, balanceOf, connect, connectTo, outcome, patient, prepareSend, prepareTransferOnAll, readToken, send, stellarTime, type Move, type Sent, type Token,
 } from '@outlive/core';
 import type { Transaction } from '@stellar/stellar-sdk';
 import { NETWORK, PLACES, short, type Place } from '@outlive/ui';
@@ -35,7 +35,7 @@ const noName = (token: string): never => { throw new Stop('NO_CONNECTION', 'We c
 export async function makeReady(approval: string, to: NewWallet, place: Place): Promise<Ready> {
   const { network, oneByOne } = PLACES[place], known = KNOWN_TOKENS[network.passphrase]!;
   if (oneByOne) {
-    const servers = await connectTo(network.rpc, network.agree), times = await Promise.all(servers.map((s) => stellarTime(s))), now = Math.min(...times);
+    const servers = await connectTo(network.rpc, network.agree), times = await Promise.all(servers.map((s) => patient(() => stellarTime(s)))), now = Math.min(...times);
     // The time decides how long the transaction can still run. A wrong clock must not make that longer.
     if (Math.max(...times) - now > 60) throw new Stop('NOT_AGREED', 'Two connections to Stellar do not say the same, so we stopped. Nothing moved.', times.join(' / '));
     const { transaction, plan, maxCost, waking } = await prepareTransferOnAll(servers, approval, { networkPassphrase: network.passphrase, to: to.address }, now).catch(async (e: unknown) => {
@@ -50,7 +50,7 @@ export async function makeReady(approval: string, to: NewWallet, place: Place): 
     return { place, transaction, maxCost, waking, ...what, sole: { approval, had: await balances(servers, network.passphrase, what) } };
   }
   const server = await connect(network.rpc);
-  const ready = await prepareSend(server, approval, { networkPassphrase: network.passphrase, rescueContract: NETWORK.rescueContract, to: to.address });
+  const ready = await patient(() => prepareSend(server, approval, { networkPassphrase: network.passphrase, rescueContract: NETWORK.rescueContract, to: to.address }));
   const tokens = await Promise.all(ready.plan.moves.map(async ({ token }) =>
     known.find((t) => t.contract === token) ?? await readToken(server, network.passphrase, token) ?? noName(token)));
   return { ...ready, place, tokens };

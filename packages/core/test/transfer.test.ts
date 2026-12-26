@@ -2,7 +2,7 @@ import { Account, Address, Asset, Keypair, Networks, SorobanDataBuilder, StrKey,
 import { computeEntryAuthDigest } from 'smart-account-kit';
 import { describe, expect, test } from 'vitest';
 import {
-  Stop, allSay, approvalUsed, connectTo, nextAmount, planRescue, planTransfer, prepareTransfer, prepareTransferOnAll, readSignedRescue, readSignedTransfer, signRescue, signTransfer,
+  Stop, allSay, approvalUsed, connectTo, nextAmount, patient, planRescue, planTransfer, prepareTransfer, prepareTransferOnAll, readSignedRescue, readSignedTransfer, signRescue, signTransfer,
   transferTokens, tryTransfer, tryTransferOnAll,
   type KitWallet, type SmartAccount, type StopCode, type TransferPlan, type Wallet,
 } from '../src/index.js';
@@ -202,6 +202,16 @@ describe('two connections must agree', () => {
     for (const [a, b] of [[5n, 6n], [5n, 5], [undefined, 0n], [{ codeHash: 'a' }, { codeHash: 'b' }]]) await expect(allSay([says(a), says(b)], ask, 1)).rejects.toEqual(stops('NOT_AGREED'));
     await expect(allSay([says(1n), {} as rpc.Server], ask, 1)).rejects.toThrow();
     await expect(allSay([], ask, 1)).rejects.toThrow();
+  });
+  test('a connection that is too busy for a moment is asked again, and never shows an error that nobody can read', async () => {
+    const busy = { code: -32000, message: 'too busy' }, times = (n: number) => { let i = 0; return async () => { if (i++ < n) throw busy; return 'fine'; }; };
+    await expect(patient(times(3), 1)).resolves.toBe('fine');
+    await expect(patient(times(9), 1)).rejects.toEqual(expect.objectContaining({ code: 'NO_CONNECTION', detail: JSON.stringify(busy) }));
+    await expect(allSay([{} as rpc.Server], async () => { throw busy; }, 1)).rejects.toEqual(stops('NO_CONNECTION'));
+    // A clear answer counts at once.
+    let asked = 0;
+    await expect(patient(async () => { asked++; throw new Stop('BAD_PLAN', 'no'); }, 1)).rejects.toEqual(stops('BAD_PLAN'));
+    expect(asked).toBe(1);
   });
   test('two names of the same connection are not two connections', async () => {
     await expect(connectTo(['https://one.example/a', 'https://one.example/b'], 2)).rejects.toThrow('Not enough different connections');

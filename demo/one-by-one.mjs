@@ -111,7 +111,7 @@ try {
   const ext = await start(), costs = [], approvals = [], hashes = [];
   await look(ext, 'found');
   /** One token through both tabs. The shown cost must be enough for the real one. */
-  const move = async (code, text, { token, first = false } = {}) => {
+  const move = async (code, text, { token, first = false, trouble = false } = {}) => {
     await ext.getByRole('radio', { name: code }).click();
     await see(ext, 'We tried it, and nothing moved');
     must((await main(ext)).includes(`You move now${text} ${code}`) && (await main(ext)).includes('This goes in two parts') === first, `The screen does not say ${text} ${code}: ${await main(ext)}`);
@@ -120,10 +120,25 @@ try {
     if (first) await look(ext, 'ready');
     const shown = /new wallet([\d.]+) XLMat most/.exec(await main(ext))[1], before = await balance(token, oldWallet);
     const copied = copyApproval(web, rpcUrl, networkPassphrase);
+    // The connection says "too busy" to everything, exactly when our page checks the approval.
+    const busy = async (route) => {
+      const { method, id } = route.request().postDataJSON() ?? {};
+      if (method === 'getHealth') await route.fallback();
+      else await route.fulfill({ json: { jsonrpc: '2.0', id, error: { code: -32000, message: 'too busy' } } });
+    };
+    if (trouble) await web.route(`${rpcUrl}/**`, busy);
     await press(ext, 'Move this token');
     await see(ext, 'Your passkey approved it');
     must(await balance(token, oldWallet) === before, 'The extension moved something by itself');
     if (first) await look(ext, 'approved');
+    if (trouble) {
+      await see(web, 'did not answer properly');
+      must(!(await main(web)).includes('[object'), 'The page shows an error that nobody can read');
+      await look(web, 'page-too-busy');
+      await web.unroute(`${rpcUrl}/**`, busy);
+      await press(web, 'Try again');
+      step('a connection was too busy to check the approval. "Try again" worked without the passkey');
+    }
     await see(web, 'Your new wallet signs last');
     await comesToFront(ext, 'our page', 'for the signature');
     must((await main(web)).includes(`${text}`) && (await main(web)).includes(newWallet), 'Our page shows something else');
@@ -156,7 +171,7 @@ try {
   await look(ext, 'must-accept');
   await see(web, 'Token: USDC');
   await look(web, 'page-must-accept');
-  await move('XLM', '99.00', { token: XLM });
+  await move('XLM', '99.00', { token: XLM, trouble: true });
   step('one token could not go yet, and the other one went without it');
   await ext.getByRole('radio', { name: 'USDC' }).click();
   await see(web, 'Token: USDC');

@@ -2,7 +2,7 @@ import { Address, Operation, StrKey, TransactionBuilder, rpc, scValToNative, xdr
 import { Stop } from './errors.js';
 import { address, call, i128, invocation, newWalletAccount } from './exit.js';
 import { VALID_LEDGERS, approve, checkNewWallet, sleepingParts, trialFailed, type Server } from './rescue.js';
-import { pause } from './connection.js';
+import { patient, pause } from './connection.js';
 import { highestCost } from './sending.js';
 import type { AskPasskey } from './signature.js';
 import { KNOWN_TOKENS, type Token } from './tokens.js';
@@ -72,7 +72,7 @@ async function allTry<T>(servers: readonly Server[], work: (server: Server) => P
   let last = '';
   for (let i = 0; i < 3; i++) {
     if (i > 0) await pause(wait);
-    const all = await Promise.all(servers.map(work)), wants = all.map(asks);
+    const all = await Promise.all(servers.map((s) => patient(() => work(s), wait / 2))), wants = all.map(asks);
     if (alike(wants)) return all;
     last = wants.map((w) => `${w.cost} stroops for ${w.uses.length}`).join(' / ');
   }

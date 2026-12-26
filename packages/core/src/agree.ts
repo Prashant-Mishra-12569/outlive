@@ -1,5 +1,5 @@
 import { rpc } from '@stellar/stellar-sdk';
-import { inTime, pause } from './connection.js';
+import { inTime, notWell, pause } from './connection.js';
 import { Stop } from './errors.js';
 
 /**
@@ -50,6 +50,6 @@ export async function allSay<T>(servers: readonly rpc.Server[], question: (serve
     if ('no' in first) throw first.no;
     return (first as { value: T }).value;
   }
-  if (broken !== undefined) throw broken;
+  if (broken !== undefined) throw broken instanceof Stop ? broken : notWell(broken);
   throw new Stop('NOT_AGREED', 'Two connections to Stellar do not say the same, so we stopped. Nothing moved.', said.join(' / ').slice(0, 300));
 }

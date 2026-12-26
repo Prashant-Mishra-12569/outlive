@@ -1,7 +1,7 @@
 export { Stop, type StopCode } from './errors.js';
 export { candidateWallets, findWallet, WALLET_FAMILIES, type Candidate, type WalletFamily } from './find.js';
 export { checkWallet, type CheckLine, type CheckNetwork, type CheckState, type WalletCheck } from './check.js';
-export { connect, readThrough, stellarTime, type Reader } from './connection.js';
+export { connect, patient, readThrough, stellarTime, type Reader } from './connection.js';
 export { tryLeavingApp, type AppTrial, type SavingsApp } from './app.js';
 export { PHOENIX, isPhoenixPool, phoenixAllPools, phoenixDeposits, phoenixPool, phoenixPools, phoenixRewards, phoenixTotal, phoenixWorth, tryLeavingPhoenix, type Deposit, type Pool, type Reward, type Stake, type Trial } from './phoenix.js';
 export { phoenixParts, planPhoenixExit, planPhoenixRewards, preparePhoenixExit, preparePhoenixRewards, type PhoenixClaim, type PhoenixPart, type PhoenixPlan } from './phoenix-exit.js';

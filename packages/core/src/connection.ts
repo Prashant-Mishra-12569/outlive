@@ -17,6 +17,20 @@ export async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   } finally { clearTimeout(timer); }
 }
 
+/** What a connection gave us instead of an answer. Some of them throw a plain object, and that has no message. */
+export const whyOf = (e: unknown): string => (e instanceof Error ? e.message : JSON.stringify(e) ?? String(e)).slice(0, 300);
+export const notWell = (e: unknown): Stop => new Stop('NO_CONNECTION', 'A connection to Stellar did not answer properly, so we stopped. Nothing moved. Try again in a few seconds.', whyOf(e));
+/** A public connection sometimes answers "too busy" for a moment. So we ask again before we give up. A Stop is a real answer and counts at once. */
+export async function patient<T>(ask: () => Promise<T>, wait = 1500): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await ask(); } catch (e) {
+      if (e instanceof Stop && e.code !== 'NO_CONNECTION') throw e;
+      if (i === 4) throw e instanceof Stop ? e : notWell(e);
+    }
+    await pause(wait * i);
+  }
+}
+
 /** The first connection that answers. A weak line drops a question now and then, so we ask everyone three times. */
 export async function connect(urls: readonly string[]): Promise<rpc.Server> {
   for (let round = 0; round < 3; round++) {

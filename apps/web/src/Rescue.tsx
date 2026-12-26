@@ -14,7 +14,8 @@ import { VARIAL } from './varial';
 
 type View =
   | { at: 'wallet' }
-  | { at: 'extension'; waiting: boolean; needsToken?: string }
+  /** `again`: an approval that we could not check, because a connection had trouble. It is still good for some minutes. */
+  | { at: 'extension'; waiting: boolean; needsToken?: string; again?: string }
   | { at: 'approved'; ready: Ready }
   | { at: 'unsure'; not: NotSure<Done> }
   /** One token at a time: `over` when no more comes from the rescue tab. The person said so, or that tab is gone. */
@@ -22,8 +23,10 @@ type View =
 
 function explain(e: unknown): Message {
   if (e instanceof Stop) return { title: 'We stopped', text: e.message, ...(e.detail && { detail: `${e.code}: ${e.detail}` }) };
-  return { title: 'That did not work', text: e instanceof Error ? e.message : String(e) };
+  if (e instanceof Error) return { title: 'That did not work', text: e.message };
+  return { title: 'That did not work', text: 'A connection to Stellar had a problem. Try again in a few seconds.', detail: JSON.stringify(e) };
 }
+const PASSES = ['NO_CONNECTION', 'TOO_FEW_CONNECTIONS', 'NOT_AGREED'];
 const NO_EXTENSION = 'We cannot find the Outlive extension';
 /** An approval that waited too long cannot be used, so start again. */
 const START_AGAIN = 'The approval works for about 5 minutes. If it ran out, start again. Nothing moved.';
@@ -99,7 +102,7 @@ function TheRescue({ place }: { place: Place }) {
     try {
       setView({ at: 'approved', ready: await makeReady(approval, to, place) });
     } catch (e) {
-      setView({ at: 'extension', waiting: false });
+      setView({ at: 'extension', waiting: false, ...(e instanceof Stop && PASSES.includes(e.code) && { again: approval }) });
       throw e;
     }
   });
@@ -238,7 +241,13 @@ function TheRescue({ place }: { place: Place }) {
         )}
         {busy && <Working>{busy}</Working>}
         {problem && view.waiting && !view.needsToken ? <p className="good" role="status">{problem.title}. {problem.text}</p> : trouble}
-        {!view.waiting && (
+        {view.again && (
+          <>
+            {!busy && <p className="good" role="status">Your approval still works for a few minutes. You do not need your passkey again.</p>}
+            <button className="main" disabled={!!busy} onClick={() => void open(view.again!, wallet)}>Try again</button>
+          </>
+        )}
+        {!view.waiting && !view.again && (
           <button className="main" disabled={!!busy} onClick={() => { setProblem(undefined); setView({ at: 'extension', waiting: true }); }}>Start the rescue</button>
         )}
       </Sheet>
